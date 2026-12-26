@@ -1,5 +1,7 @@
 # pipewhere
 
+What Postwhere is for, and where it is going: [product direction](docs/product.md).
+
 ## Run it locally
 
 You need Docker with Compose v2.
