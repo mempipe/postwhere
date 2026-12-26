@@ -208,6 +208,8 @@ Run it from this checkout, so `$PWD` names it. The server runs on the Node versi
 
 Revoking the key in Web stops the agent at its next call, because API checks the key on every request.
 
+An agent set up before the rename from Pipewhere names these settings `PIPEWHERE_*`, and its server refuses to start. Rename all four to `POSTWHERE_*`, keep their values, and restart the agent.
+
 ## Change Worker
 
 An invocation in flight resumes on the new code when Worker's registration is forced, which every start of the stack does. This is safe only while a run's journal keeps its shape, so:
