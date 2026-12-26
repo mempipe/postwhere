@@ -36,7 +36,7 @@ function urlFor(database: string, user?: string, password?: string): string {
 }
 
 export async function startInstance(): Promise<TestInstance> {
-  const database = `pipewhere_test_${randomBytes(4).toString("hex")}`;
+  const database = `postwhere_test_${randomBytes(4).toString("hex")}`;
   // Advisory locks are per database, so this connects to `postgres`, where API's
   // tests take the same lock; see apps/api/tests/support/mod.rs.
   const server = new pg.Pool({ connectionString: urlFor("postgres"), max: 1 });

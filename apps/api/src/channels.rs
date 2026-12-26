@@ -21,11 +21,11 @@ pub enum Provider {
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum ChannelStatus {
-    /// Pipewhere holds access to the account and can publish to it.
+    /// Postwhere holds access to the account and can publish to it.
     Active,
-    /// Pipewhere holds no access to the account.
+    /// Postwhere holds no access to the account.
     Disconnected,
-    /// The provider no longer accepts Pipewhere's access to the account.
+    /// The provider no longer accepts Postwhere's access to the account.
     /// Connect the account again.
     AccessRevoked,
 }

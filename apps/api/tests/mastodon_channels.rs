@@ -5,7 +5,7 @@
 
 mod support;
 
-use pipewhere_api::credentials::Credentials;
+use postwhere_api::credentials::Credentials;
 use reqwest::{Method, StatusCode};
 use serde_json::json;
 use support::mastodon::{Account, FakeMastodon, STAN};
@@ -80,7 +80,7 @@ async fn connecting_an_account_makes_an_active_channel_with_its_handle() {
     assert!(id.starts_with("mauth_"), "{id}");
     let registrations = fake.registrations();
     assert_eq!(registrations.len(), 1);
-    assert_eq!(registrations[0]["client_name"], "Pipewhere");
+    assert_eq!(registrations[0]["client_name"], "Postwhere");
     assert_eq!(
         registrations[0]["redirect_uris"],
         format!("{WEB_URL}/connect/mastodon")
@@ -366,7 +366,7 @@ async fn a_code_the_instance_refuses_answers_authorization_refused() {
 }
 
 #[tokio::test]
-async fn an_instance_that_cannot_register_pipewhere_answers_instance_unavailable() {
+async fn an_instance_that_cannot_register_postwhere_answers_instance_unavailable() {
     let instance = Instance::start().await;
     let org = organization(&instance, "owner@example.com", "personal").await;
 

@@ -1,7 +1,7 @@
-use pipewhere_api::channels::Provider;
-use pipewhere_api::mastodon::MastodonAdapter;
-use pipewhere_api::runs::{Adapter, Commit, CommitResult, Preparation};
-use pipewhere_api::threads::ThreadsAdapter;
+use postwhere_api::channels::Provider;
+use postwhere_api::mastodon::MastodonAdapter;
+use postwhere_api::runs::{Adapter, Commit, CommitResult, Preparation};
+use postwhere_api::threads::ThreadsAdapter;
 
 /// Hands each step to its channel's provider.
 pub struct Providers {

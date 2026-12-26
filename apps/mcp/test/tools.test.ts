@@ -62,10 +62,10 @@ before(async () => {
       command: process.execPath,
       args: ["src/server.ts"],
       env: {
-        PIPEWHERE_API_KEY: "the-key",
-        PIPEWHERE_ORGANIZATION_ID: "org_1",
-        PIPEWHERE_AUTH_URL: url,
-        PIPEWHERE_API_URL: url,
+        POSTWHERE_API_KEY: "the-key",
+        POSTWHERE_ORGANIZATION_ID: "org_1",
+        POSTWHERE_AUTH_URL: url,
+        POSTWHERE_API_URL: url,
       },
     }),
   );

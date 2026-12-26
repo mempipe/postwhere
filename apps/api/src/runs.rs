@@ -20,7 +20,7 @@ pub const PUBLISH_LIMIT: Duration = Duration::from_secs(30);
 // A provider's error is shown to the operator as part of a reason.
 const ERROR_CHARACTERS: usize = 300;
 
-const STOPPED_DURING_COMMIT: &str = "Pipewhere stopped while the commit may have started. A post may exist, so check the provider before resolving this publication.";
+const STOPPED_DURING_COMMIT: &str = "Postwhere stopped while the commit may have started. A post may exist, so check the provider before resolving this publication.";
 
 /// What a provider is asked to post.
 #[derive(sqlx::FromRow)]
@@ -66,7 +66,7 @@ pub trait Adapter: Sync {
     fn commit(&self, commit: &Commit) -> impl Future<Output = CommitResult> + Send;
 }
 
-/// Refuses every commit, for a provider Pipewhere cannot publish to yet, per
+/// Refuses every commit, for a provider Postwhere cannot publish to yet, per
 /// 00003 D8.
 pub struct NoAdapter;
 
@@ -77,7 +77,7 @@ impl Adapter for NoAdapter {
             Provider::Threads => "Threads",
         };
         CommitResult::Refused {
-            reason: format!("Pipewhere cannot publish to {provider} yet."),
+            reason: format!("Postwhere cannot publish to {provider} yet."),
         }
     }
 }

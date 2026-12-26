@@ -12,7 +12,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <>
       <header className="topbar">
         <Link href="/" className="brand">
-          Pipewhere
+          Postwhere
         </Link>
         {session.data && (
           <div className="who">

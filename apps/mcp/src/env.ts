@@ -7,10 +7,10 @@ export interface McpEnv {
 
 export function readEnv(env: NodeJS.ProcessEnv = process.env): McpEnv {
   return {
-    apiKey: required(env, "PIPEWHERE_API_KEY"),
-    organizationId: required(env, "PIPEWHERE_ORGANIZATION_ID"),
-    authUrl: httpUrl(env, "PIPEWHERE_AUTH_URL"),
-    apiUrl: httpUrl(env, "PIPEWHERE_API_URL"),
+    apiKey: required(env, "POSTWHERE_API_KEY"),
+    organizationId: required(env, "POSTWHERE_ORGANIZATION_ID"),
+    authUrl: httpUrl(env, "POSTWHERE_AUTH_URL"),
+    apiUrl: httpUrl(env, "POSTWHERE_API_URL"),
   };
 }
 

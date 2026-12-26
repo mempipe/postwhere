@@ -5,7 +5,7 @@
 mod support;
 
 use chrono::{DateTime, Utc};
-use pipewhere_api::ids::new_id;
+use postwhere_api::ids::new_id;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};

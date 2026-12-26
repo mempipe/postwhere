@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/auth/package.json apps/auth/
 # Better Auth's optional peers would otherwise bring Web's Next.js into this image.
-RUN pnpm install --frozen-lockfile --prod --no-optional --filter @pipewhere/auth
+RUN pnpm install --frozen-lockfile --prod --no-optional --filter @postwhere/auth
 COPY apps/auth/src apps/auth/src
 WORKDIR /app/apps/auth
 ENV NODE_ENV=production

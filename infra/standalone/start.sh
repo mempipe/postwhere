@@ -26,7 +26,7 @@ fi
 
 # Caddy serves Web, Auth, and API at one address. Clients join paths onto it as
 # strings, so it must not end in a slash.
-: "${WEB_URL:?set WEB_URL to the address a browser uses to reach Pipewhere}"
+: "${WEB_URL:?set WEB_URL to the address a browser uses to reach Postwhere}"
 export WEB_URL="${WEB_URL%/}"
 export AUTH_URL="$WEB_URL" API_URL="$WEB_URL"
 
@@ -43,7 +43,7 @@ fi
 : "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD or POSTGRES_PASSWORD_FILE to the password of POSTGRES_USER}"
 PGPASSWORD="$POSTGRES_PASSWORD" psql "postgres://${POSTGRES_USER:-postgres}@$database" \
     -v auth_password="$AUTH_DB_PASSWORD" -v api_password="$API_DB_PASSWORD" \
-    -f /opt/pipewhere/setup.sql
+    -f /opt/postwhere/setup.sql
 
 cat > /tmp/auth.env <<END
 DATABASE_URL=postgres://pipewhere_auth:$AUTH_DB_PASSWORD@$database
@@ -57,5 +57,5 @@ END
 # An operator may have set any of these on the container, which exports it.
 unset POSTGRES_PASSWORD THREADS_APP_SECRET AUTH_DB_PASSWORD API_DB_PASSWORD BETTER_AUTH_SECRET CREDENTIALS_KEY
 
-exec process-compose up --config=/opt/pipewhere/process-compose.yaml \
+exec process-compose up --config=/opt/postwhere/process-compose.yaml \
     --tui=false --no-server --ordered-shutdown

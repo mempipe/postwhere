@@ -31,9 +31,9 @@ RUN apt-get update \
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=api /usr/local/bin/api /usr/local/bin/api
 COPY --from=worker /usr/local/bin/worker /usr/local/bin/worker
-COPY --from=auth /app /opt/pipewhere/auth
-COPY --from=web /app /opt/pipewhere/web
-COPY infra/postgres/setup.sql infra/standalone/process-compose.yaml infra/standalone/Caddyfile infra/standalone/start.sh /opt/pipewhere/
+COPY --from=auth /app /opt/postwhere/auth
+COPY --from=web /app /opt/postwhere/web
+COPY infra/postgres/setup.sql infra/standalone/process-compose.yaml infra/standalone/Caddyfile infra/standalone/start.sh /opt/postwhere/
 
 # start.sh and process-compose run as root, and process-compose starts each
 # service as its own user, so no service can read another's secrets.
@@ -43,4 +43,4 @@ VOLUME /data
 EXPOSE 8080 9080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=60s \
     CMD worker health && node -e "Promise.all(['', 'api/auth/ok', 'v1/openapi.json'].map((p) => fetch('http://127.0.0.1:8080/' + p))).then((r) => process.exit(r.every((x) => x.ok) ? 0 : 1), () => process.exit(1))"
-ENTRYPOINT ["tini", "--", "/opt/pipewhere/start.sh"]
+ENTRYPOINT ["tini", "--", "/opt/postwhere/start.sh"]

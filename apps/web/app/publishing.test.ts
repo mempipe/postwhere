@@ -391,7 +391,7 @@ describe("schedulerWarning", () => {
     const warning = schedulerWarning({ last_completed_at: "2026-11-22T15:00:00Z", stalled: true });
     assert.ok(
       warning?.startsWith(
-        `Pipewhere's scheduler has not finished a check for due work since ${formatTime("2026-11-22T15:00:00Z")}.`,
+        `Postwhere's scheduler has not finished a check for due work since ${formatTime("2026-11-22T15:00:00Z")}.`,
       ),
     );
   });
@@ -409,7 +409,7 @@ describe("schedulerWarning", () => {
     const warning = schedulerWarning({ last_completed_at: null, stalled: true });
     assert.match(
       warning ?? "",
-      /^Pipewhere's scheduler has not finished a check for due work yet\./,
+      /^Postwhere's scheduler has not finished a check for due work yet\./,
     );
   });
 });

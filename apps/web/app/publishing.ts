@@ -169,7 +169,7 @@ export function schedulerWarning(scheduler: Scheduler): string | null {
   const since = scheduler.last_completed_at
     ? `since ${formatTime(scheduler.last_completed_at)}`
     : "yet";
-  return `Pipewhere's scheduler has not finished a check for due work ${since}. Scheduled publications may not go out. Check that Worker and Restate are running, and look in Worker's logs for "a poller tick failed".`;
+  return `Postwhere's scheduler has not finished a check for due work ${since}. Scheduled publications may not go out. Check that Worker and Restate are running, and look in Worker's logs for "a poller tick failed".`;
 }
 
 /** Latest planned time first, per 00011 D3. Of two at one time, the newer. */
@@ -287,7 +287,7 @@ function describe(
       return {
         label: "Outcome unknown",
         tone: "unknown",
-        detail: `The post may be on ${account}. Pipewhere will not send it again on its own, so check that account before posting this text again.`,
+        detail: `The post may be on ${account}. Postwhere will not send it again on its own, so check that account before posting this text again.`,
         cancellable: false,
       };
     case "cancelled":
@@ -297,9 +297,9 @@ function describe(
 
 const REFUSED: Record<string, string> = {
   unauthorized: "Your session has ended. Sign in again.",
-  not_found: "Pipewhere could not find it in this organization. Reload the page.",
+  not_found: "Postwhere could not find it in this organization. Reload the page.",
   invalid_body:
-    "Pipewhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
+    "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
   channel_not_found: "That channel is no longer in this organization. Reload the page.",
   state_conflict:
     "It had already moved on, so that could no longer be done. The list shows where it is now.",
@@ -307,6 +307,6 @@ const REFUSED: Record<string, string> = {
 
 /** What to tell the operator about a request API refused or did not confirm. */
 export function problemOf(sent: Exclude<Sent, { kind: "created" }>): string {
-  if (sent.kind === "unconfirmed") return `Pipewhere did not confirm the request: ${sent.reason}`;
-  return REFUSED[sent.code] ?? `Pipewhere refused the request (${sent.code}, ${sent.status}).`;
+  if (sent.kind === "unconfirmed") return `Postwhere did not confirm the request: ${sent.reason}`;
+  return REFUSED[sent.code] ?? `Postwhere refused the request (${sent.code}, ${sent.status}).`;
 }

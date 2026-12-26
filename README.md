@@ -1,4 +1,6 @@
-# pipewhere
+# Postwhere
+
+Internal database, schema, role, Compose project, and Restate node names retain `pipewhere` on purpose so existing installs keep their data; applied API migrations also stay unchanged.
 
 ## Run it locally
 
@@ -15,7 +17,7 @@ You need Docker with Compose v2.
    rm .env.bak
    ```
 
-   `CREDENTIALS_KEY` encrypts the access Pipewhere stores for each channel. API and Worker both read it. Back it up with your database. If it is lost or changed, Pipewhere cannot read what it stored. Publications to every channel fail until each one is connected again.
+   `CREDENTIALS_KEY` encrypts the access Postwhere stores for each channel. API and Worker both read it. Back it up with your database. If it is lost or changed, Postwhere cannot read what it stored. Publications to every channel fail until each one is connected again.
 
    An `.env` made before Mastodon channels existed lacks `CREDENTIALS_KEY` and `API_URL`, and Compose refuses to start without them. Add each one only if it is missing, so a key already in use is never replaced:
 
@@ -34,9 +36,9 @@ You need Docker with Compose v2.
 
    Compose publishes Web, Auth, and API on `127.0.0.1` only. If another server listens on port 3000, 3001, or 3002 on `::1`, such as a Node dev server, Compose does not report it, and `localhost` may reach that server instead. Stop it first.
 
-4. On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Pipewhere at the instance. Pipewhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app and an HTTPS address first; see [Connect a Threads account](#connect-a-threads-account).
+4. On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app and an HTTPS address first; see [Connect a Threads account](#connect-a-threads-account).
 
-To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Pipewhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Pipewhere that it was them, then change their role if they need more.
+To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 
 Each member has one of three roles:
 
@@ -64,7 +66,7 @@ Worker runs each publication when its time comes:
 
 - Every 5 seconds it looks in PostgreSQL for `scheduled` publications whose planned time has passed, and sends up to 100 of them to Restate, oldest first. A failed tick is logged, and the next one tries again.
 - It posts to a connected Mastodon or Threads account.
-- If the instance or Threads no longer accepts Pipewhere's access, the publication fails and the channel shows its access as revoked. Connect the account again, then retry.
+- If the instance or Threads no longer accepts Postwhere's access, the publication fails and the channel shows its access as revoked. Connect the account again, then retry.
 
 `GET /v1/orgs/{organization_id}/scheduler` shows `last_completed_at` (null until the first successful tick) and `stalled`. A tick counts only when its query and every send succeed, including when no work is due. No completion for 60 seconds means stalled. This is the installation's scheduler status, available to any member or key of the named organization. It does not prove that Restate can execute accepted work; use the overdue publication list as well. Web's publications card warns while the scheduler is stalled.
 
@@ -95,27 +97,27 @@ docker compose -f infra/standalone/compose.yaml up -d --build
 
 Then open <http://localhost:3000>. The stack above uses that port too, so stop one before starting the other.
 
-- **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://pipewhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `PIPEWHERE_AUTH_URL` and `PIPEWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/pipewhere/issues/67)).
+- **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://postwhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/postwhere/issues/67)).
 - **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you [connect Threads](#connect-a-threads-account), in `infra/standalone/.env`, then run the command above again.
 - **Secrets.** Each is generated on the first start and kept in a Docker volume. Back up three volumes together:
   - `postgres`, the database;
   - `postgres-secrets`, which holds the password that database was created with. Without it the app cannot sign in to a restored `postgres` volume;
   - `data`, which holds `CREDENTIALS_KEY`. Without it every channel must be connected again.
 - **Your own PostgreSQL or Restate.** Give each installation, such as staging and production, a PostgreSQL server and a Restate of its own. Sharing either one breaks the installation that started first:
-  - On a shared PostgreSQL server, it can no longer sign in, even with a database of its own. Pipewhere's two roles, `pipewhere_auth` and `pipewhere_api`, belong to the whole server, and every start sets their passwords.
+  - On a shared PostgreSQL server, it can no longer sign in, even with a database of its own. Postwhere's two roles, `pipewhere_auth` and `pipewhere_api`, belong to the whole server, and every start sets their passwords.
   - On a shared Restate, its publications go to the other installation's Worker, which does not have them.
 
   Set these on the `app` service:
   - **For PostgreSQL,** `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. The database must exist. The user must be allowed to create roles (`CREATEROLE`) and must own the database, or be a superuser. Keep the same user afterwards, because by default only it or a superuser can change the two roles.
   - **For a PostgreSQL that requires TLS,** also `PGSSLMODE`, as `require`. If its certificate comes from a private authority, mount that authority's certificate and name the file in `NODE_EXTRA_CA_CERTS`.
-  - **For Restate,** `RESTATE_INGRESS_URL`, `RESTATE_ADMIN_URL`, and `WORKER_URL`, which is where Restate reaches port 9080 of the container. Keep that port on a private network, because Worker does not check who calls it. Restate must accept requests without a token, so Restate Cloud does not work yet ([#80](https://github.com/mempipe/pipewhere/issues/80)).
+  - **For Restate,** `RESTATE_INGRESS_URL`, `RESTATE_ADMIN_URL`, and `WORKER_URL`, which is where Restate reaches port 9080 of the container. Keep that port on a private network, because Worker does not check who calls it. Restate must accept requests without a token, so Restate Cloud does not work yet ([#80](https://github.com/mempipe/postwhere/issues/80)).
 
 - **When it does not start.** `docker compose -f infra/standalone/compose.yaml logs app` shows why. When a setup step fails, the container stops and Docker starts it again, until the cause is fixed.
 - **Removing it.** `docker compose -f infra/standalone/compose.yaml down` keeps your data. Adding `--volumes` deletes it, and the secrets.
 
 ## Choose your addresses
 
-Web, Auth, and API each need an address that a browser can reach. `WEB_URL`, `AUTH_URL`, and `API_URL` in `.env` name them. Pipewhere works with either of two layouts. Choosing one changes those settings and your proxy, not Pipewhere itself.
+Web, Auth, and API each need an address that a browser can reach. `WEB_URL`, `AUTH_URL`, and `API_URL` in `.env` name them. Postwhere works with either of two layouts. Choosing one changes those settings and your proxy, not Postwhere itself.
 
 ### A subdomain for each service
 
@@ -129,7 +131,7 @@ Web and Auth must be subdomains of one domain. Auth's session cookie is `SameSit
 
 ### One domain behind a reverse proxy
 
-All three settings name the same origin, such as `https://pipewhere.example.com`. A reverse proxy in front sends each path to its service:
+All three settings name the same origin, such as `https://postwhere.example.com`. A reverse proxy in front sends each path to its service:
 
 | Path                           | Service | Compose port |
 | ------------------------------ | ------- | ------------ |
@@ -144,7 +146,7 @@ All three settings name the same origin, such as `https://pipewhere.example.com`
 For example, with [Caddy](https://caddyserver.com) on the same machine as Compose:
 
 ```caddy
-pipewhere.example.com {
+postwhere.example.com {
 	@auth path /api/auth/* /api-key/*
 	handle @auth {
 		reverse_proxy 127.0.0.1:3001
@@ -162,26 +164,26 @@ pipewhere.example.com {
 
 ### In either layout
 
-- Auth's rate limits tell clients apart by the `x-forwarded-for` header the proxy sets. Behind a chain of proxies, or a proxy that passes on a client's own header, clients can share one limit or avoid it ([#67](https://github.com/mempipe/pipewhere/issues/67)).
-- An agent's MCP server takes the same addresses: `PIPEWHERE_AUTH_URL` is `AUTH_URL`, and `PIPEWHERE_API_URL` is `API_URL`.
-- Changing `WEB_URL` changes the Threads callback, so add the new one to your Meta app, as [Connect a Threads account](#connect-a-threads-account) describes. Pipewhere registers the new Mastodon callback by itself on the next connection.
+- Auth's rate limits tell clients apart by the `x-forwarded-for` header the proxy sets. Behind a chain of proxies, or a proxy that passes on a client's own header, clients can share one limit or avoid it ([#67](https://github.com/mempipe/postwhere/issues/67)).
+- An agent's MCP server takes the same addresses: `POSTWHERE_AUTH_URL` is `AUTH_URL`, and `POSTWHERE_API_URL` is `API_URL`.
+- Changing `WEB_URL` changes the Threads callback, so add the new one to your Meta app, as [Connect a Threads account](#connect-a-threads-account) describes. Postwhere registers the new Mastodon callback by itself on the next connection.
 
 ## Connect a Threads account
 
-Threads has no way for Pipewhere to register itself, so you create a Meta app and give its id and secret to Pipewhere. Until Meta reviews the app, it can post only for the Threads accounts you add to it as testers. That is enough for your own accounts.
+Threads has no way for Postwhere to register itself, so you create a Meta app and give its id and secret to Postwhere. Until Meta reviews the app, it can post only for the Threads accounts you add to it as testers. That is enough for your own accounts.
 
-Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address, such as a server you host Pipewhere on. A stack at `http://localhost:3000` cannot connect Threads.
+Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address, such as a server you host Postwhere on. A stack at `http://localhost:3000` cannot connect Threads.
 
 1. At <https://developers.facebook.com/apps>, create an app with the use case for the Threads API.
 2. In the use case's permissions, add `threads_basic` and `threads_content_publish`.
 3. In the use case's settings, add `<WEB_URL>/connect/threads` as a redirect callback URL, with your `WEB_URL`, such as `https://app.example.com/connect/threads`.
 4. Under App roles, then Roles, add each account you will post to as a Threads Tester. Then, signed in to that account on threads.com, accept the invitation under Settings, Account, Website permissions.
 5. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` in `.env` to the Threads app id and secret from the use case's settings, then run `docker compose up -d`.
-6. On the organization's page, choose Connect Threads and approve Pipewhere at Threads.
+6. On the organization's page, choose Connect Threads and approve Postwhere at Threads.
 
 Without the two settings, Connect Threads says the deployment has no Meta app. An account that is not a tester cannot approve the app.
 
-A connected account's access lasts 60 days. Pipewhere does not renew it yet ([#60](https://github.com/mempipe/pipewhere/issues/60)), so connect the account again within 60 days. After that, its publications fail and the channel shows its access as revoked.
+A connected account's access lasts 60 days. Postwhere does not renew it yet ([#60](https://github.com/mempipe/postwhere/issues/60)), so connect the account again within 60 days. After that, its publications fail and the channel shows its access as revoked.
 
 Threads allows each account 250 posts in 24 hours, counted across every app and organization that posts for it. A publication past that fails, and its reason names the cap.
 
@@ -190,11 +192,11 @@ Threads allows each account 250 posts in 24 hours, counted across every app and 
 `apps/mcp` is an MCP server that your agent starts on your machine and talks to over stdio. It calls API with an organization's key, like any other client, so the stack must be running. Run `pnpm install` once, create a key as above, then add the server to your agent. For Claude Code:
 
 ```sh
-claude mcp add pipewhere \
-  -e PIPEWHERE_API_KEY=... \
-  -e PIPEWHERE_ORGANIZATION_ID=org_... \
-  -e PIPEWHERE_AUTH_URL=http://localhost:3001 \
-  -e PIPEWHERE_API_URL=http://localhost:3002 \
+claude mcp add postwhere \
+  -e POSTWHERE_API_KEY=... \
+  -e POSTWHERE_ORGANIZATION_ID=org_... \
+  -e POSTWHERE_AUTH_URL=http://localhost:3001 \
+  -e POSTWHERE_API_URL=http://localhost:3002 \
   -- node "$PWD/apps/mcp/src/server.ts"
 ```
 
@@ -205,6 +207,8 @@ Run it from this checkout, so `$PWD` names it. The server runs on the Node versi
 - `list_publications` and `get_publication`: each publication's state, and its attempts with the reason any attempt failed.
 
 Revoking the key in Web stops the agent at its next call, because API checks the key on every request.
+
+An agent set up before the rename from Pipewhere names these settings `PIPEWHERE_*`, and its server refuses to start. Rename all four to `POSTWHERE_*`, keep their values, and restart the agent.
 
 ## Change Worker
 
@@ -220,20 +224,20 @@ Install dependencies with `pnpm install`. Node and pnpm versions are pinned in `
 Auth's, API's, and Worker's tests run against a disposable PostgreSQL server and need `psql` on your path. API's and Worker's tests also start Auth with Node, so run `pnpm install` first. Worker's tests start Restate's image with Docker, one container per test:
 
 ```sh
-pnpm --filter @pipewhere/auth test:db   # starts the server on port 5433
-pnpm --filter @pipewhere/auth test
-pnpm --filter @pipewhere/auth typecheck
-pnpm --filter @pipewhere/web typecheck
-pnpm --filter @pipewhere/mcp test
-pnpm --filter @pipewhere/mcp typecheck
-cargo test -p pipewhere-api
-cargo test -p pipewhere-worker
+pnpm --filter @postwhere/auth test:db   # starts the server on port 5433
+pnpm --filter @postwhere/auth test
+pnpm --filter @postwhere/auth typecheck
+pnpm --filter @postwhere/web typecheck
+pnpm --filter @postwhere/mcp test
+pnpm --filter @postwhere/mcp typecheck
+cargo test -p postwhere-api
+cargo test -p postwhere-worker
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Rerun API's tests whenever Auth's migrations or Better Auth's version change. API reads Better Auth's tables and verifies its tokens, so an upgrade can break API without breaking Auth.
 
-Stop the test server with `docker stop pipewhere-test-postgres`.
+Stop the test server with `docker stop postwhere-test-postgres`.
 
 ## License
 

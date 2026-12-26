@@ -20,7 +20,7 @@ export function createApp(auth: Auth, env: AuthEnv) {
   app.get("/health", (c) => c.json({ ok: true }));
 
   // Better Auth turns an API key into a session only for keys a user owns.
-  // Pipewhere's keys belong to organizations, so the exchange is ours.
+  // Postwhere's keys belong to organizations, so the exchange is ours.
   app.post("/api-key/token", async (c) => {
     const key = c.req.header("x-api-key");
     if (!key) return c.json({ code: "API_KEY_MISSING" }, 401);

@@ -58,7 +58,7 @@ test("API's role never writes to auth", async () => {
   await assert.rejects(instance.apiPool.query(`DELETE FROM auth.member`), permissionDenied);
 });
 
-test("a pipewhere table can reference an organization, and the reference blocks its delete", async () => {
+test("a Postwhere table can reference an organization, and the reference blocks its delete", async () => {
   await instance.apiPool.query(
     `CREATE TABLE pipewhere.probe (organization_id text NOT NULL REFERENCES auth.organization (id))`,
   );

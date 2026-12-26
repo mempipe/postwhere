@@ -5,7 +5,7 @@
 
 mod support;
 
-use pipewhere_api::credentials::Credentials;
+use postwhere_api::credentials::Credentials;
 use reqwest::{Method, StatusCode};
 use serde_json::json;
 use support::threads::{FakeThreads, LONG_LIVED, Profile, STAN};

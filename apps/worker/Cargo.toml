@@ -1,12 +1,12 @@
 [package]
-name = "pipewhere-worker"
+name = "postwhere-worker"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [lib]
-name = "pipewhere_worker"
+name = "postwhere_worker"
 path = "src/lib.rs"
 
 [[bin]]
@@ -14,7 +14,7 @@ name = "worker"
 path = "src/main.rs"
 
 [dependencies]
-pipewhere-api = { path = "../api" }
+postwhere-api = { path = "../api" }
 reqwest = { version = "0.13.5", default-features = false, features = [
   "http2",
   "json",

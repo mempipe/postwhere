@@ -10,12 +10,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use pipewhere_api::channels::Provider;
-use pipewhere_api::ids::new_id;
-use pipewhere_api::publications::PublicationState::{
+use postwhere_api::channels::Provider;
+use postwhere_api::ids::new_id;
+use postwhere_api::publications::PublicationState::{
     self, Cancelled, Failed, OutcomeUnknown, Preparing, Published, Publishing, Scheduled,
 };
-use pipewhere_api::runs::{Adapter, Commit, CommitResult, NoAdapter, Preparation, step};
+use postwhere_api::runs::{Adapter, Commit, CommitResult, NoAdapter, Preparation, step};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -484,7 +484,7 @@ async fn a_provider_with_no_adapter_refuses_at_the_commit() {
         only_attempt(db, &id).await,
         (
             Some("failed".to_owned()),
-            Some("Pipewhere cannot publish to Mastodon yet.".to_owned())
+            Some("Postwhere cannot publish to Mastodon yet.".to_owned())
         )
     );
 
@@ -502,7 +502,7 @@ async fn a_provider_with_no_adapter_refuses_at_the_commit() {
         only_attempt(db, &id).await,
         (
             Some("failed".to_owned()),
-            Some("Pipewhere cannot publish to Threads yet.".to_owned())
+            Some("Postwhere cannot publish to Threads yet.".to_owned())
         )
     );
     instance.close().await;

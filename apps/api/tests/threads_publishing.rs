@@ -7,14 +7,14 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pipewhere_api::channels::Provider;
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::ids::new_id;
-use pipewhere_api::publications::PublicationState::{
+use postwhere_api::channels::Provider;
+use postwhere_api::credentials::Credentials;
+use postwhere_api::ids::new_id;
+use postwhere_api::publications::PublicationState::{
     self, Failed, OutcomeUnknown, Preparing, Published,
 };
-use pipewhere_api::runs::{Adapter, Commit, PUBLISH_LIMIT, Preparation, step};
-use pipewhere_api::threads::{Threads, ThreadsAdapter};
+use postwhere_api::runs::{Adapter, Commit, PUBLISH_LIMIT, Preparation, step};
+use postwhere_api::threads::{Threads, ThreadsAdapter};
 use reqwest::{StatusCode, Url};
 use support::threads::{FakeThreads, STAN, link};
 use support::{CREDENTIALS_KEY, Instance};
@@ -68,7 +68,7 @@ impl Linked {
         sqlx::query(
             "INSERT INTO pipewhere.publication
                  (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds)
-             VALUES ($1, $2, $3, $4, 'Hello from Pipewhere', 'preparing', now(), 600)",
+             VALUES ($1, $2, $3, $4, 'Hello from Postwhere', 'preparing', now(), 600)",
         )
         .bind(&id)
         .bind(&self.organization_id)
@@ -144,7 +144,7 @@ async fn a_publication_is_prepared_in_one_step_and_published_in_the_next() {
     let posts = linked.fake.posts();
     assert_eq!(posts.len(), 1);
     assert_eq!(posts[0].user_id, STAN.id);
-    assert_eq!(posts[0].text, "Hello from Pipewhere");
+    assert_eq!(posts[0].text, "Hello from Postwhere");
     assert_eq!(
         linked.outcome(&id).await,
         (
@@ -247,7 +247,7 @@ async fn a_token_threads_stops_accepting_revokes_the_channel() {
     assert_eq!(linked.step(&id).await, Failed);
     assert_eq!(
         linked.reason(&id).await,
-        "Threads no longer accepts Pipewhere's access to @stan, so nothing was posted. Connect the account again, then retry."
+        "Threads no longer accepts Postwhere's access to @stan, so nothing was posted. Connect the account again, then retry."
     );
     assert_eq!(linked.channel_status().await, "access_revoked");
 
@@ -261,7 +261,7 @@ async fn a_token_threads_stops_accepting_revokes_the_channel() {
     assert_eq!(linked.step(&id).await, Failed);
     assert_eq!(
         linked.reason(&id).await,
-        "Threads no longer accepts Pipewhere's access to @stan, so nothing was posted. Connect the account again, then retry."
+        "Threads no longer accepts Postwhere's access to @stan, so nothing was posted. Connect the account again, then retry."
     );
     assert_eq!(linked.channel_status().await, "access_revoked");
     assert_eq!(linked.fake.containers(), 1);
@@ -322,7 +322,7 @@ async fn a_publish_with_no_answer_in_time_leaves_the_outcome_unknown() {
     linked.instance.close().await;
 }
 
-/// 00003 D4: Pipewhere's own check of the channel's access fails the
+/// 00003 D4: Postwhere's own check of the channel's access fails the
 /// publication only once its commit is claimed, as Mastodon's does.
 #[tokio::test]
 async fn a_token_sealed_under_another_key_fails_at_the_commit_without_a_container() {
@@ -337,7 +337,7 @@ async fn a_token_sealed_under_another_key_fails_at_the_commit_without_a_containe
     let id = linked.publication().await;
     let commit = Commit {
         provider: Provider::Threads,
-        body: "Hello from Pipewhere".to_owned(),
+        body: "Hello from Postwhere".to_owned(),
         publication_id: id.clone(),
         channel_id: linked.channel_id.clone(),
         attempt_id: new_id("publication_attempt"),
@@ -350,7 +350,7 @@ async fn a_token_sealed_under_another_key_fails_at_the_commit_without_a_containe
     assert_eq!(linked.step(&id).await, Failed);
     assert_eq!(
         linked.reason(&id).await,
-        "Pipewhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again."
+        "Postwhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again."
     );
     assert_eq!(linked.fake.containers(), 0);
     assert_eq!(linked.channel_status().await, "active");
@@ -374,7 +374,7 @@ async fn threads_that_cannot_be_reached_while_preparing_fails_without_a_post() {
     let reason = linked.reason(&id).await;
     assert!(
         reason.starts_with(
-            "Pipewhere could not read the daily cap on Threads, so nothing was posted:"
+            "Postwhere could not read the daily cap on Threads, so nothing was posted:"
         ),
         "{reason}"
     );
@@ -400,7 +400,7 @@ async fn threads_that_cannot_be_reached_at_the_commit_fails_without_a_post() {
     );
     let reason = linked.reason(&id).await;
     assert!(
-        reason.starts_with("Pipewhere could not reach Threads, so nothing was posted:"),
+        reason.starts_with("Postwhere could not reach Threads, so nothing was posted:"),
         "{reason}"
     );
     assert!(linked.fake.posts().is_empty());

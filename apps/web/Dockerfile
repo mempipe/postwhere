@@ -3,10 +3,10 @@ RUN npm install --global pnpm@11.27.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
-RUN pnpm install --frozen-lockfile --filter @pipewhere/web
+RUN pnpm install --frozen-lockfile --filter @postwhere/web
 COPY apps/web apps/web
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN pnpm --filter @pipewhere/web build
+RUN pnpm --filter @postwhere/web build
 
 FROM node:26.10.0-slim
 WORKDIR /app

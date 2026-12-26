@@ -347,7 +347,7 @@ async fn tokens_verify_across_a_signing_key_rotation() {
 #[tokio::test]
 async fn migrations_run_again_without_change() {
     let instance = Instance::start().await;
-    pipewhere_api::migrate(&instance.api_db).await.unwrap();
+    postwhere_api::migrate(&instance.api_db).await.unwrap();
     let ledger: Option<String> =
         sqlx::query_scalar("SELECT to_regclass('pipewhere._sqlx_migrations')::text")
             .fetch_one(&instance.admin)

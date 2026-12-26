@@ -6,7 +6,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use serde::Deserialize;
 use tokio::sync::{Mutex, RwLock};
 
-pub const AUDIENCE: &str = "pipewhere-api";
+pub const AUDIENCE: &str = "postwhere-api";
 
 // A token naming an unknown key makes API refetch Auth's keys, so that a key
 // Auth rotated in verifies at once. After a refetch that still lacks the key,

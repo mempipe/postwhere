@@ -18,8 +18,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::ids::new_id;
+use postwhere_api::credentials::Credentials;
+use postwhere_api::ids::new_id;
 use reqwest::Url;
 use serde_json::json;
 use sqlx::PgPool;
@@ -145,12 +145,12 @@ impl FakeMastodon {
         (code, query["state"].clone())
     }
 
-    /// The tokens the instance issued, for checking what Pipewhere stored.
+    /// The tokens the instance issued, for checking what Postwhere stored.
     pub fn token_for(&self, code_number: usize) -> String {
         format!("token-{code_number}")
     }
 
-    /// A token for `account`, as if it had approved Pipewhere earlier.
+    /// A token for `account`, as if it had approved Postwhere earlier.
     pub fn grant(&self, account: &Account) -> String {
         let mut fake = self.state.lock().unwrap();
         let token = format!("granted-{}", fake.tokens.len());
@@ -158,7 +158,7 @@ impl FakeMastodon {
         token
     }
 
-    /// What revoking Pipewhere at the instance does to its token.
+    /// What revoking Postwhere at the instance does to its token.
     pub fn revoke(&self, token: &str) {
         self.state.lock().unwrap().tokens.remove(token);
     }

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use axum::routing::get;
 use axum::{Json, Router};
 use jsonwebtoken::{EncodingKey, Header};
-use pipewhere_api::tokens::{TokenError, TokenVerifier};
+use postwhere_api::tokens::{TokenError, TokenVerifier};
 use serde_json::json;
 use tokio::task::JoinSet;
 
