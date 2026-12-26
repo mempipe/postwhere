@@ -7,11 +7,11 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pipewhere_api::channels::Provider;
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::ids::new_id;
-use pipewhere_api::mastodon::{Mastodon, MastodonAdapter};
-use pipewhere_api::runs::{Adapter, Commit, CommitResult, PUBLISH_LIMIT};
+use postwhere_api::channels::Provider;
+use postwhere_api::credentials::Credentials;
+use postwhere_api::ids::new_id;
+use postwhere_api::mastodon::{Mastodon, MastodonAdapter};
+use postwhere_api::runs::{Adapter, Commit, CommitResult, PUBLISH_LIMIT};
 use reqwest::StatusCode;
 use support::mastodon::{FakeMastodon, STAN, link};
 use support::{CREDENTIALS_KEY, Instance};
@@ -87,7 +87,7 @@ impl Linked {
 fn commit(channel_id: &str, publication_id: &str) -> Commit {
     Commit {
         provider: Provider::Mastodon,
-        body: "Hello from Pipewhere".to_owned(),
+        body: "Hello from Postwhere".to_owned(),
         publication_id: publication_id.to_owned(),
         channel_id: channel_id.to_owned(),
         attempt_id: new_id("publication_attempt"),
@@ -117,7 +117,7 @@ async fn publishing_posts_the_body_with_the_publication_as_its_idempotency_key()
     let statuses = linked.fake.statuses();
     assert_eq!(statuses.len(), 1);
     assert_eq!(statuses[0].account_id, STAN.id);
-    assert_eq!(statuses[0].text, "Hello from Pipewhere");
+    assert_eq!(statuses[0].text, "Hello from Postwhere");
     assert_eq!(statuses[0].idempotency_key, Some(publication_id));
     assert_eq!(linked.channel_status().await, "active");
     linked.instance.close().await;
@@ -150,7 +150,7 @@ async fn a_revoked_token_refuses_and_marks_the_channel_revoked() {
         result,
         CommitResult::Refused {
             reason: format!(
-                "{} no longer accepts Pipewhere's access to {}, so nothing was posted. Connect the account again, then retry.",
+                "{} no longer accepts Postwhere's access to {}, so nothing was posted. Connect the account again, then retry.",
                 linked.fake.host,
                 linked.handle()
             ),
@@ -284,7 +284,7 @@ async fn an_answer_that_leaves_the_post_unknown_is_ambiguous() {
         (
             StatusCode::OK,
             "<html></html>",
-            format!("{host} answered 200 OK with a body Pipewhere cannot read. {check}"),
+            format!("{host} answered 200 OK with a body Postwhere cannot read. {check}"),
         ),
         (
             StatusCode::OK,
@@ -355,13 +355,13 @@ async fn an_instance_that_answers_too_late_is_ambiguous() {
 }
 
 #[tokio::test]
-async fn an_instance_pipewhere_cannot_reach_refuses() {
+async fn an_instance_postwhere_cannot_reach_refuses() {
     let linked = Linked::start().await;
     linked.move_to("127.0.0.1:1").await;
 
     let reason = reason(linked.publish(&new_id("publication")).await);
     assert!(
-        reason.starts_with("Pipewhere could not reach 127.0.0.1:1, so nothing was posted: "),
+        reason.starts_with("Postwhere could not reach 127.0.0.1:1, so nothing was posted: "),
         "{reason}"
     );
     assert!(reason.contains("Connection refused"), "{reason}");
@@ -397,7 +397,7 @@ async fn an_instance_that_never_answers_the_connection_refuses() {
     let reason = reason(linked.adapter(Duration::from_secs(5)).commit(&commit).await);
     assert!(
         reason.starts_with(&format!(
-            "Pipewhere could not reach {host}, so nothing was posted: "
+            "Postwhere could not reach {host}, so nothing was posted: "
         )),
         "{reason}"
     );
@@ -405,7 +405,7 @@ async fn an_instance_that_never_answers_the_connection_refuses() {
 }
 
 #[tokio::test]
-async fn a_channel_pipewhere_holds_no_access_to_refuses() {
+async fn a_channel_postwhere_holds_no_access_to_refuses() {
     let linked = Linked::start().await;
     let channel_id = new_id("channel");
     sqlx::query(
@@ -424,7 +424,7 @@ async fn a_channel_pipewhere_holds_no_access_to_refuses() {
     assert_eq!(
         result,
         CommitResult::Refused {
-            reason: "Pipewhere holds no access to this channel's account, so nothing was posted."
+            reason: "Postwhere holds no access to this channel's account, so nothing was posted."
                 .to_owned(),
         }
     );
@@ -444,7 +444,7 @@ async fn a_token_sealed_under_another_key_refuses() {
     assert_eq!(
         linked.publish(&new_id("publication")).await,
         CommitResult::Refused {
-            reason: "Pipewhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again."
+            reason: "Postwhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again."
                 .to_owned(),
         }
     );
@@ -461,7 +461,7 @@ async fn a_threads_channel_cannot_publish_yet() {
     assert_eq!(
         linked.adapter(PUBLISH_LIMIT).commit(&threads).await,
         CommitResult::Refused {
-            reason: "Pipewhere cannot publish to Threads yet.".to_owned(),
+            reason: "Postwhere cannot publish to Threads yet.".to_owned(),
         }
     );
     linked.instance.close().await;

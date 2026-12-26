@@ -13,11 +13,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::mastodon::Mastodon;
-use pipewhere_api::threads::Threads;
-use pipewhere_api::tokens::TokenVerifier;
-use pipewhere_api::{AppState, migrate, router};
+use postwhere_api::credentials::Credentials;
+use postwhere_api::mastodon::Mastodon;
+use postwhere_api::threads::Threads;
+use postwhere_api::tokens::TokenVerifier;
+use postwhere_api::{AppState, migrate, router};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, Url};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPoolOptions;
@@ -37,7 +37,7 @@ fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-// A superuser on a disposable server. `pnpm --filter @pipewhere/auth test:db` starts one.
+// A superuser on a disposable server. `pnpm --filter @postwhere/auth test:db` starts one.
 fn admin_url(database: &str) -> String {
     let base = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres:test@127.0.0.1:5433/postgres".into());
@@ -91,7 +91,7 @@ impl Instance {
 
     pub async fn start_with_threads(threads: Threads) -> Self {
         let database = format!(
-            "pipewhere_api_test_{}_{}",
+            "postwhere_api_test_{}_{}",
             std::process::id(),
             DATABASES.fetch_add(1, Ordering::Relaxed)
         );

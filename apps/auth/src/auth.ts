@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 import type { AuthEnv } from "./env.ts";
 import { generateAuthId } from "./ids.ts";
 
-export const accessTokenAudience = "pipewhere-api";
+export const accessTokenAudience = "postwhere-api";
 
 function memberOnly(role: string) {
   if (role !== "member") {

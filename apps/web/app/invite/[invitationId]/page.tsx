@@ -73,7 +73,7 @@ function Answer({ invitationId, email }: { invitationId: string; email: string }
         if (current)
           setLookup({
             kind: "failed",
-            message: "Pipewhere could not reach Auth. Reload the page.",
+            message: "Postwhere could not reach Auth. Reload the page.",
           });
       },
     );

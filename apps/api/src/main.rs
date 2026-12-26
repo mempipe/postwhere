@@ -2,11 +2,11 @@ use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::mastodon::Mastodon;
-use pipewhere_api::threads::{Threads, ThreadsApp};
-use pipewhere_api::tokens::TokenVerifier;
-use pipewhere_api::{AppState, migrate, router};
+use postwhere_api::credentials::Credentials;
+use postwhere_api::mastodon::Mastodon;
+use postwhere_api::threads::{Threads, ThreadsApp};
+use postwhere_api::tokens::TokenVerifier;
+use postwhere_api::{AppState, migrate, router};
 use reqwest::Url;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;

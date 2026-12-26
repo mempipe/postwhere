@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use pipewhere_api::publications::PublicationState;
-use pipewhere_api::runs::{Adapter, step};
+use postwhere_api::publications::PublicationState;
+use postwhere_api::runs::{Adapter, step};
 use restate_sdk::prelude::*;
 use sqlx::PgPool;
 

@@ -6,7 +6,7 @@ version: "0.5"
 processes:
   auth-migrate:
     command: exec setpriv --reuid=auth --regid=auth --init-groups node src/migrate.ts
-    working_dir: /opt/pipewhere/auth/apps/auth
+    working_dir: /opt/postwhere/auth/apps/auth
     env_file: /tmp/auth.env
     environment:
       - NODE_ENV=production
@@ -15,7 +15,7 @@ processes:
 
   auth:
     command: exec setpriv --reuid=auth --regid=auth --init-groups node src/server.ts
-    working_dir: /opt/pipewhere/auth/apps/auth
+    working_dir: /opt/postwhere/auth/apps/auth
     env_file: /tmp/auth.env
     environment:
       - NODE_ENV=production
@@ -78,7 +78,7 @@ processes:
 
   web:
     command: exec setpriv --reuid=web --regid=web --init-groups node apps/web/server.js
-    working_dir: /opt/pipewhere/web
+    working_dir: /opt/postwhere/web
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
@@ -91,7 +91,7 @@ processes:
       restart: always
 
   caddy:
-    command: exec setpriv --reuid=caddy --regid=caddy --init-groups caddy run --config /opt/pipewhere/Caddyfile
+    command: exec setpriv --reuid=caddy --regid=caddy --init-groups caddy run --config /opt/postwhere/Caddyfile
     environment:
       - HOME=/home/caddy
     availability:

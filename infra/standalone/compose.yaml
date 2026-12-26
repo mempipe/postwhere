@@ -1,4 +1,4 @@
-# Pipewhere standalone: the app's four services in one container, beside
+# Postwhere standalone: the app's four services in one container, beside
 # PostgreSQL, Restate, and RustFS in their own. It generates its own secrets,
 # so it needs no .env. It uses port 3000, as the repository's main stack does,
 # so run one or the other:

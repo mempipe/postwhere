@@ -3,7 +3,7 @@
 
 mod support;
 
-use pipewhere_api::ids::new_id;
+use postwhere_api::ids::new_id;
 use reqwest::{Method, Response, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;

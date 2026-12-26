@@ -15,7 +15,7 @@ const createAgain = [
 ].join(" ");
 
 export function createServer(env: McpEnv): McpServer {
-  const server = new McpServer({ name: "pipewhere", version: "0.0.0" });
+  const server = new McpServer({ name: "postwhere", version: "0.0.0" });
 
   server.registerTool(
     "list_channels",
@@ -23,7 +23,7 @@ export function createServer(env: McpEnv): McpServer {
       description: [
         "Lists the organization's channels, oldest first.",
         "Only a channel whose `status` is `active` can publish.",
-        "`disconnected` and `access_revoked` need a member to connect the account again in Pipewhere's web UI.",
+        "`disconnected` and `access_revoked` need a member to connect the account again in Postwhere's web UI.",
       ].join(" "),
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true },
@@ -36,7 +36,7 @@ export function createServer(env: McpEnv): McpServer {
     {
       description: [
         "Creates a publication: one post of `body` to one channel at `planned_at`.",
-        "It waits as `awaiting_approval` until a member of the organization approves it in Pipewhere's web UI, and nothing is posted before then.",
+        "It waits as `awaiting_approval` until a member of the organization approves it in Postwhere's web UI, and nothing is posted before then.",
         "One approved after its `deadline` fails instead of posting late.",
         "Generate a new idempotency_key once for each publication you intend,",
         "and send the same key whenever you repeat the call for that publication, such as after a timeout or an unconfirmed outcome.",
@@ -100,7 +100,7 @@ export function createServer(env: McpEnv): McpServer {
         "Reads one publication's state and its attempts, newest attempt first.",
         "`published` carries the post's `remote_url`.",
         "`failed` and `outcome_unknown` carry the reason in the newest attempt.",
-        "`outcome_unknown` means the post may or may not exist: Pipewhere never sends it again by itself, and a member settles it in the web UI.",
+        "`outcome_unknown` means the post may or may not exist: Postwhere never sends it again by itself, and a member settles it in the web UI.",
       ].join(" "),
       inputSchema: z.strictObject({
         publication_id: z.string().describe("A publication's `id`."),

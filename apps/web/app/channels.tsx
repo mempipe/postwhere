@@ -30,7 +30,7 @@ const STATUS: Record<Channel["status"], string> = {
 
 /** Where the organization is kept while the browser is at the provider. */
 export function pendingConnection(provider: Channel["provider"], authorizationId: string) {
-  return `pipewhere:${provider}:${authorizationId}`;
+  return `postwhere:${provider}:${authorizationId}`;
 }
 
 export function Channels({
@@ -88,7 +88,7 @@ export function Channels({
       } catch (caught) {
         if (caught instanceof ApiError && caught.code === "threads_not_configured") {
           throw new Error(
-            'This Pipewhere has no Meta app for Threads. Its operator sets one up as the README\'s "Connect a Threads account" describes.',
+            'This Postwhere has no Meta app for Threads. Its operator sets one up as the README\'s "Connect a Threads account" describes.',
           );
         }
         throw caught;

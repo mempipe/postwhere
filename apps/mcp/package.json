@@ -1,5 +1,5 @@
 {
-  "name": "@pipewhere/mcp",
+  "name": "@postwhere/mcp",
   "private": true,
   "type": "module",
   "scripts": {

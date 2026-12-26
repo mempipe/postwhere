@@ -269,7 +269,7 @@ function Invitations({ organization, reload }: Omit<Props, "me">) {
     <>
       <h2>Invite</h2>
       <p className="muted">
-        Pipewhere sends no email. Copy the invitation&apos;s link and send it yourself. Whoever
+        Postwhere sends no email. Copy the invitation&apos;s link and send it yourself. Whoever
         opens it joins as a member after signing in with the invited address, so send it only to
         them. It expires after 48 hours. Change their role once they have joined.
       </p>

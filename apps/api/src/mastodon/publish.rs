@@ -55,12 +55,12 @@ impl Adapter for MastodonAdapter {
             Ok(Some(access)) => access,
             Ok(None) => {
                 return refused(
-                    "Pipewhere holds no access to this channel's account, so nothing was posted.",
+                    "Postwhere holds no access to this channel's account, so nothing was posted.",
                 );
             }
             Err(error) => {
                 return refused(format!(
-                    "Pipewhere could not read this channel's access, so nothing was posted: {error}"
+                    "Postwhere could not read this channel's access, so nothing was posted: {error}"
                 ));
             }
         };
@@ -73,7 +73,7 @@ impl Adapter for MastodonAdapter {
                 "a channel's token does not open under CREDENTIALS_KEY"
             );
             return refused(
-                "Pipewhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again.",
+                "Postwhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again.",
             );
         };
 
@@ -96,7 +96,7 @@ impl Adapter for MastodonAdapter {
             Ok(response) => response,
             Err(error) if error.is_connect() => {
                 return refused(format!(
-                    "Pipewhere could not reach {host}, so nothing was posted: {}",
+                    "Postwhere could not reach {host}, so nothing was posted: {}",
                     described(&error)
                 ));
             }
@@ -118,7 +118,7 @@ impl Adapter for MastodonAdapter {
         if status == StatusCode::UNAUTHORIZED {
             self.revoke(&commit.channel_id).await;
             return refused(format!(
-                "{host} no longer accepts Pipewhere's access to {handle}, so nothing was posted. Connect the account again, then retry."
+                "{host} no longer accepts Postwhere's access to {handle}, so nothing was posted. Connect the account again, then retry."
             ));
         }
         // 00002 D4: a server error does not show that nothing was posted.
@@ -158,7 +158,7 @@ impl Adapter for MastodonAdapter {
         }
         let Ok(posted) = serde_json::from_slice::<Status>(&body) else {
             return ambiguous(format!(
-                "{host} answered {status} with a body Pipewhere cannot read. {check}"
+                "{host} answered {status} with a body Postwhere cannot read. {check}"
             ));
         };
         // 00003 D18. Refusing the answer would lose the record of a post that

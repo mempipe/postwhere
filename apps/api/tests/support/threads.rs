@@ -22,9 +22,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::ids::new_id;
-use pipewhere_api::threads::{Threads, ThreadsApp};
+use postwhere_api::credentials::Credentials;
+use postwhere_api::ids::new_id;
+use postwhere_api::threads::{Threads, ThreadsApp};
 use reqwest::Url;
 use serde_json::json;
 use sqlx::PgPool;
@@ -163,7 +163,7 @@ impl FakeThreads {
         format!("long-{code_number}")
     }
 
-    /// A long-lived token for `profile`, as if it had approved Pipewhere earlier.
+    /// A long-lived token for `profile`, as if it had approved Postwhere earlier.
     pub fn grant(&self, profile: &Profile) -> String {
         let mut fake = self.state.lock().unwrap();
         let token = format!("granted-{}", fake.tokens.len());
