@@ -9,6 +9,14 @@ There are two ways to run Postwhere, with the same layout:
 - **Standalone** runs built images. Use it to try Postwhere or to host it.
 - **Development** runs the servers from source, so a saved change takes effect at once. See [Develop](#develop).
 
+If you ran the Compose setup of earlier versions, stop it first, because standalone uses its port:
+
+```sh
+docker compose -p pipewhere down
+```
+
+This keeps its data. Adding `--volumes` deletes it. Then move the `.env` in the root out of the checkout: `pnpm dev` does not start while it is there, because its `WEB_URL` would replace development's. Keep the file for as long as you keep the data, because its `CREDENTIALS_KEY` decrypts the channel access stored there.
+
 ## Run it standalone
 
 You need Docker with Compose v2. The standalone setup, in `infra/standalone`, runs Web, Auth, API, and Worker in one container, beside PostgreSQL, Restate, and RustFS in their own. It has one address and needs no `.env`:
@@ -17,7 +25,7 @@ You need Docker with Compose v2. The standalone setup, in `infra/standalone`, ru
 docker compose -f infra/standalone/compose.yaml up -d --build
 ```
 
-Then open <http://localhost:3000>, create an account, and create an organization.
+Then open <http://localhost:3000>, create an account, and create an organization. If another server listens on port 3000 on `::1`, such as a Node dev server, Compose does not report it, and `localhost` may open that server instead. Stop it first.
 
 - **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://postwhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/postwhere/issues/67)).
 - **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you [connect Threads](#connect-a-threads-account), in `infra/standalone/.env`, then run the command above again.
@@ -89,7 +97,7 @@ Anyone who can reach the tunnel can create an account. Stop it when you finish.
 
 ## Choose your addresses
 
-Web, Auth, and API each need an address that a browser can reach. The services read them from `WEB_URL`, `AUTH_URL`, and `API_URL`. Standalone and development both use one domain and need only `WEB_URL`, because Caddy is their proxy. The rest of this section is for running the four service images yourself, behind a proxy of your own. Choosing a layout changes those settings and your proxy, not Postwhere itself.
+Web, Auth, and API each need an address that a browser can reach. The services read them from `WEB_URL`, `AUTH_URL`, and `API_URL`. Standalone and development both use one domain and need only `WEB_URL`, because Caddy is their proxy. The rest of this section is for running the four service images yourself, behind a proxy of your own. `infra/process-compose.yaml` has the order their steps run in, and `infra/standalone` has the database setup and the settings each one needs. Choosing a layout changes those settings and your proxy, not Postwhere itself.
 
 ### A subdomain for each service
 
@@ -230,7 +238,6 @@ The first start compiles API and Worker, so it can take a few minutes. In a term
   | 4386 | Restate's ingress              |
   | 4387 | Restate's admin API and UI     |
 
-- **An `.env` in the root.** Only the Compose setup of earlier versions used one. `pnpm dev` does not start while it is there, because its `WEB_URL` would replace development's. Move it out of the checkout. Keep it if you still want that setup's data, because its `CREDENTIALS_KEY` decrypts the channel access stored there.
 - **One copy at a time.** `pnpm dev` does not start while port 4380 is in use. A second copy would share the first one's containers, and stop them when it exits.
 - **Data.** It stays in Docker volumes named after the checkout's folder, such as `postwhere-dev-postwhere_postgres`. Keep `.env.local` with it. A new `CREDENTIALS_KEY` cannot read the channel access already stored.
 
