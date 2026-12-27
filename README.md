@@ -190,7 +190,10 @@ Run it from this checkout, so `$PWD` names it. The server runs on the Node versi
 
 Revoking the key in Web stops the agent at its next call, because API checks the key on every request.
 
-An agent set up before the rename from Pipewhere names these settings `PIPEWHERE_*`, and its server refuses to start. Rename all four to `POSTWHERE_*`, keep their values, and restart the agent.
+An agent set up for an earlier version needs changes, and then a restart:
+
+- **Before the rename from Pipewhere,** the four settings were `PIPEWHERE_*`, and the server now refuses to start. Rename them to `POSTWHERE_*`.
+- **With the earlier Compose setup,** the addresses used ports 3001 and 3002. Standalone and development are new installations, so set all four settings again, with a new key.
 
 ## Change Worker
 
