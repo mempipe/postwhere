@@ -7,6 +7,7 @@ import { useAuth } from "../../auth-client";
 import { useApi } from "../../api-client";
 import { Channels, type ChannelList } from "../../channels";
 import { OrganizationCard, type Organization } from "../../members";
+import { Profiles } from "../../profiles";
 import { Publications } from "../../publications";
 import { isOwner, manages } from "../../roles";
 import { Claims, ErrorText, Shell, useAction } from "../../ui";
@@ -100,7 +101,7 @@ export default function OrganizationPage() {
       <Publishing
         key={organization.id}
         organizationId={organization.id}
-        canConnect={manages(me.role)}
+        canManage={manages(me.role)}
       />
       {isOwner(me.role) ? (
         <ApiKeys organizationId={organization.id} />
@@ -114,15 +115,9 @@ export default function OrganizationPage() {
   );
 }
 
-// One list for both cards, so the composer offers an account as soon as it is
+// One list for the three cards, so the composer offers an account as soon as it is
 // connected. Publications loads it with every refresh, the first included.
-function Publishing({
-  organizationId,
-  canConnect,
-}: {
-  organizationId: string;
-  canConnect: boolean;
-}) {
+function Publishing({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {
   const api = useApi();
   const [list, setList] = useState<ChannelList | null>(null);
   const reload = useCallback(async () => {
@@ -133,15 +128,19 @@ function Publishing({
     <>
       <Channels
         organizationId={organizationId}
-        canConnect={canConnect}
+        canConnect={canManage}
         list={list}
         reload={reload}
       />
-      <Publications
-        organizationId={organizationId}
-        channels={list?.channels}
-        reloadChannels={reload}
-      />
+      {list && (
+        <Profiles
+          organizationId={organizationId}
+          canManage={canManage}
+          list={list}
+          reload={reload}
+        />
+      )}
+      <Publications organizationId={organizationId} list={list} reloadChannels={reload} />
     </>
   );
 }

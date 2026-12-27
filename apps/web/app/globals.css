@@ -314,6 +314,19 @@ h3 {
   color: var(--text);
 }
 
+.list .grow {
+  flex: 1 1 160px;
+}
+
+p.account {
+  margin: 0;
+}
+
+.account .error,
+.value .error {
+  margin: 0;
+}
+
 .spread {
   justify-content: space-between;
   align-items: center;

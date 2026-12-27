@@ -121,6 +121,14 @@ export function draftChannel<T extends { id: string }>(
   return channels.find(({ id }) => id === channelId) ?? (body ? undefined : channels[0]);
 }
 
+/** The channels a profile groups, or every channel when none is chosen. */
+export function channelsIn<T extends { id: string }>(
+  channels: T[],
+  profile: { channel_ids: string[] } | undefined,
+): T[] {
+  return profile ? channels.filter(({ id }) => profile.channel_ids.includes(id)) : channels;
+}
+
 /** Creates publications in one organization, through `useApi` or `callApi`. */
 export function sendCreate(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,

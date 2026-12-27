@@ -6,6 +6,7 @@ import {
   approvalTooLate,
   chronological,
   describeState,
+  channelsIn,
   draftChannel,
   formatTime,
   loadThrough,
@@ -432,5 +433,27 @@ describe("draftChannel", () => {
   test("moves no text to another channel when its own can no longer publish", () => {
     assert.equal(draftChannel([b], "chn_a", "for a"), undefined);
     assert.equal(draftChannel([a, b], "chn_a", "for a"), a, "it returns once reconnected");
+  });
+});
+
+describe("channelsIn", () => {
+  const help = { id: "chn_help" };
+  const shared = { id: "chn_shared" };
+  const news = { id: "chn_news" };
+  const all = [help, shared, news];
+  const support = { channel_ids: ["chn_shared", "chn_help"] };
+  const marketing = { channel_ids: ["chn_shared", "chn_news"] };
+
+  test("shows only the chosen profile's channels, and every channel without one", () => {
+    assert.deepEqual(channelsIn(all, support), [help, shared]);
+    assert.deepEqual(channelsIn(all, marketing), [shared, news]);
+    assert.deepEqual(channelsIn(all, { channel_ids: [] }), []);
+    assert.deepEqual(channelsIn(all, undefined), all);
+  });
+
+  test("moves no text to another account when the profile changes", () => {
+    assert.equal(draftChannel(channelsIn(all, marketing), "chn_help", "for help"), undefined);
+    assert.equal(draftChannel(channelsIn(all, marketing), "chn_shared", "for shared"), shared);
+    assert.equal(draftChannel(channelsIn(all, support), "chn_help", "for help"), help);
   });
 });

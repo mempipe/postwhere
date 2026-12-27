@@ -9,6 +9,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 ## Built
 
 - [Organizations and team roles](pipelines/00012-team-members/spec.md) control access to connected accounts.
+- [Publishing profiles](pipelines/00016-publishing-profiles/spec.md) group an organization's channels, so the composer shows only one team's accounts.
 - Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
 - Agents can submit publications through the API or MCP. A person approves or rejects them. The [activity log](pipelines/00010-agent-access/spec.md) is designed but still missing.
 - The API can save source content, then retrieve and edit it by ID. It cannot list drafts that have no channel.

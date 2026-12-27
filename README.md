@@ -51,12 +51,14 @@ The addresses here are standalone's. In development, use `http://localhost:4380`
 
 On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app of your own first; see [Connect a Threads account](#connect-a-threads-account).
 
+If you publish for several teams, group their accounts into profiles on the same page. Choosing a profile when you write shows only its accounts. An account can be in several profiles, and you can publish without any. A profile gives nobody more access, and changing one never moves a publication to another account.
+
 To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 
 Each member has one of three roles:
 
 - A **member** writes, schedules, edits, cancels, retries, resolves, and approves publications.
-- An **admin** also connects channels, changes the organization's settings, invites people, changes roles, removes members, and renames the organization.
+- An **admin** also connects channels, manages profiles, changes the organization's settings, invites people, changes roles, removes members, and renames the organization.
 - An **owner** also manages API keys, and is the only role that can make someone an owner. An organization always keeps an owner.
 
 Worker runs each publication when its time comes:
@@ -200,7 +202,7 @@ claude mcp add postwhere \
 
 Run it from this checkout, so `$PWD` names it. The server runs on the Node version pinned in `.prototools`, which runs its TypeScript directly. Claude Code adds it for this checkout only. To use it from every project, add `-s user` after `claude mcp add`. The agent gets four tools:
 
-- `list_channels`: the organization's channels and whether each can publish.
+- `list_channels`: the organization's channels, whether each can publish, and the profiles that group them.
 - `create_publication`: one post to one channel, now or at a set time. It waits for a member's approval in Web, like any publication made with a key. The agent must send its own `idempotency_key`, and the same one when it repeats the call, so a retry never creates a second publication.
 - `list_publications` and `get_publication`: each publication's state, and its attempts with the reason any attempt failed.
 

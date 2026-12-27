@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { answer } from "./api";
 import { useApi } from "./api-client";
-import { accountOf, PROVIDER, type Channel } from "./channels";
+import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
 import {
   Submitter,
   TOO_LATE,
   approvalTooLate,
+  channelsIn,
   chronological,
   describeState,
   draftChannel,
@@ -47,11 +48,11 @@ function cannotPublish(channel: Channel) {
 
 export function Publications({
   organizationId,
-  channels,
+  list,
   reloadChannels,
 }: {
   organizationId: string;
-  channels: Channel[] | undefined;
+  list: ChannelList | null;
   reloadChannels: () => Promise<void>;
 }) {
   const api = useApi();
@@ -145,8 +146,7 @@ export function Publications({
     setPublications((loaded) => merged(loaded ?? [], [publication]));
   }
 
-  const handles = new Map(channels?.map((channel) => [channel.id, channel]));
-  const active = channels?.filter((channel) => channel.status === "active") ?? [];
+  const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
 
   return (
@@ -158,7 +158,7 @@ export function Publications({
         </div>
       )}
       {/* Kept mounted when no channel can publish, so a draft and an unconfirmed submission survive a refresh. */}
-      {channels && <Compose organizationId={organizationId} channels={active} onCreated={show} />}
+      {list && <Compose organizationId={organizationId} list={list} onCreated={show} />}
       <div className="row spread">
         <h3>Chronological list</h3>
         <button className="ghost" onClick={refresh}>
@@ -204,15 +204,19 @@ function ErrorLine({ problem }: { problem: string | null }) {
 
 function Compose({
   organizationId,
-  channels,
+  list,
   onCreated,
 }: {
   organizationId: string;
-  channels: Channel[];
+  list: ChannelList;
   onCreated: (publication: Publication) => void;
 }) {
   const api = useApi();
   const [submitter] = useState(() => new Submitter(sendCreate(api, organizationId)));
+  const [profileId, setProfileId] = useState("");
+  const profile = list.profiles.find(({ id }) => id === profileId);
+  const offered = channelsIn(list.channels, profile);
+  const channels = offered.filter(({ status }) => status === "active");
   const [channelId, setChannelId] = useState<string>();
   const [body, setBody] = useState("");
   const channel = draftChannel(channels, channelId, body);
@@ -282,9 +286,30 @@ function Compose({
   }
 
   return (
-    <form onSubmit={submit} onChange={() => setDone(null)} className="compose">
+    <form onSubmit={submit} onChange={() => setDone(null)} className="compose stack">
+      {list.profiles.length > 0 && (
+        <label>
+          Profile
+          <select
+            value={profile?.id ?? ""}
+            disabled={sending || unconfirmed !== null}
+            onChange={(event) => setProfileId(event.target.value)}
+          >
+            <option value="">All accounts</option>
+            {list.profiles.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {!channels.length && (
-        <p className="muted">Connect a Mastodon or Threads account above to write a publication.</p>
+        <p className="muted">
+          {profile
+            ? `No account in ${profile.name} can publish.`
+            : "Connect a Mastodon or Threads account above to write a publication."}
+        </p>
       )}
       <fieldset disabled={sending || unconfirmed !== null || !channels.length} className="stack">
         <label>
@@ -324,6 +349,14 @@ function Compose({
               ))}
             </select>
           )}
+          {profile &&
+            offered
+              .filter(({ status }) => status !== "active")
+              .map((channel) => (
+                <span key={channel.id} className="error">
+                  {accountOf(channel)}: {STATUS[channel.status]}
+                </span>
+              ))}
         </label>
         <div className="choices" role="radiogroup" aria-label="When to publish">
           <label>

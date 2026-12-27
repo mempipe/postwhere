@@ -12,8 +12,16 @@ export interface Channel {
   status: "active" | "disconnected" | "access_revoked";
 }
 
+/** A named group of channels, per 00016 D2. A channel can be in several. */
+export interface Profile {
+  id: string;
+  name: string;
+  channel_ids: string[];
+}
+
 export interface ChannelList {
   channels: Channel[];
+  profiles: Profile[];
   /** Whether Threads can send the browser back, so Connect Threads works. */
   threads_redirect: boolean;
 }
@@ -28,7 +36,7 @@ export function accountOf(channel: Channel) {
   return `${channel.handle ?? "the account"} on ${PROVIDER[channel.provider]}`;
 }
 
-const STATUS: Record<Channel["status"], string> = {
+export const STATUS: Record<Channel["status"], string> = {
   active: "Can publish",
   disconnected: "Not connected",
   access_revoked: "Access revoked. Connect the account again.",
