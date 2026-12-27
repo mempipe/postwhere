@@ -1506,45 +1506,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
-name = "postwhere-api"
-version = "0.0.0"
-dependencies = [
- "axum",
- "chrono",
- "jsonwebtoken 12.0.0",
- "reqwest",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "sqlx",
- "tokio",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "utoipa",
- "utoipa-axum",
- "uuid",
-]
-
-[[package]]
-name = "postwhere-worker"
-version = "0.0.0"
-dependencies = [
- "axum",
- "postwhere-api",
- "reqwest",
- "restate-sdk",
- "rustls",
- "serde_json",
- "sqlx",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
 name = "pkcs1"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1583,6 +1544,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
 dependencies = [
  "portable-atomic",
+]
+
+[[package]]
+name = "postwhere-api"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "jsonwebtoken 12.0.0",
+ "reqwest",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "sqlx",
+ "tokio",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "utoipa",
+ "utoipa-axum",
+ "uuid",
+]
+
+[[package]]
+name = "postwhere-worker"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "postwhere-api",
+ "reqwest",
+ "restate-sdk",
+ "rustls",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
