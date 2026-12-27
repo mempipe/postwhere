@@ -62,7 +62,6 @@ processes:
     working_dir: apps/api
     environment:
       - PORT=4381
-      - AUTH_JWKS_URL=http://127.0.0.1:4382/api/auth/jwks
 
   web:
     command: varlock run --inject vars -- node_modules/.bin/next dev --port 4383 --hostname 127.0.0.1
