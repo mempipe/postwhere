@@ -8,17 +8,13 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 ## Built
 
-Approval of agents' posts, scheduling, publishing text to Mastodon and Threads, outcomes and attempts, and an MCP server for agents.
-
-Designed, not built: the activity log ([00010 D2 and D3](pipelines/00010-agent-access/spec.md)).
+Approval of agents' posts, scheduling, publishing text to Mastodon and Threads, outcomes and attempts, and an MCP server for agents. Designed, not built: the activity log ([00010 D2 and D3](pipelines/00010-agent-access/spec.md)).
 
 ## Decided
 
-**Lifecycle.** Idea or draft → approval → scheduled → publishing → published, failed or outcome unknown → results.
+**Lifecycle.** Idea or draft → approval → scheduled → publishing → published, failed or outcome unknown → results. The new stage names, "idea or draft" and "results", are only proposed. Today only agents' posts wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md).
 
-The new stage names, "idea or draft" and "results", are only proposed. Today only agents' posts wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md).
-
-Still missing: a way to find and work on drafts without a channel (API already stores their text), posts published by a person or an agent, video, previews, results and webhooks.
+Still missing: a way to find drafts without a channel (API stores them but cannot list them), posts published by a person or an agent, video, previews, results and webhooks.
 
 **Webhooks.** Postwhere will tell other tools when a post changes.
 
@@ -37,7 +33,7 @@ Still missing: a way to find and work on drafts without a channel (API already s
 3. A post someone reports is marked as reported, not as confirmed by Postwhere.
 4. Agents and automations never approve their own work.
 
-Principles 2 and 3 need new decisions. Today every post needs a channel from a fixed provider list, and a person's report counts only to settle an unknown outcome ([00002 D1, D3 and D8](pipelines/00002-publication-contract/spec.md)). An agent cannot report a post ([00010 D4](pipelines/00010-agent-access/spec.md)).
+Principles 2 and 3 need new decisions. Today every post needs a channel from a fixed provider list, a person can report a post only to settle an unknown outcome ([00002 D1, D3 and D8](pipelines/00002-publication-contract/spec.md)), and an agent cannot report one ([00010 D4](pipelines/00010-agent-access/spec.md)).
 
 ### Webhooks
 
@@ -58,7 +54,7 @@ Researched on 2026-12-26. Links are official. Recheck before building.
 - **Threads:** text is built. Video needs a [public link](https://developers.facebook.com/docs/threads/posts). Access [expires after 60 days](https://developers.facebook.com/docs/threads/get-started/long-lived-tokens) unless refreshed ([#60](https://github.com/mempipe/postwhere/issues/60)). Private profiles must also approve again after 90 days.
 - **Mastodon:** text is built. Video [uploads directly](https://docs.joinmastodon.org/methods/media/).
 - **X:** [charges for each post](https://docs.x.com/x-api/getting-started/pricing): $0.015, or $0.20 with a link.
-- **TikTok:** its rules [exclude tools for your own team's accounts](https://developers.tiktok.com/doc/content-sharing-guidelines). Proposed route: [Zernio](https://zernio.com/pricing), free for two accounts, then paid. Until then, a person posts it.
+- **TikTok:** its rules [exclude tools for your own team's accounts](https://developers.tiktok.com/doc/content-sharing-guidelines). Use [Zernio](https://zernio.com/pricing), free for two accounts, then paid. Until then, a person posts it.
 - **Reddit:** [closed public Data API access](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026) to new requests on 2026-10-31, and ends it in March 2027. A person posts it, helped by a reminder.
 
 ### Order
