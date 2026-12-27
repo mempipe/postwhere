@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 ---
 
 # Intent 00016 — Publishing profiles
