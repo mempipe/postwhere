@@ -65,7 +65,7 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to 
 ## PR 2 — Paste a token
 
 - [ ] A real token answers `debug_token` about itself, with its expiry and permissions. D8 depends on it.
-- [ ] The operator approves D8.
+- [x] The operator approves D8.
 - [ ] API: `POST …/channels/threads/token`, sharing the save with the redirect. The `token_not_usable` code.
 - [ ] API: `threads_redirect` on the list of channels.
 - [ ] Web: the token form, and Connect Threads only when the redirect can work.

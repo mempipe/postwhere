@@ -154,8 +154,6 @@ Until #60 lands, the operator connects the account again within 60 days. The Cha
 
 ### D8 — An operator can also connect Threads by pasting a token
 
-Proposed: awaiting operator approval.
-
 D3 chose the redirect "rather than build a manual way to paste a code". The redirect needs a Meta app's id and secret in Postwhere's settings, and an HTTPS address. A first try on one's own machine therefore needs a tunnel. This adds a second way to connect that needs neither. The redirect stays as D3 describes it, for a hosted Postwhere.
 
 Meta's dashboard has a User Token Generator, in the settings of the app's Threads use case. On 2026-12-27 it said: "Generate long-lived access tokens for Threads Testers of this app. Tokens can only be generated for public Threads accounts." The operator still creates a Meta app and makes the account a tester, per D1. Postwhere never needs the app's id or secret, because publishing uses only the token, and Meta's refresh request lists only the token too.
