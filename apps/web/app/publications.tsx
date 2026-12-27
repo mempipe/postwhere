@@ -215,6 +215,9 @@ function Compose({
   const [channelId, setChannelId] = useState(channels[0]?.id);
   // A refresh can find the chosen channel, or every channel, no longer active.
   const channel = channels.find((each) => each.id === channelId) ?? channels[0];
+  // Keeps the first account shown, so connecting an older one does not move a
+  // draft to it.
+  if (channel && !channelId) setChannelId(channel.id);
   const [body, setBody] = useState("");
   const [when, setWhen] = useState<"now" | "later">("now");
   const [local, setLocal] = useState("");
