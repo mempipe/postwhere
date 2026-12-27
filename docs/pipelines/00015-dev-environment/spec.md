@@ -22,15 +22,11 @@ These were checked with varlock 1.26.0 on macOS, on a schema with one required s
 
 ### D2 — A setup script writes each missing secret once
 
-Proposed: awaiting operator approval.
-
 Starting development runs a script first. It generates each secret that its `.env.local` does not have yet, and never replaces one that is there. It then checks every app's settings, so a mistake stops development before any server starts. A fresh clone therefore starts with one command, as the intent asks. The Threads app's id and secret are optional, and the developer adds them by hand.
 
 varlock can generate a value itself, with `cache(randomHex())`. That was rejected because the value would live in varlock's own cache, which `varlock cache` can clear. Losing `CREDENTIALS_KEY` means connecting every channel again. Losing PostgreSQL's password locks development out of its own data. A file in the checkout can be seen and backed up.
 
 ### D3 — varlock is a development tool, and sends no telemetry
-
-Proposed: awaiting operator approval.
 
 - **Development only.** It is not in the standalone image. The services keep reading plain environment variables, so none of them depends on it.
 - **Pinned.** It is a development dependency in the root `package.json`, so `pnpm install` gives everyone the same version.
