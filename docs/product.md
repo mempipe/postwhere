@@ -8,13 +8,18 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 ## Built
 
-Approval of agents' posts, scheduling, publishing text to Mastodon and Threads, outcomes and attempts, and an MCP server for agents. Designed, not built: the activity log ([00010 D2 and D3](pipelines/00010-agent-access/spec.md)).
+- [Organizations and team roles](pipelines/00012-team-members/spec.md) control access to connected accounts.
+- Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
+- Agents can submit publications through the API or MCP. A person approves or rejects them. The [activity log](pipelines/00010-agent-access/spec.md) is designed but still missing.
+- The API can save source content, then retrieve and edit it by ID. It cannot list drafts that have no channel.
 
 ## Decided
 
-**Lifecycle.** Idea or draft → approval → scheduled → publishing → published, failed or outcome unknown → results. The new stage names, "idea or draft" and "results", are only proposed. Today only agents' posts wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md).
+**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). An idea or draft before scheduling and results after delivery are proposed product stages.
 
-Still missing: a way to find drafts without a channel (API stores them but cannot list them), posts published by a person or an agent, video, previews, results and webhooks.
+**Ownership.** An organization owns its records and controls access. A channel links one external account to one organization. A person can belong to several organizations. Each request acts in one organization ([00002 D6 and D7](pipelines/00002-publication-contract/spec.md)).
+
+**Writing and delivery.** Content is the private source writing. A publication is a snapshot for one channel with its own time and outcome. Editing the source leaves existing publications alone. A post is what appears on the social network ([00002 D1 and D2](pipelines/00002-publication-contract/spec.md)).
 
 **Webhooks.** Postwhere will tell other tools when a post changes.
 
@@ -24,16 +29,38 @@ Still missing: a way to find drafts without a channel (API stores them but canno
 
 **Not now.** A general task manager, a comment inbox, an AI writer, or a workflow builder.
 
+### Vocabulary for future work
+
+Use these names when discussing future work. The linked intents describe proposals. The terms do not add API entities or change publication states.
+
+| Term | Meaning | Example |
+| --- | --- | --- |
+| [Profile](pipelines/00016-publishing-profiles/intent.md) | A publishing identity that groups channels in one organization. | A support team and its connected accounts |
+| [Tag](pipelines/00021-tags/intent.md) | An optional label for finding related work. Several tags can apply at once. | Tutorial, onboarding |
+| [Campaign](pipelines/00022-campaigns/intent.md) | An optional initiative that coordinates several pieces of content around one goal. | Help new users create their first project |
+| Launch | A future campaign template for introducing a product or feature. | A new project editor |
+| Asset | Reusable creative material. | A product screenshot or demo video |
+
+**Tags come first.** A tag is enough to find tutorials or release notes across channels. Introduce campaigns when the team needs to coordinate a brief, dates, shared assets or results across multiple pieces of content. Keep ordinary publishing possible without either.
+
+For example, a feature launch could include an announcement, a walkthrough and a question for early users. The announcement alone might have two publications, one for Threads and one for Mastodon. They share source content. The campaign connects the announcement to the other two pieces.
+
 ## Proposed
 
 ### Principles
 
-1. The post's record is the product. Publishing is one step in it.
-2. Each post says who publishes it: Postwhere, an agent or a person. Any platform can be tracked before we integrate with it.
-3. A post someone reports is marked as reported, not as confirmed by Postwhere.
+1. Keep a record from the first draft through the outcome of each publication.
+2. Show who publishes at each destination. This could be Postwhere, an agent or a person. Track work on platforms before we integrate with them.
+3. Distinguish a person's report from delivery confirmed by Postwhere.
 4. Agents and automations never approve their own work.
 
-Principles 2 and 3 need new decisions. Today every post needs a channel from a fixed provider list, a person can report a post only to settle an unknown outcome ([00002 D1, D3 and D8](pipelines/00002-publication-contract/spec.md)), and an agent cannot report one ([00010 D4](pipelines/00010-agent-access/spec.md)).
+Principles 2 and 3 need new decisions. Today every publication needs a channel from a fixed provider list. A person can report a post only to settle an unknown outcome ([00002 D1, D3 and D8](pipelines/00002-publication-contract/spec.md)). An agent cannot report one ([00010 D4](pipelines/00010-agent-access/spec.md)).
+
+### One operator, several profiles
+
+Use a single-member organization for private work. Teams can share an organization when they need the same access. Otherwise each team needs its own organization. Grouping channels into profiles grants no permissions.
+
+In **My view**, the operator sees one schedule across the organizations they can access. A team member sees only work their memberships allow. Linking to the same public announcement from two organizations leaves each draft private to its organization.
 
 ### Webhooks
 
@@ -57,16 +84,34 @@ Researched on 2026-12-26. Links are official. Recheck before building.
 - **TikTok:** its rules [exclude tools for your own team's accounts](https://developers.tiktok.com/doc/content-sharing-guidelines). Proposed route: [Zernio](https://zernio.com/pricing), free for two accounts, then paid. Until then, a person posts it.
 - **Reddit:** [closed public Data API access](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026) to new requests on 2026-10-31, and ends it in March 2027. A person posts it, helped by a reminder.
 
-### Order
+### Order of work
 
-1. Safe hosting: protected `main`, controlled sign-up, HTTPS, private Worker, tested backups, [#67](https://github.com/mempipe/postwhere/issues/67) and [#60](https://github.com/mempipe/postwhere/issues/60).
-2. The full lifecycle on any platform, with the activity log.
-3. Webhooks.
-4. Video upload and previews.
-5. Automated publishing: YouTube, TikTok, Instagram and Facebook, then X.
-6. Results, such as views and clicks.
-7. Built-in automations, if needed.
+1. **Make hosting safe.** Protect `main`, control sign-up, serve over HTTPS, keep Worker private, test backups and address [per-client rate limiting](https://github.com/mempipe/postwhere/issues/67).
+2. **Use Postwhere every day.** Finish the [activity log](pipelines/00010-agent-access/intent.md). Use the workflow below to test real publishing before refining the dashboard.
+3. **Connect external tools.** Send lifecycle webhooks so creative and agent workflows can react to changes. Keep media generation in external tools. A future asset could reference the workflow or model version that produced it.
+4. **Support media.** Add video upload and previews using the [media and channel limits](pipelines/00005-media-capabilities/intent.md) work.
+5. **Automate more destinations.** Start with YouTube, TikTok, Instagram and Facebook, then X.
+6. **Assess results.** Track observations such as views and clicks. Revisit [campaigns](pipelines/00022-campaigns/intent.md) when tags alone cannot answer the team's planning or reporting questions.
+7. **Consider built-in automations** if outside workflows repeatedly need the same steps.
+
+### Daily publishing workflow
+
+| Operator goal | Pipeline to review |
+| --- | --- |
+| Choose who speaks and check the destination accounts. | [Publishing profiles](pipelines/00016-publishing-profiles/intent.md) |
+| Save an idea before choosing a channel and find it again. | [Find draft content](pipelines/00017-find-drafts/intent.md) |
+| Write once, tailor each channel's copy and recover from a delivery problem. | [Web publishing](pipelines/00009-web-publishing/intent.md), building on [one-account publishing](pipelines/00011-web-publishing-one-account/intent.md) |
+| Check all authorized schedules together. | [My view](pipelines/00018-combined-schedule/intent.md) |
+| Account for work published outside Postwhere, then plan the next manual task. | [Manual records](pipelines/00019-manual-records/intent.md) followed by [manual reminders](pipelines/00020-manual-reminders/intent.md) |
+| Find related work across dates and channels. | [Tags](pipelines/00021-tags/intent.md) |
+
+Fixed times are enough to test this workflow. [Posting slots](pipelines/00007-posting-slots/intent.md) and [team review policies](pipelines/00006-team-review/intent.md) have separate intents.
 
 ### Success
 
-We run all our own posting through Postwhere for a month. Every post has a known outcome, nothing is posted twice, and nothing an agent wrote goes out unapproved.
+Test publishing across multiple profiles and organizations for one month, including work published manually. Reconcile every planned publication with its destination.
+
+- Every outcome is known.
+- Nothing goes out twice.
+- Nothing an agent submits goes out without human approval.
+- Team members cannot discover personal work through schedules, labels or counts.
