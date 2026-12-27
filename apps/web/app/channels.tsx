@@ -28,6 +28,15 @@ const STATUS: Record<Channel["status"], string> = {
   access_revoked: "Access revoked. Connect the account again.",
 };
 
+/** What to show for each error code API may answer to a pasted Threads token. */
+const TOKEN_REFUSED: Record<string, string> = {
+  authorization_refused:
+    "Threads does not accept this token. Generate a new one in Meta's dashboard, and copy all of it.",
+  token_not_usable:
+    "This token cannot publish, or expires within a day. Add the threads_content_publish permission to your Meta app, then generate a new token with its User Token Generator.",
+  instance_unavailable: "Threads did not answer as expected. Try again.",
+};
+
 /** Where the organization is kept while the browser is at the provider. */
 export function pendingConnection(provider: Channel["provider"], authorizationId: string) {
   return `postwhere:${provider}:${authorizationId}`;
@@ -42,12 +51,17 @@ export function Channels({
 }) {
   const api = useApi();
   const [channels, setChannels] = useState<Channel[] | null>(null);
+  const [threadsRedirect, setThreadsRedirect] = useState(false);
   const [instance, setInstance] = useState("");
+  const [threadsToken, setThreadsToken] = useState("");
   const { pending, error, run } = useAction();
 
   const load = useCallback(async () => {
-    const list = await api<{ channels: Channel[] }>(`/v1/orgs/${organizationId}/channels`);
+    const list = await api<{ channels: Channel[]; threads_redirect: boolean }>(
+      `/v1/orgs/${organizationId}/channels`,
+    );
     setChannels(list.channels);
+    setThreadsRedirect(list.threads_redirect);
   }, [api, organizationId]);
 
   useEffect(() => {
@@ -78,21 +92,29 @@ export function Channels({
 
   function connectThreads() {
     run(async () => {
+      const authorization = await api<{ id: string; authorize_url: string }>(
+        `/v1/orgs/${organizationId}/channels/threads/authorizations`,
+        { method: "POST" },
+      );
+      sessionStorage.setItem(pendingConnection("threads", authorization.id), organizationId);
+      window.location.assign(authorization.authorize_url);
+    });
+  }
+
+  function connectThreadsWithToken(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    run(async () => {
       try {
-        const authorization = await api<{ id: string; authorize_url: string }>(
-          `/v1/orgs/${organizationId}/channels/threads/authorizations`,
-          { method: "POST" },
-        );
-        sessionStorage.setItem(pendingConnection("threads", authorization.id), organizationId);
-        window.location.assign(authorization.authorize_url);
+        await api(`/v1/orgs/${organizationId}/channels/threads/token`, {
+          method: "POST",
+          body: { access_token: threadsToken },
+        });
       } catch (caught) {
-        if (caught instanceof ApiError && caught.code === "threads_not_configured") {
-          throw new Error(
-            'This Postwhere has no Meta app for Threads. Its operator sets one up as the README\'s "Connect a Threads account" describes.',
-          );
-        }
-        throw caught;
+        const known = caught instanceof ApiError ? TOKEN_REFUSED[caught.code] : undefined;
+        throw known ? new Error(known) : caught;
       }
+      setThreadsToken("");
+      await load();
     });
   }
 
@@ -129,12 +151,37 @@ export function Channels({
               Connect Mastodon
             </button>
           </form>
-          <div className="row">
-            <span className="muted grow">Threads, through Meta</span>
-            <button type="button" onClick={connectThreads} disabled={pending}>
-              Connect Threads
+          {threadsRedirect && (
+            <div className="row">
+              <span className="muted grow">Threads, through Meta</span>
+              <button type="button" onClick={connectThreads} disabled={pending}>
+                Connect Threads
+              </button>
+            </div>
+          )}
+          <form onSubmit={connectThreadsWithToken} className="row">
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Threads access token"
+              value={threadsToken}
+              required
+              onChange={(event) => setThreadsToken(event.target.value)}
+            />
+            <button type="submit" disabled={pending}>
+              Connect Threads with a token
             </button>
-          </div>
+          </form>
+          <p className="muted">
+            A Threads token comes from your own Meta app.{" "}
+            <a
+              href="https://github.com/mempipe/postwhere#connect-a-threads-account"
+              target="_blank"
+              rel="noreferrer"
+            >
+              How to get one
+            </a>
+          </p>
           <p className="muted">
             Connecting an account the organization already has reconnects its channel.
           </p>
