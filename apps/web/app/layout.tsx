@@ -12,9 +12,9 @@ export const dynamic = "force-dynamic";
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const authUrl = process.env.AUTH_URL;
-  if (!authUrl) throw new Error("AUTH_URL is not set. See .env.example.");
+  if (!authUrl) throw new Error("AUTH_URL is not set. See apps/web/.env.schema.");
   const apiUrl = process.env.API_URL;
-  if (!apiUrl) throw new Error("API_URL is not set. See .env.example.");
+  if (!apiUrl) throw new Error("API_URL is not set. See apps/web/.env.schema.");
   return (
     <html lang="en">
       <body>

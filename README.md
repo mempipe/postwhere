@@ -4,100 +4,28 @@ What Postwhere is for, and where it is going: [product direction](docs/product.m
 
 Internal database, schema, role, Compose project, and Restate node names retain `pipewhere` on purpose so existing installs keep their data; applied API migrations also stay unchanged.
 
-## Run it locally
+There are two ways to run Postwhere, with the same layout:
 
-You need Docker with Compose v2.
+- **Standalone** runs built images. Use it to try Postwhere or to host it.
+- **Development** runs the servers from source, so a saved change takes effect at once. See [Develop](#develop).
 
-1. Create your configuration. Every secret must be set; none has a default.
-
-   ```sh
-   cp .env.example .env
-   for name in POSTGRES_PASSWORD AUTH_DB_PASSWORD API_DB_PASSWORD BETTER_AUTH_SECRET RUSTFS_ACCESS_KEY RUSTFS_SECRET_KEY; do
-     sed -i.bak "s|^$name=\$|$name=$(openssl rand -hex 24)|" .env
-   done
-   sed -i.bak "s|^CREDENTIALS_KEY=\$|CREDENTIALS_KEY=$(openssl rand -hex 32)|" .env
-   rm .env.bak
-   ```
-
-   `CREDENTIALS_KEY` encrypts the access Postwhere stores for each channel. API and Worker both read it. Back it up with your database. If it is lost or changed, Postwhere cannot read what it stored. Publications to every channel fail until each one is connected again.
-
-   An `.env` made before Mastodon channels existed lacks `CREDENTIALS_KEY` and `API_URL`, and Compose refuses to start without them. Add each one only if it is missing, so a key already in use is never replaced:
-
-   ```sh
-   grep -q '^CREDENTIALS_KEY=.' .env || echo "CREDENTIALS_KEY=$(openssl rand -hex 32)" >> .env
-   grep -q '^API_URL=.' .env || echo "API_URL=http://localhost:3002" >> .env
-   ```
-
-2. Start everything:
-
-   ```sh
-   docker compose up -d --build
-   ```
-
-3. Open <http://localhost:3000>, create an account, and create an organization.
-
-   Compose publishes Web, Auth, and API on `127.0.0.1` only. If another server listens on port 3000, 3001, or 3002 on `::1`, such as a Node dev server, Compose does not report it, and `localhost` may reach that server instead. Stop it first.
-
-4. On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app and an HTTPS address first; see [Connect a Threads account](#connect-a-threads-account).
-
-To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
-
-Each member has one of three roles:
-
-- A **member** writes, schedules, edits, cancels, retries, resolves, and approves publications.
-- An **admin** also connects channels, changes the organization's settings, invites people, changes roles, removes members, and renames the organization.
-- An **owner** also manages API keys, and is the only role that can make someone an owner. An organization always keeps an owner.
-
-Compose starts PostgreSQL, RustFS, and Restate, then Auth, Worker, API, and Web. Before them, three one-off steps run in order and exit:
-
-- `postgres-setup` creates the `auth` and `pipewhere` schemas and the two database roles.
-- `auth-migrate` applies Auth's migrations and grants API's role the columns it may read.
-- `api-migrate` applies API's migrations.
-
-Once Restate and Worker are healthy, a fourth step, `worker-register`, registers Worker's handlers with Restate, so Restate picks up changed handlers. API starts only after it succeeds, so a failed registration stops `docker compose up`, and `docker compose logs worker-register` shows why.
-
-To rebuild Worker alone, name the registration step too. Compose starts a named service's dependencies, not the services that depend on it, so `docker compose up -d --build worker` alone leaves Restate with Worker's old handlers:
+If you ran the Compose setup of earlier versions, stop it first, because standalone uses its port:
 
 ```sh
-docker compose up -d --build worker worker-register
+docker compose -p pipewhere down
 ```
 
-Web listens on port 3000, Auth on port 3001, and API on port 3002, all on `127.0.0.1`.
-
-Worker runs each publication when its time comes:
-
-- Every 5 seconds it looks in PostgreSQL for `scheduled` publications whose planned time has passed, and sends up to 100 of them to Restate, oldest first. A failed tick is logged, and the next one tries again.
-- It posts to a connected Mastodon or Threads account.
-- If the instance or Threads no longer accepts Postwhere's access, the publication fails and the channel shows its access as revoked. Connect the account again, then retry.
-
-`GET /v1/orgs/{organization_id}/scheduler` shows `last_completed_at` (null until the first successful tick) and `stalled`. A tick counts only when its query and every send succeed, including when no work is due. No completion for 60 seconds means stalled. This is the installation's scheduler status, available to any member or key of the named organization. It does not prove that Restate can execute accepted work; use the overdue publication list as well. Web's publications card warns while the scheduler is stalled.
-
-API serves its OpenAPI schema at `http://localhost:3002/v1/openapi.json`.
-
-To call API, open an organization in Web and create a key. Web shows the key once. The organization's id is the last part of the page's URL. Exchange the key at Auth for an access token, then name the organization in API's path:
-
-```sh
-KEY=... # the key Web showed
-ORGANIZATION_ID=... # from the URL, starting org_
-TOKEN=$(curl -s -X POST -H "x-api-key: $KEY" http://localhost:3001/api-key/token | sed 's/.*"token":"\([^"]*\)".*/\1/')
-curl -H "authorization: Bearer $TOKEN" http://localhost:3002/v1/orgs/$ORGANIZATION_ID
-```
-
-A token expires after 15 minutes. Exchange the key again for a new one.
-
-A publication created with a key waits as `awaiting_approval`. It goes out only after a member approves it on the organization's page in Web. Cancelling it there rejects it. A key may create and read publications, and cancel one that still awaits approval. It cannot approve, edit, retry, or resolve them, or cancel one a member scheduled or approved.
-
-Stop the stack with `docker compose down`. Your data stays in Docker volumes; `docker compose down --volumes` deletes it.
+This keeps its data. Adding `--volumes` deletes it. Then move the `.env` in the root out of the checkout: `pnpm dev` does not start while it is there, because its `WEB_URL` would replace development's. Keep the file for as long as you keep the data, because its `CREDENTIALS_KEY` decrypts the channel access stored there.
 
 ## Run it standalone
 
-The standalone setup, in `infra/standalone`, runs Web, Auth, API, and Worker in one container, beside PostgreSQL, Restate, and RustFS in their own. It has one address and needs no `.env`:
+You need Docker with Compose v2. The standalone setup, in `infra/standalone`, runs Web, Auth, API, and Worker in one container, beside PostgreSQL, Restate, and RustFS in their own. It has one address and needs no `.env`:
 
 ```sh
 docker compose -f infra/standalone/compose.yaml up -d --build
 ```
 
-Then open <http://localhost:3000>. The stack above uses that port too, so stop one before starting the other.
+Then open <http://localhost:3000>, create an account, and create an organization. If another server listens on port 3000 on `::1`, such as a Node dev server, Compose does not report it, and `localhost` may open that server instead. Stop it first.
 
 - **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://postwhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/postwhere/issues/67)).
 - **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you [connect Threads](#connect-a-threads-account), in `infra/standalone/.env`, then run the command above again.
@@ -117,6 +45,43 @@ Then open <http://localhost:3000>. The stack above uses that port too, so stop o
 - **When it does not start.** `docker compose -f infra/standalone/compose.yaml logs app` shows why. When a setup step fails, the container stops and Docker starts it again, until the cause is fixed.
 - **Removing it.** `docker compose -f infra/standalone/compose.yaml down` keeps your data. Adding `--volumes` deletes it, and the secrets.
 
+## Use it
+
+The addresses here are standalone's. In development, use `http://localhost:4380` instead of `http://localhost:3000`.
+
+On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app and an HTTPS address first; see [Connect a Threads account](#connect-a-threads-account).
+
+To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
+
+Each member has one of three roles:
+
+- A **member** writes, schedules, edits, cancels, retries, resolves, and approves publications.
+- An **admin** also connects channels, changes the organization's settings, invites people, changes roles, removes members, and renames the organization.
+- An **owner** also manages API keys, and is the only role that can make someone an owner. An organization always keeps an owner.
+
+Worker runs each publication when its time comes:
+
+- Every 5 seconds it looks in PostgreSQL for `scheduled` publications whose planned time has passed, and sends up to 100 of them to Restate, oldest first. A failed tick is logged, and the next one tries again.
+- It posts to a connected Mastodon or Threads account.
+- If the instance or Threads no longer accepts Postwhere's access, the publication fails and the channel shows its access as revoked. Connect the account again, then retry.
+
+`GET /v1/orgs/{organization_id}/scheduler` shows `last_completed_at` (null until the first successful tick) and `stalled`. A tick counts only when its query and every send succeed, including when no work is due. No completion for 60 seconds means stalled. This is the installation's scheduler status, available to any member or key of the named organization. It does not prove that Restate can execute accepted work; use the overdue publication list as well. Web's publications card warns while the scheduler is stalled.
+
+API serves its OpenAPI schema at `http://localhost:3000/v1/openapi.json`.
+
+To call API, open an organization in Web and create a key. Web shows the key once. The organization's id is the last part of the page's URL. Exchange the key at Auth for an access token, then name the organization in API's path:
+
+```sh
+KEY=... # the key Web showed
+ORGANIZATION_ID=... # from the URL, starting org_
+TOKEN=$(curl -s -X POST -H "x-api-key: $KEY" http://localhost:3000/api-key/token | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -H "authorization: Bearer $TOKEN" http://localhost:3000/v1/orgs/$ORGANIZATION_ID
+```
+
+A token expires after 15 minutes. Exchange the key again for a new one.
+
+A publication created with a key waits as `awaiting_approval`. It goes out only after a member approves it on the organization's page in Web. Cancelling it there rejects it. A key may create and read publications, and cancel one that still awaits approval. It cannot approve, edit, retry, or resolve them, or cancel one a member scheduled or approved.
+
 ## Use a tunnel
 
 A tunnel gives Postwhere on your machine a public HTTPS address. Any tunnel that forwards an HTTPS address to a local port works. Standalone and [development](#develop) each need only one:
@@ -132,7 +97,7 @@ Anyone who can reach the tunnel can create an account. Stop it when you finish.
 
 ## Choose your addresses
 
-Web, Auth, and API each need an address that a browser can reach. `WEB_URL`, `AUTH_URL`, and `API_URL` in `.env` name them. Postwhere works with either of two layouts. Choosing one changes those settings and your proxy, not Postwhere itself.
+Web, Auth, and API each need an address that a browser can reach. The services read them from `WEB_URL`, `AUTH_URL`, and `API_URL`. Standalone and development both use one domain and need only `WEB_URL`, because Caddy is their proxy. The rest of this section is for running the four service images yourself, behind a proxy of your own. `infra/process-compose.yaml` has the order their steps run in, and `infra/standalone` has the database setup and the settings each one needs. Choosing a layout changes those settings and your proxy, not Postwhere itself.
 
 ### A subdomain for each service
 
@@ -142,23 +107,23 @@ Web, Auth, and API each need an address that a browser can reach. `WEB_URL`, `AU
 | Auth    | `https://auth.example.com` | `AUTH_URL` |
 | API     | `https://api.example.com`  | `API_URL`  |
 
-Web and Auth must be subdomains of one domain. Auth's session cookie is `SameSite=Lax`, so a browser sends it from Web's pages only when the two share a site. A proxy in front sends every path on each host to that service's port: 3000 for Web, 3001 for Auth, and 3002 for API. A local stack uses this layout with no proxy: `http://localhost:3000`, `:3001`, and `:3002`.
+Web and Auth must be subdomains of one domain. Auth's session cookie is `SameSite=Lax`, so a browser sends it from Web's pages only when the two share a site. A proxy in front sends every path on each host to that service's port: 3000 for Web, 3001 for Auth, and 3002 for API.
 
 ### One domain behind a reverse proxy
 
 All three settings name the same origin, such as `https://postwhere.example.com`. A reverse proxy in front sends each path to its service:
 
-| Path                           | Service | Compose port |
-| ------------------------------ | ------- | ------------ |
-| `/api/auth/*` and `/api-key/*` | Auth    | 3001         |
-| `/v1/*`                        | API     | 3002         |
-| everything else                | Web     | 3000         |
+| Path                           | Service | Port |
+| ------------------------------ | ------- | ---- |
+| `/api/auth/*` and `/api-key/*` | Auth    | 3001 |
+| `/v1/*`                        | API     | 3002 |
+| everything else                | Web     | 3000 |
 
 - Pass each path through unchanged. Every service expects its full path, so the proxy must not strip a prefix.
 - Remove the `Cookie` header from requests to Web and API. On one origin the browser sends Auth's session cookie with every request, and only Auth needs it.
 - Do not send `/health` to Auth or API. It is for the deployment's own checks, so on the public address it falls through to Web, which answers 404.
 
-For example, with [Caddy](https://caddyserver.com) on the same machine as Compose:
+For example, with [Caddy](https://caddyserver.com) on the same machine as the services:
 
 ```caddy
 postwhere.example.com {
@@ -187,14 +152,13 @@ postwhere.example.com {
 
 Threads has no way for Postwhere to register itself, so you create a Meta app and give its id and secret to Postwhere. Until Meta reviews the app, it can post only for the Threads accounts you add to it as testers. That is enough for your own accounts.
 
-Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address: a server you host Postwhere on, or [a tunnel to your machine](#use-a-tunnel). A stack at `http://localhost:3000` cannot connect Threads.
+Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address: a server you host Postwhere on, or [a tunnel to your machine](#use-a-tunnel). `http://localhost:3000` cannot connect Threads.
 
 1. At <https://developers.facebook.com/apps>, create an app with the use case for the Threads API.
 2. In the use case's permissions, add `threads_basic` and `threads_content_publish`.
 3. In the use case's settings, add `<WEB_URL>/connect/threads` as a redirect callback URL, with your `WEB_URL`, such as `https://app.example.com/connect/threads`.
 4. Under App roles, then Roles, add each account you will post to as a Threads Tester. Then, signed in to that account on threads.com, accept the invitation under Settings, Account, Website permissions.
 5. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Threads app id and secret from the use case's settings, then start Postwhere again. They go in:
-   - `.env` for the main stack;
    - `infra/standalone/.env` for standalone;
    - `apps/api/.env.local` for development.
 6. On the organization's page, choose Connect Threads and approve Postwhere at Threads.
@@ -207,14 +171,14 @@ Threads allows each account 250 posts in 24 hours, counted across every app and 
 
 ## Connect an agent
 
-`apps/mcp` is an MCP server that your agent starts on your machine and talks to over stdio. It calls API with an organization's key, like any other client, so the stack must be running. Run `pnpm install` once, create a key as above, then add the server to your agent. For Claude Code:
+`apps/mcp` is an MCP server that your agent starts on your machine and talks to over stdio. It calls API with an organization's key, like any other client, so Postwhere must be running. Run `pnpm install` once, create a key as above, then add the server to your agent. For Claude Code:
 
 ```sh
 claude mcp add postwhere \
   -e POSTWHERE_API_KEY=... \
   -e POSTWHERE_ORGANIZATION_ID=org_... \
-  -e POSTWHERE_AUTH_URL=http://localhost:3001 \
-  -e POSTWHERE_API_URL=http://localhost:3002 \
+  -e POSTWHERE_AUTH_URL=http://localhost:3000 \
+  -e POSTWHERE_API_URL=http://localhost:3000 \
   -- node "$PWD/apps/mcp/src/server.ts"
 ```
 
@@ -226,11 +190,14 @@ Run it from this checkout, so `$PWD` names it. The server runs on the Node versi
 
 Revoking the key in Web stops the agent at its next call, because API checks the key on every request.
 
-An agent set up before the rename from Pipewhere names these settings `PIPEWHERE_*`, and its server refuses to start. Rename all four to `POSTWHERE_*`, keep their values, and restart the agent.
+An agent set up for an earlier version needs changes, and then a restart:
+
+- **Before the rename from Pipewhere,** the four settings were `PIPEWHERE_*`, and the server now refuses to start. Rename them to `POSTWHERE_*`.
+- **With the earlier Compose setup,** the addresses used ports 3001 and 3002. Standalone and development are new installations, so set all four settings again, with a new key.
 
 ## Change Worker
 
-An invocation in flight resumes on the new code when Worker's registration is forced, which every start of the stack does. This is safe only while a run's journal keeps its shape, so:
+An invocation in flight resumes on the new code when Worker's registration is forced, which every start of Postwhere does, and every saved change to Worker in development. This is safe only while a run's journal keeps its shape, so:
 
 - You may change what a step does. Restate replays the steps it has recorded, and the next step runs on the new code.
 - You may not add another kind of journal entry, such as a sleep or a call, rename the `step` entry, or change its return type. Doing so needs Restate's versioned deployments, or a drain that waits for runs in flight to end, per [00003 D6](docs/pipelines/00003-scheduling-recovery/spec.md).
@@ -261,7 +228,7 @@ The first start compiles API and Worker, so it can take a few minutes. In a term
 
 - **Changes.** A saved change takes effect by itself. After one to API or Worker, both are down until the build finishes. A compile error shows in the log of `api-migrate`, and the next save tries again.
 - **Settings.** Each app's `.env.schema` lists its settings, and the root's lists the shared ones. Put your own values in the `.env.local` beside the schema. `pnpm dev` generates the secrets there on the first start and never replaces one.
-- **Ports.** All are on `127.0.0.1`, and none is one the other setups use. An agent's MCP server takes `http://localhost:4380` for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`.
+- **Ports.** All are on `127.0.0.1`, and none is standalone's. An agent's MCP server takes `http://localhost:4380` for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`.
 
   | Port | Service                        |
   | ---- | ------------------------------ |
@@ -274,7 +241,7 @@ The first start compiles API and Worker, so it can take a few minutes. In a term
   | 4386 | Restate's ingress              |
   | 4387 | Restate's admin API and UI     |
 
-- **An older `.env`.** Development also reads an `.env` in the root, which the main stack uses. Its `WEB_URL` then replaces development's, so move the file away while you use `pnpm dev`.
+- **One copy at a time.** `pnpm dev` does not start while port 4380 is in use. A second copy would share the first one's containers, and stop them when it exits.
 - **Data.** It stays in Docker volumes named after the checkout's folder, such as `postwhere-dev-postwhere_postgres`. Keep `.env.local` with it. A new `CREDENTIALS_KEY` cannot read the channel access already stored.
 
 ### Test

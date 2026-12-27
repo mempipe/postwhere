@@ -7,11 +7,8 @@
 - [x] Development on ports 4380 to 4387, with standalone's unchanged. D10.
 - [x] Web accepts `next dev`'s own requests from `WEB_URL`'s host, so a tunnel works.
 - [x] README: how to run development, use a tunnel with either setup, and connect Threads in development.
-- [ ] Retire the main Compose stack, per D9:
-  - `compose.yaml`, `.env.example`, and the README's sections about them.
-  - `apps/worker/tests/publication_runs.rs`, which reads Restate's image from `compose.yaml`.
-  - The messages in Web, Auth, API, and Worker that point to `.env.example` or `compose.yaml`.
-  - The comments in `infra/standalone` that compare it with the main stack.
+- [x] The main Compose stack is gone, per D9: `compose.yaml`, `.env.example`, and every message, test, comment, and README section that pointed to them. Worker's tests read Restate's image from standalone's Compose file.
+- [x] `pnpm dev` stops with a reason when the root has an `.env`, or when port 4380 is in use. D11.
 
 ## Verified
 
@@ -26,9 +23,11 @@ On 2026-12-27, on macOS 27.0.1 on Apple silicon, with process-compose 1.130.0, C
 - **`WEB_URL` alone, in development.** Behind a local HTTPS proxy that forwarded one port, headless Chrome signed in and opened the organization, and a saved change to Web appeared without a page reload.
 - **`WEB_URL` alone, in standalone.** Behind the same kind of proxy, `curl` signed up, created an organization, read it through API, and ran a publication to its outcome.
 - **Ports 4380 to 4387.** The checks above ran on development's first ports. After the move, `pnpm dev` on the same data signed in, ran a publication to its outcome, and came back after a saved change to Worker. `infra/standalone/check.sh` passed again, started at the same moment as development.
+- **The main stack is gone.** With `compose.yaml` and `.env.example` deleted, `pnpm dev` started and `infra/standalone/check.sh` passed. A search of the repository outside `docs/pipelines` finds nothing that still uses either file.
 - **Data.** The account, organization, and publications were there after several stops and starts.
 - **Only this machine.** `lsof` showed every port on `127.0.0.1`.
 - **Stopping.** Ctrl-C in a terminal, and `SIGTERM` without one, each stopped every server and container. PostgreSQL shut down cleanly.
+- **Starts that would break something.** `infra/dev/start.sh`, in a throwaway copy with a stand-in for pnpm, stopped with its reason when the root had an `.env`, when a running `pnpm dev` held port 4380, and, with the check moved to a spare port, when a server listened only on `::1`. The running one kept answering. With neither, and with only an `.env.local`, it went on to `pnpm install`.
 - **Bad settings.** A malformed `CREDENTIALS_KEY` stopped `pnpm dev` before any container started, and the message named it.
 - **Tests.** `pnpm --filter @postwhere/auth test`, Web's and MCP's tests, `pnpm -r typecheck`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo fmt --check` passed. `cargo test --workspace` passed 174 of 175. This machine has no `psql`, so the tests ran it inside the test server's container.
 

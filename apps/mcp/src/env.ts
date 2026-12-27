@@ -25,7 +25,7 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 function httpUrl(env: NodeJS.ProcessEnv, name: string): string {
   const value = required(env, name);
   if (!/^https?:\/\//.test(value)) {
-    throw new Error(`${name} must start with http:// or https://, such as http://localhost:3002.`);
+    throw new Error(`${name} must start with http:// or https://, such as http://localhost:3000.`);
   }
   // A trailing slash would start every path with "//", which Auth and API answer 404.
   return value.replace(/\/+$/, "");

@@ -5,9 +5,21 @@ set -eu
 cd "$(dirname "$0")/../.."
 umask 077
 
-for tool in docker cargo openssl caddy process-compose; do
+for tool in docker cargo openssl caddy process-compose nc; do
     command -v "$tool" >/dev/null || { echo "pnpm dev needs $tool. See \"Develop\" in the README." >&2; exit 1; }
 done
+
+# varlock would read it too, and its WEB_URL would replace development's.
+if [ -e .env ]; then
+    echo "pnpm dev does not use the .env in the root, which an earlier Compose setup read. Move it out of this checkout, then try again." >&2
+    exit 1
+fi
+# A second copy shares the first one's containers, and stops them when it exits.
+if nc -z localhost 4380 2>/dev/null; then
+    echo "Port 4380 is in use. If pnpm dev is already running, stop it first." >&2
+    exit 1
+fi
+
 pnpm install --frozen-lockfile
 
 # Generated once, per 00015 D2. CREDENTIALS_KEY decrypts stored channel access,
