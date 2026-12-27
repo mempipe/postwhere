@@ -115,5 +115,5 @@ fn required(name: &str) -> Result<String, Error> {
     std::env::var(name)
         .ok()
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("{name} is not set. See compose.yaml.").into())
+        .ok_or_else(|| format!("{name} is not set. See apps/worker/.env.schema.").into())
 }

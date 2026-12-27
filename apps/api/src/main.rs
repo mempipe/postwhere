@@ -100,7 +100,8 @@ fn threads_app() -> Result<Option<ThreadsApp>, Error> {
         (Some(id), Some(secret)) => Ok(Some(ThreadsApp { id, secret })),
         (None, None) => Ok(None),
         _ => Err(
-            "Set both THREADS_APP_ID and THREADS_APP_SECRET, or neither. See .env.example.".into(),
+            "Set both THREADS_APP_ID and THREADS_APP_SECRET, or neither. See apps/api/.env.schema."
+                .into(),
         ),
     }
 }
@@ -109,5 +110,5 @@ fn required(name: &str) -> Result<String, Error> {
     std::env::var(name)
         .ok()
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("{name} is not set. See .env.example.").into())
+        .ok_or_else(|| format!("{name} is not set. See apps/api/.env.schema.").into())
 }

@@ -16,6 +16,6 @@ export function readEnv(env: NodeJS.ProcessEnv = process.env): AuthEnv {
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];
-  if (!value) throw new Error(`${name} is not set. See .env.example.`);
+  if (!value) throw new Error(`${name} is not set. See apps/auth/.env.schema.`);
   return value;
 }

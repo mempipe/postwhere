@@ -33,11 +33,11 @@ const MISSED_ITS_TIME: &str =
     "Missed its time: its provider commit had not started by its deadline.";
 
 fn restate_image() -> String {
-    let compose = include_str!("../../../compose.yaml");
+    let compose = include_str!("../../../infra/standalone/compose.yaml");
     let image = compose
         .split_whitespace()
         .find(|word| word.starts_with("restatedev/restate:"))
-        .expect("compose.yaml pins Restate's image");
+        .expect("standalone's compose.yaml pins Restate's image");
     image.to_owned()
 }
 
