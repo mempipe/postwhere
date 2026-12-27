@@ -188,4 +188,4 @@ Rejected:
 - **Counting 60 days from the paste,** instead of asking Threads. It is wrong for a token generated earlier, and #60 would then refresh too late.
 - **A redirect helper,** a public HTTPS page that sends the browser back to `localhost`. The operator would still set the app's id and secret, and the code would pass through another server.
 
-Not yet checked against Meta: that `debug_token` accepts one token as both `access_token` and `input_token`. Its documentation allows a tester's token as `access_token`, and does not mention this case. If Threads refuses it, this decision needs another source for the expiry.
+Meta's documentation allows a tester's token as `debug_token`'s `access_token`, and does not say whether the same token can also be its `input_token`. On 2026-12-27 the real Threads accepted a token from the User Token Generator as both, and answered an expiry 60 days away.
