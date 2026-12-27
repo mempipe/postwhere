@@ -66,10 +66,10 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to 
 
 - [ ] A real token answers `debug_token` about itself, with its expiry and permissions. D8 depends on it.
 - [x] The operator approves D8.
-- [ ] API: `POST …/channels/threads/token`, sharing the save with the redirect. The `token_not_usable` code.
-- [ ] API: `threads_redirect` on the list of channels.
-- [ ] Web: the token form, and Connect Threads only when the redirect can work.
-- [ ] README: Connect a Threads account leads with the token.
+- [x] API: `POST …/channels/threads/token`, sharing the save with the redirect. The `token_not_usable` code.
+- [x] API: `threads_redirect` on the list of channels.
+- [x] Web: the token form, and Connect Threads only when the redirect can work.
+- [x] README: Connect a Threads account leads with the token.
 - [ ] A real token connects a channel and publishes one post, from `pnpm dev`.
 
 ### Tests
@@ -81,3 +81,15 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to 
 - a token Threads refuses, one without `threads_content_publish`, and one that expires within a day each connect nothing;
 - a member and an API key cannot paste one;
 - `threads_redirect` is true only with a Meta app and an HTTPS `WEB_URL` that is not `localhost`.
+
+### Verified
+
+- The tests above, with `cargo test --workspace --locked --no-fail-fast`. `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` are clean.
+- Web, with `pnpm --filter @postwhere/web typecheck` and `pnpm --filter @postwhere/web test`. No test covers the form itself.
+- In Chrome, against `pnpm dev` without a Meta app: the page shows the token form and no Connect Threads. A made-up token went to the real Threads, which refused it with HTTP 400 and code 190. The page said that Threads does not accept the token, and no channel was connected.
+
+### Not verified
+
+- That the real `debug_token` answers a real token's questions about itself. Only the fake Threads has done so.
+- A real token connecting a channel and publishing a post.
+- The page with a Meta app set, which should show both ways. Only API's `threads_redirect` is tested.
