@@ -1,6 +1,7 @@
-# The app's order and checks mirror compose.yaml's depends_on. start.sh has set
-# the database up by now, and has written the files that hold each service's
-# secrets. A one-off step that fails stops the container.
+# What each process in infra/process-compose.yaml runs in the standalone
+# container. start.sh has set the database up by now, and has written the files
+# that hold each service's secrets. A one-off step that fails stops the
+# container.
 version: "0.5"
 
 processes:
@@ -18,21 +19,12 @@ processes:
     working_dir: /opt/postwhere/auth/apps/auth
     env_file: /tmp/auth.env
     environment:
-      - NODE_ENV=production
       - PORT=3001
-    depends_on:
-      auth-migrate:
-        condition: process_completed_successfully
-    availability:
-      restart: always
+      - NODE_ENV=production
 
   api-migrate:
     command: exec setpriv --reuid=api --regid=api --init-groups api migrate
     env_file: /tmp/api.env
-    depends_on:
-      # API's tables hold foreign keys into auth, so Auth's migrations run first.
-      auth-migrate:
-        condition: process_completed_successfully
     availability:
       restart: exit_on_failure
 
@@ -41,22 +33,12 @@ processes:
     env_file: /tmp/api.env
     environment:
       - PORT=9080
-    depends_on:
-      api-migrate:
-        condition: process_completed_successfully
     readiness_probe:
       exec:
         command: worker health
-      period_seconds: 2
-      failure_threshold: 30
-    availability:
-      restart: always
 
   worker-register:
     command: exec setpriv --reuid=api --regid=api --init-groups worker register
-    depends_on:
-      worker:
-        condition: process_healthy
     availability:
       restart: exit_on_failure
 
@@ -66,33 +48,17 @@ processes:
     environment:
       - PORT=3002
       - AUTH_JWKS_URL=http://127.0.0.1:3001/api/auth/jwks
-    depends_on:
-      api-migrate:
-        condition: process_completed_successfully
-      auth:
-        condition: process_started
-      worker-register:
-        condition: process_completed_successfully
-    availability:
-      restart: always
 
   web:
     command: exec setpriv --reuid=web --regid=web --init-groups node apps/web/server.js
     working_dir: /opt/postwhere/web
     environment:
+      - PORT=3000
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
       - HOSTNAME=0.0.0.0
-      - PORT=3000
-    depends_on:
-      auth:
-        condition: process_started
-    availability:
-      restart: always
 
   caddy:
     command: exec setpriv --reuid=caddy --regid=caddy --init-groups caddy run --config /opt/postwhere/Caddyfile
     environment:
       - HOME=/home/caddy
-    availability:
-      restart: always

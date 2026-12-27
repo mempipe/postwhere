@@ -1,0 +1,57 @@
+# The order Postwhere's processes start in, and what restarts. Dev and
+# standalone each merge a file over this one that says what every process runs,
+# its port, and what a failed one-off step does.
+version: "0.5"
+
+processes:
+  auth-migrate: {}
+
+  auth:
+    depends_on:
+      auth-migrate:
+        condition: process_completed_successfully
+    availability:
+      restart: always
+
+  api-migrate:
+    depends_on:
+      # API's tables hold foreign keys into auth, so Auth's migrations run first.
+      auth-migrate:
+        condition: process_completed_successfully
+
+  worker:
+    depends_on:
+      api-migrate:
+        condition: process_completed_successfully
+    readiness_probe:
+      period_seconds: 2
+      failure_threshold: 30
+    availability:
+      restart: always
+
+  worker-register:
+    depends_on:
+      worker:
+        condition: process_healthy
+
+  api:
+    depends_on:
+      api-migrate:
+        condition: process_completed_successfully
+      auth:
+        condition: process_started
+      worker-register:
+        condition: process_completed_successfully
+    availability:
+      restart: always
+
+  web:
+    depends_on:
+      auth:
+        condition: process_started
+    availability:
+      restart: always
+
+  caddy:
+    availability:
+      restart: always

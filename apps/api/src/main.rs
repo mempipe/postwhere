@@ -51,7 +51,8 @@ async fn serve() -> Result<(), Error> {
         .map_err(|error| format!("WEB_URL is not a URL: {error}"))?;
     let threads = Threads::meta(threads_app()?);
     let port = std::env::var("PORT").unwrap_or_else(|_| "3002".into());
-    let listener = TcpListener::bind(("0.0.0.0", port.parse::<u16>()?)).await?;
+    let host = std::env::var("LISTEN_HOST").unwrap_or_else(|_| "0.0.0.0".into());
+    let listener = TcpListener::bind((host.as_str(), port.parse::<u16>()?)).await?;
     tracing::info!("api listening on {port}");
     let app = router(AppState {
         db,

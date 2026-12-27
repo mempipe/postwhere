@@ -4,19 +4,20 @@
 	admin off
 	auto_https off
 	persist_config off
+	{$CADDY_GLOBAL_OPTIONS}
 }
 
-:8080 {
+:{$CADDY_PORT:8080} {
 	@auth path /api/auth/* /api-key/*
 	handle @auth {
-		reverse_proxy 127.0.0.1:3001
+		reverse_proxy 127.0.0.1:{$AUTH_PORT:3001}
 	}
 	handle /v1/* {
 		request_header -Cookie
-		reverse_proxy 127.0.0.1:3002
+		reverse_proxy 127.0.0.1:{$API_PORT:3002}
 	}
 	handle {
 		request_header -Cookie
-		reverse_proxy 127.0.0.1:3000
+		reverse_proxy 127.0.0.1:{$WEB_PORT:3000}
 	}
 }

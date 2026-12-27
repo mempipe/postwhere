@@ -1,0 +1,10 @@
+# Opens standalone's PostgreSQL and Restate to this machine, for servers that
+# run outside Docker. start.sh merges it over infra/standalone/compose.yaml.
+services:
+  postgres:
+    ports:
+      - 127.0.0.1:4385:5432
+  restate:
+    ports:
+      - 127.0.0.1:4386:8080
+      - 127.0.0.1:4387:9070

@@ -117,6 +117,19 @@ Then open <http://localhost:3000>. The stack above uses that port too, so stop o
 - **When it does not start.** `docker compose -f infra/standalone/compose.yaml logs app` shows why. When a setup step fails, the container stops and Docker starts it again, until the cause is fixed.
 - **Removing it.** `docker compose -f infra/standalone/compose.yaml down` keeps your data. Adding `--volumes` deletes it, and the secrets.
 
+## Use a tunnel
+
+A tunnel gives Postwhere on your machine a public HTTPS address. Any tunnel that forwards an HTTPS address to a local port works. Standalone and [development](#develop) each need only one:
+
+| Setup | Port to forward | Where `WEB_URL` goes |
+| --- | --- | --- |
+| Development | 4380 | `.env.local`, or before the command: `WEB_URL=https://… pnpm dev` |
+| Standalone | 3000 | `infra/standalone/.env` |
+
+Set `WEB_URL` to the tunnel's address, start Postwhere again, and open that address. Sign-in works only at `WEB_URL`, so `localhost` does not work while the tunnel's address is set.
+
+Anyone who can reach the tunnel can create an account. Stop it when you finish.
+
 ## Choose your addresses
 
 Web, Auth, and API each need an address that a browser can reach. `WEB_URL`, `AUTH_URL`, and `API_URL` in `.env` name them. Postwhere works with either of two layouts. Choosing one changes those settings and your proxy, not Postwhere itself.
@@ -174,13 +187,16 @@ postwhere.example.com {
 
 Threads has no way for Postwhere to register itself, so you create a Meta app and give its id and secret to Postwhere. Until Meta reviews the app, it can post only for the Threads accounts you add to it as testers. That is enough for your own accounts.
 
-Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address, such as a server you host Postwhere on. A stack at `http://localhost:3000` cannot connect Threads.
+Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address: a server you host Postwhere on, or [a tunnel to your machine](#use-a-tunnel). A stack at `http://localhost:3000` cannot connect Threads.
 
 1. At <https://developers.facebook.com/apps>, create an app with the use case for the Threads API.
 2. In the use case's permissions, add `threads_basic` and `threads_content_publish`.
 3. In the use case's settings, add `<WEB_URL>/connect/threads` as a redirect callback URL, with your `WEB_URL`, such as `https://app.example.com/connect/threads`.
 4. Under App roles, then Roles, add each account you will post to as a Threads Tester. Then, signed in to that account on threads.com, accept the invitation under Settings, Account, Website permissions.
-5. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` in `.env` to the Threads app id and secret from the use case's settings, then run `docker compose up -d`.
+5. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Threads app id and secret from the use case's settings, then start Postwhere again. They go in:
+   - `.env` for the main stack;
+   - `infra/standalone/.env` for standalone;
+   - `apps/api/.env.local` for development.
 6. On the organization's page, choose Connect Threads and approve Postwhere at Threads.
 
 Without the two settings, Connect Threads says the deployment has no Meta app. An account that is not a tester cannot approve the app.
@@ -221,7 +237,49 @@ An invocation in flight resumes on the new code when Worker's registration is fo
 
 ## Develop
 
-Install dependencies with `pnpm install`. Node and pnpm versions are pinned in `.prototools`, and Rust's in `rust-toolchain.toml`.
+Node and pnpm versions are pinned in `.prototools`, and Rust's in `rust-toolchain.toml`.
+
+### Run it from source
+
+`pnpm dev` runs Web, Auth, API, and Worker from source on your machine, behind Caddy at one address, as standalone does. PostgreSQL, Restate, and RustFS run in Docker. It has been run on macOS only.
+
+1. Besides Node, pnpm, and Rust, install Docker with Compose v2, Caddy, and [process-compose](https://github.com/F1bonacc1/process-compose):
+
+   ```sh
+   brew install caddy f1bonacc1/tap/process-compose
+   ```
+
+2. Start everything:
+
+   ```sh
+   pnpm dev
+   ```
+
+3. Open <http://localhost:4380>, create an account, and create an organization.
+
+The first start compiles API and Worker, so it can take a few minutes. In a terminal, process-compose lists each process with its log. Ctrl-C stops everything.
+
+- **Changes.** A saved change takes effect by itself. After one to API or Worker, both are down until the build finishes. A compile error shows in the log of `api-migrate`, and the next save tries again.
+- **Settings.** Each app's `.env.schema` lists its settings, and the root's lists the shared ones. Put your own values in the `.env.local` beside the schema. `pnpm dev` generates the secrets there on the first start and never replaces one.
+- **Ports.** All are on `127.0.0.1`, and none is one the other setups use. An agent's MCP server takes `http://localhost:4380` for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`.
+
+  | Port | Service                        |
+  | ---- | ------------------------------ |
+  | 4380 | Caddy, the one address to open |
+  | 4381 | API                            |
+  | 4382 | Auth                           |
+  | 4383 | Web                            |
+  | 4384 | Worker                         |
+  | 4385 | PostgreSQL                     |
+  | 4386 | Restate's ingress              |
+  | 4387 | Restate's admin API and UI     |
+
+- **An older `.env`.** Development also reads an `.env` in the root, which the main stack uses. Its `WEB_URL` then replaces development's, so move the file away while you use `pnpm dev`.
+- **Data.** It stays in Docker volumes named after the checkout's folder, such as `postwhere-dev-postwhere_postgres`. Keep `.env.local` with it. A new `CREDENTIALS_KEY` cannot read the channel access already stored.
+
+### Test
+
+Install dependencies with `pnpm install`.
 
 Auth's, API's, and Worker's tests run against a disposable PostgreSQL server and need `psql` on your path. API's and Worker's tests also start Auth with Node, so run `pnpm install` first. Worker's tests start Restate's image with Docker, one container per test:
 
