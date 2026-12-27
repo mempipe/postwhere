@@ -43,10 +43,10 @@ A client that picks an account needs both, so one request gives both. Web alread
 
 The changes have their own endpoints:
 
-| Request | Effect |
-| --- | --- |
-| `POST …/profiles` | Creates a profile from `name` and `channel_ids`. |
-| `PATCH …/profiles/{profile_id}` | Replaces the name and the whole set of channels. |
+| Request                          | Effect                                                   |
+| -------------------------------- | -------------------------------------------------------- |
+| `POST …/profiles`                | Creates a profile from `name` and `channel_ids`.         |
+| `PATCH …/profiles/{profile_id}`  | Replaces the name and the whole set of channels.         |
 | `DELETE …/profiles/{profile_id}` | Deletes the profile. Its channels and publications stay. |
 
 Each answers with the profile. A channel that is not in the organization is refused with 422 `channel_not_found`, and nothing is saved.
