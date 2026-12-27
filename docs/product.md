@@ -36,7 +36,6 @@ Still missing: drafts without a channel, posts published by a person or an agent
 4. Agents and automations never approve their own work.
 5. An uncertain publish is never repeated automatically.
 6. PostgreSQL holds the truth. Events describe changes and are not the source of state.
-7. Borrow ideas from other projects, never code.
 
 Compared with approved decisions:
 
