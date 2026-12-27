@@ -2,11 +2,13 @@
   "name": "@postwhere/monorepo",
   "private": true,
   "scripts": {
+    "dev": "infra/dev/start.sh",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check"
   },
   "devDependencies": {
-    "oxfmt": "0.68.0"
+    "oxfmt": "0.68.0",
+    "varlock": "1.26.0"
   },
   "packageManager": "pnpm@11.27.1"
 }

@@ -1,0 +1,70 @@
+# What each process in infra/process-compose.yaml runs in development: the same
+# servers as standalone, from source. A one-off step that fails waits for the
+# next saved change.
+version: "0.5"
+
+processes:
+  infra:
+    # start.sh has already started these. Attached, this shows their logs, and
+    # stops them when development stops.
+    command: docker compose up postgres restate rustfs
+    shutdown:
+      timeout_seconds: 30
+
+  auth-migrate:
+    command: varlock run --inject vars -- node src/migrate.ts
+    working_dir: apps/auth
+    environment:
+      - NODE_ENV=development
+    depends_on:
+      infra:
+        condition: process_started
+
+  auth:
+    # Better Auth's options decide its tables, so a saved change migrates first.
+    command: varlock run --inject vars -- sh -c 'node src/migrate.ts && exec node src/server.ts'
+    working_dir: apps/auth
+    environment:
+      - NODE_ENV=development
+    watch:
+      paths:
+        - path: src
+
+  # A saved change to API or Worker builds both, then restarts everything that
+  # follows in order. Worker is built from API's crate, and registers again.
+  api-migrate:
+    command: cargo build --workspace --bins && varlock run --inject vars -- ../../target/debug/api migrate
+    working_dir: apps/api
+    watch:
+      cascade: true
+      paths:
+        - path: .
+          include: ["src/**", "migrations/**", "Cargo.toml"]
+        - path: ../worker
+          include: ["src/**", "Cargo.toml"]
+
+  worker:
+    command: varlock run --inject vars -- ../../target/debug/worker serve
+    working_dir: apps/worker
+    readiness_probe:
+      exec:
+        command: ../../target/debug/worker health
+
+  worker-register:
+    command: varlock run --inject vars -- ../../target/debug/worker register
+    working_dir: apps/worker
+
+  api:
+    command: varlock run --inject vars -- ../../target/debug/api serve
+    working_dir: apps/api
+
+  web:
+    command: varlock run --inject vars -- node_modules/.bin/next dev --port 3000 --hostname 127.0.0.1
+    working_dir: apps/web
+    environment:
+      - NODE_ENV=development
+
+  caddy:
+    command: caddy run --config infra/standalone/Caddyfile
+    environment:
+      - CADDY_GLOBAL_OPTIONS=default_bind 127.0.0.1
