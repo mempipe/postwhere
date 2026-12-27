@@ -151,3 +151,43 @@ What would overturn this: a 4xx from `threads_publish` for a post that was publi
 Pipewhere does not refuse an expired token itself. Threads answers code 190 for it, so the publication fails and the channel becomes `access_revoked`, per D6. The reason says to connect the account again. A check of its own would fail a publication before its commit on something other than the channel's status, which [scheduling and recovery D4](../00003-scheduling-recovery/spec.md) rules out. It would also add nothing that Threads' answer does not already give.
 
 Until #60 lands, the operator connects the account again within 60 days. The Channels card does not show the expiry date in the meantime. The operator chose on 2026-11-29 to leave it to #60, which keeps the access from lapsing. The intent's outcome that "A connected channel's access does not lapse while the channel stays connected" is met only once #60 lands.
+
+### D8 — An operator can also connect Threads by pasting a token
+
+Proposed: awaiting operator approval.
+
+D3 chose the redirect "rather than build a manual way to paste a code". The redirect needs a Meta app's id and secret in Postwhere's settings, and an HTTPS address. A first try on one's own machine therefore needs a tunnel. This adds a second way to connect that needs neither. The redirect stays as D3 describes it, for a hosted Postwhere.
+
+Meta's dashboard has a User Token Generator, in the settings of the app's Threads use case. On 2026-12-27 it said: "Generate long-lived access tokens for Threads Testers of this app. Tokens can only be generated for public Threads accounts." The operator still creates a Meta app and makes the account a tester, per D1. Postwhere never needs the app's id or secret, because publishing uses only the token, and Meta's refresh request lists only the token too.
+
+**API.** An owner or admin sends the token to `POST /v1/orgs/{organization_id}/channels/threads/token`.
+
+1. API asks Threads' `debug_token` about the token, for its expiry and its permissions.
+2. API reads the profile with the token, and saves the channel as the redirect does. D4 applies unchanged: the same account reconnects its channel.
+
+The token travels only in the request's body. No answer returns it, and it is never logged.
+
+| Error                   | When                                                               |
+| ----------------------- | ------------------------------------------------------------------ |
+| `authorization_refused` | Threads does not accept the token.                                 |
+| `token_not_usable`      | The token lacks a permission D3 asks for, or expires within a day. |
+| `instance_unavailable`  | As in D3.                                                          |
+
+A token that expires within a day is refused because Meta's other tools issue tokens that last an hour. A post scheduled for tomorrow would fail, and #60 can refresh a token only once it is a day old.
+
+**Web.** It shows the ways that can work. The operator chose this rule on 2026-12-27.
+
+| Postwhere has                                          | Web shows                          |
+| ------------------------------------------------------ | ---------------------------------- |
+| No Meta app                                            | Paste a token                      |
+| A Meta app, and `WEB_URL` is HTTPS and not `localhost` | Connect Threads, and paste a token |
+| A Meta app, and any other `WEB_URL`                    | Paste a token                      |
+
+The list of channels says whether the redirect can work, in `threads_redirect`. Web already reads that list to show the card, so this needs no new endpoint or request.
+
+Rejected:
+
+- **Counting 60 days from the paste,** instead of asking Threads. It is wrong for a token generated earlier, and #60 would then refresh too late.
+- **A redirect helper,** a public HTTPS page that sends the browser back to `localhost`. The operator would still set the app's id and secret, and the code would pass through another server.
+
+Not yet checked against Meta: that `debug_token` accepts one token as both `access_token` and `input_token`. Its documentation allows a tester's token as `access_token`, and does not mention this case. If Threads refuses it, this decision needs another source for the expiry.

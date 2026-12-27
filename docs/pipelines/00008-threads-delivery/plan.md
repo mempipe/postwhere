@@ -1,9 +1,10 @@
 # Plan 00008 — Threads delivery
 
-The operator chose on 2026-11-29 to ship 00008 as two PRs:
+The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to add a third before the refresh:
 
 1. **Connect and publish text** (#59). An operator connects a Threads account and publishes text to it. D1 to D7.
-2. **Token refresh** (#60). Worker refreshes each token before its 60 days end, so a connected channel's access does not lapse. This is the intent's outcome that slice 1 leaves open.
+2. **Paste a token** (#89). An operator connects an account with a token from Meta's dashboard, with no Meta app in the settings and no HTTPS address. D8.
+3. **Token refresh** (#60). Worker refreshes each token before its 60 days end, so a connected channel's access does not lapse. This is the intent's outcome that slice 1 leaves open.
 
 ## PR 1 — Connect and publish text
 
@@ -60,3 +61,23 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs:
   - the answers the fake copies from Meta's documentation.
 - Web in a browser, by the builder. Review rendered the Channels card, the no-app message, the publication states and the composer against a local API with seeded channels. The `/connect/threads` round trip was not exercised.
 - `Providers` has no test of its own. It is a two-way match on the provider, and each adapter's tests call that adapter directly.
+
+## PR 2 — Paste a token
+
+- [ ] A real token answers `debug_token` about itself, with its expiry and permissions. D8 depends on it.
+- [ ] The operator approves D8.
+- [ ] API: `POST …/channels/threads/token`, sharing the save with the redirect. The `token_not_usable` code.
+- [ ] API: `threads_redirect` on the list of channels.
+- [ ] Web: the token form, and Connect Threads only when the redirect can work.
+- [ ] README: Connect a Threads account leads with the token.
+- [ ] A real token connects a channel and publishes one post, from `pnpm dev`.
+
+### Tests
+
+`apps/api/tests/threads_channels.rs`, against the fake Threads, which gains `debug_token`:
+
+- a pasted token makes an active channel, sealed, with the expiry Threads answered, with and without a Meta app;
+- pasting for an account the organization links keeps the channel's id, whichever way it was first connected;
+- a token Threads refuses, one without `threads_content_publish`, and one that expires within a day each connect nothing;
+- a member and an API key cannot paste one;
+- `threads_redirect` is true only with a Meta app and an HTTPS `WEB_URL` that is not `localhost`.
