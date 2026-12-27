@@ -11,6 +11,7 @@ import {
   approvalTooLate,
   chronological,
   describeState,
+  draftChannel,
   formatTime,
   loadThrough,
   merged,
@@ -212,13 +213,9 @@ function Compose({
 }) {
   const api = useApi();
   const [submitter] = useState(() => new Submitter(sendCreate(api, organizationId)));
-  const [channelId, setChannelId] = useState(channels[0]?.id);
-  // A refresh can find the chosen channel, or every channel, no longer active.
-  const channel = channels.find((each) => each.id === channelId) ?? channels[0];
-  // Keeps the first account shown, so connecting an older one does not move a
-  // draft to it.
-  if (channel && !channelId) setChannelId(channel.id);
+  const [channelId, setChannelId] = useState<string>();
   const [body, setBody] = useState("");
+  const channel = draftChannel(channels, channelId, body);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [local, setLocal] = useState("");
   const [sending, setSending] = useState(false);
@@ -286,33 +283,46 @@ function Compose({
 
   return (
     <form onSubmit={submit} onChange={() => setDone(null)} className="compose">
-      {!channel && (
+      {!channels.length && (
         <p className="muted">Connect a Mastodon or Threads account above to write a publication.</p>
       )}
-      <fieldset disabled={sending || unconfirmed !== null || !channel} className="stack">
+      <fieldset disabled={sending || unconfirmed !== null || !channels.length} className="stack">
         <label>
           Text
           <textarea
             value={body}
             required
             rows={4}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => {
+              setBody(event.target.value);
+              // The text now belongs to the channel shown, even if that was the default.
+              if (channel) setChannelId(channel.id);
+            }}
           />
         </label>
         <label>
           Channel
-          {!channel ? (
+          {!channels.length ? (
             <span className="value">None can publish</span>
-          ) : channels.length > 1 ? (
-            <select value={channel.id} onChange={(event) => setChannelId(event.target.value)}>
+          ) : channel && channels.length === 1 ? (
+            <span className="value">{accountOf(channel)}</span>
+          ) : (
+            <select
+              value={channel?.id ?? ""}
+              required
+              onChange={(event) => setChannelId(event.target.value)}
+            >
+              {!channel && (
+                <option value="" disabled>
+                  Choose where to publish this
+                </option>
+              )}
               {channels.map((channel) => (
                 <option key={channel.id} value={channel.id}>
                   {accountOf(channel)}
                 </option>
               ))}
             </select>
-          ) : (
-            <span className="value">{accountOf(channel)}</span>
           )}
         </label>
         <div className="choices" role="radiogroup" aria-label="When to publish">

@@ -108,6 +108,19 @@ export class Submitter {
   }
 }
 
+/**
+ * The channel a draft goes to, of those that can publish. Text stays with the
+ * channel it was written for. When that one can no longer publish, the answer
+ * is none, and the person chooses again.
+ */
+export function draftChannel<T extends { id: string }>(
+  channels: T[],
+  channelId: string | undefined,
+  body: string,
+): T | undefined {
+  return channels.find(({ id }) => id === channelId) ?? (body ? undefined : channels[0]);
+}
+
 /** Creates publications in one organization, through `useApi` or `callApi`. */
 export function sendCreate(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,
