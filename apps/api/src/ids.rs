@@ -6,6 +6,7 @@ pub const PREFIXES: &[(&str, &str)] = &[
     ("channel", "chn"),
     ("content", "cnt"),
     ("mastodon_authorization", "mauth"),
+    ("profile", "prof"),
     ("publication", "pub"),
     ("publication_attempt", "pubat"),
     ("threads_authorization", "tauth"),

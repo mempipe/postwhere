@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::access::OrgCaller;
 use crate::error::{ApiError, ErrorBody};
+use crate::profiles::{Profile, read_profiles};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -60,6 +61,8 @@ pub(crate) async fn read_channel(
 #[derive(Serialize, ToSchema)]
 pub struct Channels {
     channels: Vec<Channel>,
+    /// The organization's profiles, by name.
+    profiles: Vec<Profile>,
     /// Whether a Threads account can be connected by approving Postwhere at
     /// Threads. A pasted token works either way.
     threads_redirect: bool,
@@ -71,7 +74,7 @@ pub struct Channels {
     params(("organization_id" = String, Path)),
     security(("bearer" = [])),
     responses(
-        (status = 200, body = Channels, description = "The organization's channels, oldest first"),
+        (status = 200, body = Channels, description = "The organization's channels, oldest first, and the profiles that group them"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
@@ -91,6 +94,7 @@ pub async fn list_channels(
     .await?;
     Ok(Json(Channels {
         channels,
+        profiles: read_profiles(&state.db, &caller.organization_id).await?,
         threads_redirect: state.threads.can_redirect(&state.web_url),
     }))
 }
