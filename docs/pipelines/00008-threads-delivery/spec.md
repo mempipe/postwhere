@@ -33,9 +33,9 @@ Connecting follows the Mastodon flow from [provider delivery D3](../00004-provid
 2. The operator approves Pipewhere at Threads. Threads sends the browser to Web's `/connect/threads` with `code` and `state`.
 3. Web hands both to API: `POST /v1/orgs/{organization_id}/channels/threads`. API trades the code for an hour-long token, then that token for a 60-day one, and reads the profile's id and username.
 
-The Meta app is optional. `THREADS_APP_ID` and `THREADS_APP_SECRET` configure it, and they are set together or not at all. Without them, both endpoints answer 503 `threads_not_configured`. Web shows that the deployment has no Meta app, so a Mastodon-only deployment keeps working. Worker holds no app, because publishing needs only the channel's token.
+The Meta app is optional. `THREADS_APP_ID` and `THREADS_APP_SECRET` configure it, and they are set together or not at all. Without them, both endpoints answer 503 `threads_not_configured`, and Web does not show Connect Threads. A Mastodon-only deployment keeps working, and an operator can still connect Threads with a token, per D8. Worker holds no app, because publishing needs only the channel's token.
 
-Meta accepts only an HTTPS redirect address, and not `localhost`. So `WEB_URL` must be an HTTPS address that Meta can name. A deployment at `http://localhost:3000` cannot connect Threads. The operator chose on 2026-11-29 to build this flow and test it on an HTTPS server, rather than build a manual way to paste a code.
+Meta accepts only an HTTPS redirect address, and not `localhost`. So `WEB_URL` must be an HTTPS address that Meta can name. A deployment at `http://localhost:3000` cannot connect Threads this way. The operator chose on 2026-11-29 to build this flow and test it on an HTTPS server, rather than build a manual way to paste a code.
 
 Threads appends `#_` to its redirect. A browser keeps the fragment out of the query, and API drops a trailing `#_` from a code that carries it.
 
@@ -146,11 +146,11 @@ What would overturn this: a 4xx from `threads_publish` for a post that was publi
 
 ### D7 — A token's expiry is recorded, and refreshing it is #60
 
-`threads_channel.token_expires_at` records when the token stops working: 60 days after connecting. #60, the second slice of this pipeline, reads it to refresh the token before then.
+`threads_channel.token_expires_at` records when the token stops working: 60 days after Meta issued it. The redirect gets a new token each time. A pasted token may have been issued earlier, so API stores the expiry Threads answers for it, per D8. #60, the second slice of this pipeline, reads it to refresh the token before then.
 
 Pipewhere does not refuse an expired token itself. Threads answers code 190 for it, so the publication fails and the channel becomes `access_revoked`, per D6. The reason says to connect the account again. A check of its own would fail a publication before its commit on something other than the channel's status, which [scheduling and recovery D4](../00003-scheduling-recovery/spec.md) rules out. It would also add nothing that Threads' answer does not already give.
 
-Until #60 lands, the operator connects the account again within 60 days. The Channels card does not show the expiry date in the meantime. The operator chose on 2026-11-29 to leave it to #60, which keeps the access from lapsing. The intent's outcome that "A connected channel's access does not lapse while the channel stays connected" is met only once #60 lands.
+Until #60 lands, the operator connects the account again before the token expires. The Channels card does not show the expiry date in the meantime. The operator chose on 2026-11-29 to leave it to #60, which keeps the access from lapsing. The intent's outcome that "A connected channel's access does not lapse while the channel stays connected" is met only once #60 lands.
 
 ### D8 — An operator can also connect Threads by pasting a token
 
@@ -161,7 +161,7 @@ Meta's dashboard has a User Token Generator, in the settings of the app's Thread
 **API.** An owner or admin sends the token to `POST /v1/orgs/{organization_id}/channels/threads/token`.
 
 1. API asks Threads' `debug_token` about the token, for its expiry and its permissions.
-2. API reads the profile with the token, and saves the channel as the redirect does. D4 applies unchanged: the same account reconnects its channel.
+2. API reads the profile with the token, and saves the channel as the redirect does. D4 applies unchanged: a profile the organization already links, by its `user_id`, reconnects its channel. Meta may give one account another `user_id` in another Meta app. Connecting it through a second app can then make a second channel, so the README says to reconnect through the same one.
 
 The token travels only in the request's body. No answer returns it, and it is never logged.
 
