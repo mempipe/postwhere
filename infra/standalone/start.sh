@@ -58,4 +58,5 @@ END
 unset POSTGRES_PASSWORD THREADS_APP_SECRET AUTH_DB_PASSWORD API_DB_PASSWORD BETTER_AUTH_SECRET CREDENTIALS_KEY
 
 exec process-compose up --config=/opt/postwhere/process-compose.yaml \
+    --config=/opt/postwhere/process-compose.standalone.yaml \
     --tui=false --no-server --ordered-shutdown

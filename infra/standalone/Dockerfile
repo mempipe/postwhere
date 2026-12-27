@@ -33,7 +33,8 @@ COPY --from=api /usr/local/bin/api /usr/local/bin/api
 COPY --from=worker /usr/local/bin/worker /usr/local/bin/worker
 COPY --from=auth /app /opt/postwhere/auth
 COPY --from=web /app /opt/postwhere/web
-COPY infra/postgres/setup.sql infra/standalone/process-compose.yaml infra/standalone/Caddyfile infra/standalone/start.sh /opt/postwhere/
+COPY infra/postgres/setup.sql infra/process-compose.yaml infra/standalone/Caddyfile infra/standalone/start.sh /opt/postwhere/
+COPY infra/standalone/process-compose.yaml /opt/postwhere/process-compose.standalone.yaml
 
 # start.sh and process-compose run as root, and process-compose starts each
 # service as its own user, so no service can read another's secrets.
