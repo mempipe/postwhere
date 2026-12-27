@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 umask 077
 
-for tool in docker cargo openssl caddy process-compose; do
+for tool in docker cargo openssl caddy process-compose nc; do
     command -v "$tool" >/dev/null || { echo "pnpm dev needs $tool. See \"Develop\" in the README." >&2; exit 1; }
 done
 
@@ -15,7 +15,7 @@ if [ -e .env ]; then
     exit 1
 fi
 # A second copy shares the first one's containers, and stops them when it exits.
-if nc -z 127.0.0.1 4380 2>/dev/null; then
+if nc -z localhost 4380 2>/dev/null; then
     echo "Port 4380 is in use. If pnpm dev is already running, stop it first." >&2
     exit 1
 fi
