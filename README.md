@@ -1,5 +1,7 @@
 # Postwhere
 
+What Postwhere is for, and where it is going: [product direction](docs/product.md).
+
 Internal database, schema, role, Compose project, and Restate node names retain `pipewhere` on purpose so existing installs keep their data; applied API migrations also stay unchanged.
 
 ## Run it locally
