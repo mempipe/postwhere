@@ -8,6 +8,7 @@
 - [x] Web accepts `next dev`'s own requests from `WEB_URL`'s host, so a tunnel works.
 - [x] README: how to run development, use a tunnel with either setup, and connect Threads in development.
 - [x] The main Compose stack is gone, per D9: `compose.yaml`, `.env.example`, and every message, test, comment, and README section that pointed to them. Worker's tests read Restate's image from standalone's Compose file.
+- [x] `pnpm dev` stops with a reason when the root has an `.env`, or when port 4380 is in use. D11.
 
 ## Verified
 
@@ -26,6 +27,7 @@ On 2026-12-27, on macOS 27.0.1 on Apple silicon, with process-compose 1.130.0, C
 - **Data.** The account, organization, and publications were there after several stops and starts.
 - **Only this machine.** `lsof` showed every port on `127.0.0.1`.
 - **Stopping.** Ctrl-C in a terminal, and `SIGTERM` without one, each stopped every server and container. PostgreSQL shut down cleanly.
+- **Starts that would break something.** `infra/dev/start.sh`, in a throwaway copy with a stand-in for pnpm, stopped with its reason when the root had an `.env`, and when a running `pnpm dev` held port 4380. The running one kept answering. With neither, and with only an `.env.local`, it went on to `pnpm install`.
 - **Bad settings.** A malformed `CREDENTIALS_KEY` stopped `pnpm dev` before any container started, and the message named it.
 - **Tests.** `pnpm --filter @postwhere/auth test`, Web's and MCP's tests, `pnpm -r typecheck`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo fmt --check` passed. `cargo test --workspace` passed 174 of 175. This machine has no `psql`, so the tests ran it inside the test server's container.
 

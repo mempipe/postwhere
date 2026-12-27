@@ -230,7 +230,8 @@ The first start compiles API and Worker, so it can take a few minutes. In a term
   | 4386 | Restate's ingress              |
   | 4387 | Restate's admin API and UI     |
 
-- **An `.env` in the root.** Only the Compose setup of earlier versions used one. Delete it: its `WEB_URL` would replace development's.
+- **An `.env` in the root.** Only the Compose setup of earlier versions used one. `pnpm dev` does not start while it is there, because its `WEB_URL` would replace development's. Move it out of the checkout. Keep it if you still want that setup's data, because its `CREDENTIALS_KEY` decrypts the channel access stored there.
+- **One copy at a time.** `pnpm dev` does not start while port 4380 is in use. A second copy would share the first one's containers, and stop them when it exits.
 - **Data.** It stays in Docker volumes named after the checkout's folder, such as `postwhere-dev-postwhere_postgres`. Keep `.env.local` with it. A new `CREDENTIALS_KEY` cannot read the channel access already stored.
 
 ### Test

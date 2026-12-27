@@ -107,3 +107,10 @@ They avoid the ports other development servers commonly use, and macOS's range f
 If several checkouts must run at once, the next block starts at 4390.
 
 Standalone keeps its ports. Restate remembers the address of the Worker that each run started on, so moving Worker from 9080 could strand an installation's runs in flight.
+
+### D11 — `pnpm dev` stops before it starts anything it would break
+
+The operator chose both checks on 2026-12-27, after meeting both problems. They run first, before the script installs, generates, or starts anything.
+
+- **An `.env` in the root.** D4 left its removal to the README. A checkout that had run the main Compose stack still had one, and its `WEB_URL` won over the schema's. Development started, but Web called `localhost:3000`, and signing in failed with only "Failed to fetch". The script stops and does not remove the file, because it holds the old stack's `CREDENTIALS_KEY`.
+- **Port 4380 in use.** A second `pnpm dev` in one checkout has the same Compose project, per D6. It cannot take the ports, and when it exits it stops the containers that the first copy uses. The first copy then has no database. The script checks the one port that a browser uses, so a second start in the few seconds before Caddy listens is not caught.
