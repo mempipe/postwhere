@@ -221,7 +221,7 @@ async fn a_code_with_threads_suffix_still_connects() {
 }
 
 #[tokio::test]
-async fn without_a_meta_app_threads_cannot_be_connected() {
+async fn without_a_meta_app_the_redirect_cannot_connect_threads() {
     let instance = Instance::start().await;
     let org = organization(&instance, "owner@example.com", "personal").await;
 
