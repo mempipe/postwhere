@@ -19,6 +19,7 @@ processes:
     working_dir: /opt/postwhere/auth/apps/auth
     env_file: /tmp/auth.env
     environment:
+      - PORT=3001
       - NODE_ENV=production
 
   api-migrate:
@@ -30,6 +31,8 @@ processes:
   worker:
     command: exec setpriv --reuid=api --regid=api --init-groups worker serve
     env_file: /tmp/api.env
+    environment:
+      - PORT=9080
     readiness_probe:
       exec:
         command: worker health
@@ -42,11 +45,15 @@ processes:
   api:
     command: exec setpriv --reuid=api --regid=api --init-groups api serve
     env_file: /tmp/api.env
+    environment:
+      - PORT=3002
+      - AUTH_JWKS_URL=http://127.0.0.1:3001/api/auth/jwks
 
   web:
     command: exec setpriv --reuid=web --regid=web --init-groups node apps/web/server.js
     working_dir: /opt/postwhere/web
     environment:
+      - PORT=3000
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
       - HOSTNAME=0.0.0.0

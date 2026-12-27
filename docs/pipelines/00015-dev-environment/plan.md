@@ -1,9 +1,10 @@
 # Plan 00015 — A development environment that matches standalone
 
-- [x] `infra/process-compose.yaml`: the order, ports, and restarts both setups share, with a file for each setup merged over it. D5.
+- [x] `infra/process-compose.yaml`: the order and restarts both setups share, with a file for each setup merged over it. D5.
 - [x] `infra/dev`: the start script, what each process runs, and the ports PostgreSQL and Restate open. D2, D6, D8.
 - [x] `.env.schema` in the root and in each app, and varlock pinned with its telemetry off. D1, D3, D4.
 - [x] `LISTEN_HOST` in Auth, API, and Worker. D7.
+- [x] Development on ports 4380 to 4387, with standalone's unchanged. D10.
 - [x] Web accepts `next dev`'s own requests from `WEB_URL`'s host, so a tunnel works.
 - [x] README: how to run development, use a tunnel with either setup, and connect Threads in development.
 - [ ] Once the operator approves D9, retire the main Compose stack:
@@ -24,6 +25,7 @@ On 2026-12-27, on macOS 27.0.1 on Apple silicon, with process-compose 1.130.0, C
 - **One definition.** `infra/standalone/check.sh` passed on fresh volumes with the shared start order. In that image, on process-compose 1.124.0, a failed one-off step still stopped the container.
 - **`WEB_URL` alone, in development.** Behind a local HTTPS proxy that forwarded one port, headless Chrome signed in and opened the organization, and a saved change to Web appeared without a page reload.
 - **`WEB_URL` alone, in standalone.** Behind the same kind of proxy, `curl` signed up, created an organization, read it through API, and ran a publication to its outcome.
+- **Ports 4380 to 4387.** The checks above ran on development's first ports. After the move, `pnpm dev` on the same data signed in, ran a publication to its outcome, and came back after a saved change to Worker. `infra/standalone/check.sh` passed again, started at the same moment as development.
 - **Data.** The account, organization, and publications were there after several stops and starts.
 - **Only this machine.** `lsof` showed every port on `127.0.0.1`.
 - **Stopping.** Ctrl-C in a terminal, and `SIGTERM` without one, each stopped every server and container. PostgreSQL shut down cleanly.

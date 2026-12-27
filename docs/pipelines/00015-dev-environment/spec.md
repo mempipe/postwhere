@@ -56,9 +56,9 @@ varlock also reads an `.env` in the root, which the main Compose stack uses. Its
 
 Proposed: awaiting operator approval.
 
-- `infra/process-compose.yaml` holds what both setups share: the order, the ports, and which processes restart.
-- `infra/dev/process-compose.yaml` and `infra/standalone/process-compose.yaml` each say what every process runs. process-compose merges one of them over the shared file.
-- Both setups run `infra/standalone/Caddyfile`, so the routing rules are one file too.
+- `infra/process-compose.yaml` holds what both setups share: the order, and which processes restart.
+- `infra/dev/process-compose.yaml` and `infra/standalone/process-compose.yaml` each say what every process runs, and on which port. process-compose merges one of them over the shared file.
+- Both setups run `infra/standalone/Caddyfile`, so the routing rules are one file too. Its ports are standalone's unless development sets others.
 
 Development could instead have merged its changes over standalone's file, with no third file. That was tried and rejected. In standalone, a one-off step that fails stops everything, so that Docker starts the container again. In development, a compile error must not stop everything. process-compose 1.130.0 cannot turn that setting off in a merged file, so it belongs in standalone's own.
 
@@ -99,3 +99,21 @@ The approved intent retires this stack once development meets its outcomes. Thes
 - **Secrets.** 00001 D7 has the operator generate each secret into `.env`, and Compose refuse to start without them. Development and standalone generate their own, per D2 and [standalone D3](../00013-standalone-image/spec.md). The rule that no secret has a default stays.
 - **Subdomains.** No setup in the repository would use a subdomain for each service. `WEB_URL`, `AUTH_URL`, and `API_URL` stay separate settings of the services, so an operator can still host them that way. The README keeps the layout's rules. The fixed paths of 00014 D1 stay binding.
 - **Registration.** 00001 D14 and D15 stay in force. Development and standalone both register Worker on every start, and API waits for it.
+
+### D10 — Development uses ports 4380 to 4389
+
+The operator chose these on 2026-12-27.
+
+| Port          | Service                                      |
+| ------------- | -------------------------------------------- |
+| 4380          | Caddy, the only one a browser or tunnel uses |
+| 4381 to 4384  | API, Auth, Web, and Worker                   |
+| 4385          | PostgreSQL                                   |
+| 4386 and 4387 | Restate's ingress and admin API              |
+| 4388 and 4389 | Kept for RustFS's API and console            |
+
+They avoid the ports other development servers commonly use, and macOS's range for outgoing connections. RustFS's two stay closed until something outside Docker uses it.
+
+If several checkouts must run at once, the next block starts at 4390.
+
+Standalone keeps its ports. Restate remembers the address of the Worker that each run started on, so moving Worker from 9080 could strand an installation's runs in flight.

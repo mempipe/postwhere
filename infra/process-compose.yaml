@@ -1,14 +1,12 @@
-# The order Postwhere's processes start in, their ports, and what restarts. Dev
-# and standalone each merge a file over this one that says what every process
-# runs, and what a failed one-off step does.
+# The order Postwhere's processes start in, and what restarts. Dev and
+# standalone each merge a file over this one that says what every process runs,
+# its port, and what a failed one-off step does.
 version: "0.5"
 
 processes:
   auth-migrate: {}
 
   auth:
-    environment:
-      - PORT=3001
     depends_on:
       auth-migrate:
         condition: process_completed_successfully
@@ -22,8 +20,6 @@ processes:
         condition: process_completed_successfully
 
   worker:
-    environment:
-      - PORT=9080
     depends_on:
       api-migrate:
         condition: process_completed_successfully
@@ -39,9 +35,6 @@ processes:
         condition: process_healthy
 
   api:
-    environment:
-      - PORT=3002
-      - AUTH_JWKS_URL=http://127.0.0.1:3001/api/auth/jwks
     depends_on:
       api-migrate:
         condition: process_completed_successfully
@@ -53,8 +46,6 @@ processes:
       restart: always
 
   web:
-    environment:
-      - PORT=3000
     depends_on:
       auth:
         condition: process_started

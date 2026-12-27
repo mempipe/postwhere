@@ -25,6 +25,7 @@ processes:
     command: varlock run --inject vars -- sh -c 'node src/migrate.ts && exec node src/server.ts'
     working_dir: apps/auth
     environment:
+      - PORT=4382
       - NODE_ENV=development
     watch:
       paths:
@@ -46,6 +47,8 @@ processes:
   worker:
     command: varlock run --inject vars -- ../../target/debug/worker serve
     working_dir: apps/worker
+    environment:
+      - PORT=4384
     readiness_probe:
       exec:
         command: ../../target/debug/worker health
@@ -57,9 +60,12 @@ processes:
   api:
     command: varlock run --inject vars -- ../../target/debug/api serve
     working_dir: apps/api
+    environment:
+      - PORT=4381
+      - AUTH_JWKS_URL=http://127.0.0.1:4382/api/auth/jwks
 
   web:
-    command: varlock run --inject vars -- node_modules/.bin/next dev --port 3000 --hostname 127.0.0.1
+    command: varlock run --inject vars -- node_modules/.bin/next dev --port 4383 --hostname 127.0.0.1
     working_dir: apps/web
     environment:
       - NODE_ENV=development
@@ -68,3 +74,7 @@ processes:
     command: caddy run --config infra/standalone/Caddyfile
     environment:
       - CADDY_GLOBAL_OPTIONS=default_bind 127.0.0.1
+      - CADDY_PORT=4380
+      - API_PORT=4381
+      - AUTH_PORT=4382
+      - WEB_PORT=4383

@@ -123,7 +123,7 @@ A tunnel gives Postwhere on your machine a public HTTPS address. Any tunnel that
 
 | Setup | Port to forward | Where `WEB_URL` goes |
 | --- | --- | --- |
-| Development | 8080 | `.env.local`, or before the command: `WEB_URL=https://… pnpm dev` |
+| Development | 4380 | `.env.local`, or before the command: `WEB_URL=https://… pnpm dev` |
 | Standalone | 3000 | `infra/standalone/.env` |
 
 Set `WEB_URL` to the tunnel's address, start Postwhere again, and open that address. Sign-in works only at `WEB_URL`, so `localhost` does not work while the tunnel's address is set.
@@ -255,12 +255,25 @@ Node and pnpm versions are pinned in `.prototools`, and Rust's in `rust-toolchai
    pnpm dev
    ```
 
-3. Open <http://localhost:8080>, create an account, and create an organization.
+3. Open <http://localhost:4380>, create an account, and create an organization.
 
 The first start compiles API and Worker, so it can take a few minutes. In a terminal, process-compose lists each process with its log. Ctrl-C stops everything.
 
 - **Changes.** A saved change takes effect by itself. After one to API or Worker, both are down until the build finishes. A compile error shows in the log of `api-migrate`, and the next save tries again.
 - **Settings.** Each app's `.env.schema` lists its settings, and the root's lists the shared ones. Put your own values in the `.env.local` beside the schema. `pnpm dev` generates the secrets there on the first start and never replaces one.
+- **Ports.** All are on `127.0.0.1`, and none is one the other setups use. An agent's MCP server takes `http://localhost:4380` for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`.
+
+  | Port | Service                        |
+  | ---- | ------------------------------ |
+  | 4380 | Caddy, the one address to open |
+  | 4381 | API                            |
+  | 4382 | Auth                           |
+  | 4383 | Web                            |
+  | 4384 | Worker                         |
+  | 4385 | PostgreSQL                     |
+  | 4386 | Restate's ingress              |
+  | 4387 | Restate's admin API and UI     |
+
 - **An older `.env`.** Development also reads an `.env` in the root, which the main stack uses. Its `WEB_URL` then replaces development's, so move the file away while you use `pnpm dev`.
 - **Data.** It stays in Docker volumes named after the checkout's folder, such as `postwhere-dev-postwhere_postgres`. Keep `.env.local` with it. A new `CREDENTIALS_KEY` cannot read the channel access already stored.
 
