@@ -7,7 +7,7 @@
 - [x] Development on ports 4380 to 4387, with standalone's unchanged. D10.
 - [x] Web accepts `next dev`'s own requests from `WEB_URL`'s host, so a tunnel works.
 - [x] README: how to run development, use a tunnel with either setup, and connect Threads in development.
-- [ ] Once the operator approves D9, retire the main Compose stack:
+- [ ] Retire the main Compose stack, per D9:
   - `compose.yaml`, `.env.example`, and the README's sections about them.
   - `apps/worker/tests/publication_runs.rs`, which reads Restate's image from `compose.yaml`.
   - The messages in Web, Auth, API, and Worker that point to `.env.example` or `compose.yaml`.

@@ -54,8 +54,6 @@ varlock also reads an `.env` in the root, which the main Compose stack uses. Its
 
 ### D5 — The start order is one file, and each setup merges its own over it
 
-Proposed: awaiting operator approval.
-
 - `infra/process-compose.yaml` holds what both setups share: the order, and which processes restart.
 - `infra/dev/process-compose.yaml` and `infra/standalone/process-compose.yaml` each say what every process runs, and on which port. process-compose merges one of them over the shared file.
 - Both setups run `infra/standalone/Caddyfile`, so the routing rules are one file too. Its ports are standalone's unless development sets others.
@@ -64,15 +62,11 @@ Development could instead have merged its changes over standalone's file, with n
 
 ### D6 — Development runs standalone's PostgreSQL, Restate, and RustFS
 
-Proposed: awaiting operator approval.
-
 Development starts those three services from `infra/standalone/compose.yaml`. `infra/dev/compose.yaml` only adds the ports that servers outside Docker need, on `127.0.0.1`. So the images, their versions, and their settings are defined once.
 
 The Compose project is `postwhere-dev-<folder>`, named after the checkout's folder. Development's data is therefore separate from standalone's. It is also separate for each checkout, because each checkout has its own `CREDENTIALS_KEY`. The ports are fixed, so only one checkout runs at a time.
 
 ### D7 — `LISTEN_HOST` keeps development's servers on the developer's machine
-
-Proposed: awaiting operator approval.
 
 Auth, API, and Worker listened on every network interface. That is right in a container. On a laptop it would let anyone on the same network call Worker, which does not check who calls it.
 
@@ -80,15 +74,11 @@ They now read `LISTEN_HOST`, and development sets it to `127.0.0.1`. When it is 
 
 ### D8 — A saved Rust change builds and restarts API and Worker together
 
-Proposed: awaiting operator approval.
-
 Worker is built from API's crate, so a change to API can change both. Restate also has to register Worker again before API starts, per [infrastructure D14 and D15](../00001-infrastructure/spec.md). So a saved change to either runs one build, then API's migrations, Worker, its registration, and API, in the shared order.
 
 API and Worker are down while the build runs, and stay down after a compile error until the next save. Web and Auth keep running. Keeping the old servers up during a build would need a second watcher beside process-compose's, to save a few seconds.
 
 ### D9 — The main Compose stack is retired
-
-Proposed: awaiting operator approval.
 
 Overturns: 00001 D7, for the main stack, which is the last setup that reads its secrets from `.env`.
 
