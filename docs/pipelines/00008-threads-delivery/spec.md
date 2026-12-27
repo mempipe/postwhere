@@ -10,7 +10,7 @@ Tester access suffices. A Meta app that has not passed App Review can use `threa
 
 No business verification is needed for this. An account that is not a tester cannot approve the app, and Meta answers error 1349245 until the invitation is accepted.
 
-This was found in Meta's Threads API documentation on 2026-11-29. It has not been checked against a live Meta app yet. The operator checks it when they connect their first account.
+This was found in Meta's Threads API documentation on 2026-11-29. On 2026-12-27 a new Meta app that had not been through App Review published for its tester's account, with a token from the dashboard. A tester approving the app through the redirect has not been checked.
 
 ### D2 — A `threads_publish` whose outcome is unknown is never sent again
 
@@ -137,16 +137,15 @@ Threads' messages are cut to 300 characters, with U+0000 removed, as Mastodon's 
 
 Redirects are not followed, for provider delivery D8's reasons.
 
-Not yet checked against Meta:
+Meta's examples send `access_token` in the query. Pipewhere sends a bearer token instead, so tokens stay out of logged URLs. Two posts published on 2026-12-27 confirmed that Threads accepts one.
 
-- Bearer tokens. Meta's examples send `access_token` in the query. The Graph API also accepts a bearer token, and Pipewhere uses one so tokens stay out of logged URLs. A live check confirms it.
-- Which error Threads answers at the cap. D5 refuses before reaching it, so this matters only for a race with other posts.
+Not yet checked against Meta: which error Threads answers at the cap. D5 refuses before reaching it, so this matters only for a race with other posts.
 
 What would overturn this: a 4xx from `threads_publish` for a post that was published.
 
 ### D7 — A token's expiry is recorded, and refreshing it is #60
 
-`threads_channel.token_expires_at` records when the token stops working: 60 days after Meta issued it. The redirect gets a new token each time. A pasted token may have been issued earlier, so API stores the expiry Threads answers for it, per D8. #60, the second slice of this pipeline, reads it to refresh the token before then.
+`threads_channel.token_expires_at` records when the token stops working: 60 days after Meta issued it. The redirect gets a new token each time. A pasted token may have been issued earlier, so API stores the expiry Threads answers for it, per D8. #60, the third slice of this pipeline, reads it to refresh the token before then.
 
 Pipewhere does not refuse an expired token itself. Threads answers code 190 for it, so the publication fails and the channel becomes `access_revoked`, per D6. The reason says to connect the account again. A check of its own would fail a publication before its commit on something other than the channel's status, which [scheduling and recovery D4](../00003-scheduling-recovery/spec.md) rules out. It would also add nothing that Threads' answer does not already give.
 

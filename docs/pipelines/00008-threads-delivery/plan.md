@@ -54,11 +54,8 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to 
 
 ### Not verified
 
-- Anything against Meta. No Meta app exists yet, and connecting needs Web on HTTPS. The operator hosts Pipewhere on an HTTPS server next and checks then:
-  - D1: a tester account can approve the app and publish;
-  - that the Graph API accepts a bearer token, per D6;
-  - the authorize and Graph addresses, `threads.com` and `graph.threads.com`;
-  - the answers the fake copies from Meta's documentation.
+- The redirect against Meta, which needs Web on HTTPS: a tester approving the app, the authorize address at `threads.com`, and both token exchanges. PR 2's live check covers publishing, bearer tokens and `graph.threads.com`.
+- The refusals and failures the fake copies from Meta's documentation. PR 2's live check saw only a refused token and two posts that went out.
 - Web in a browser, by the builder. Review rendered the Channels card, the no-app message, the publication states and the composer against a local API with seeded channels. The `/connect/threads` round trip was not exercised.
 - `Providers` has no test of its own. It is a two-way match on the provider, and each adapter's tests call that adapter directly.
 
