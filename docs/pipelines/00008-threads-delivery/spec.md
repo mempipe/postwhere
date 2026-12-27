@@ -175,7 +175,7 @@ The token travels only in the request's body. No answer returns it, and it is ne
 
 A token that expires within a day is refused because Meta's other tools issue tokens that last an hour. A post scheduled for tomorrow would fail, and #60 can refresh a token only once it is a day old.
 
-**Web.** It shows the ways that can work. The operator chose this rule on 2026-12-27.
+**Web.** It shows the ways that can work. The operator asked on 2026-12-27 for both ways with a Meta app, and only the token without one. The last row is an addition, because Meta refuses a redirect to `localhost`.
 
 | Postwhere has                                          | Web shows                          |
 | ------------------------------------------------------ | ---------------------------------- |
