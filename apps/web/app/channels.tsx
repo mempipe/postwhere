@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { ApiError, useApi } from "./api-client";
 import { ErrorText, useAction } from "./ui";
@@ -10,6 +10,12 @@ export interface Channel {
   provider: "mastodon" | "threads";
   handle: string | null;
   status: "active" | "disconnected" | "access_revoked";
+}
+
+export interface ChannelList {
+  channels: Channel[];
+  /** Whether Threads can send the browser back, so Connect Threads works. */
+  threads_redirect: boolean;
 }
 
 export const PROVIDER: Record<Channel["provider"], string> = {
@@ -45,28 +51,18 @@ export function pendingConnection(provider: Channel["provider"], authorizationId
 export function Channels({
   organizationId,
   canConnect,
+  list,
+  reload,
 }: {
   organizationId: string;
   canConnect: boolean;
+  list: ChannelList | null;
+  reload: () => Promise<void>;
 }) {
   const api = useApi();
-  const [channels, setChannels] = useState<Channel[] | null>(null);
-  const [threadsRedirect, setThreadsRedirect] = useState(false);
   const [instance, setInstance] = useState("");
   const [threadsToken, setThreadsToken] = useState("");
   const { pending, error, run } = useAction();
-
-  const load = useCallback(async () => {
-    const list = await api<{ channels: Channel[]; threads_redirect: boolean }>(
-      `/v1/orgs/${organizationId}/channels`,
-    );
-    setChannels(list.channels);
-    setThreadsRedirect(list.threads_redirect);
-  }, [api, organizationId]);
-
-  useEffect(() => {
-    run(load);
-  }, [load]);
 
   function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,16 +110,16 @@ export function Channels({
         throw known ? new Error(known) : caught;
       }
       setThreadsToken("");
-      await load();
+      await reload();
     });
   }
 
   return (
     <section className="card">
       <h2>Channels</h2>
-      {channels?.length ? (
+      {list?.channels.length ? (
         <ul className="list">
-          {channels.map((channel) => (
+          {list.channels.map((channel) => (
             <li key={channel.id}>
               <span>
                 {channel.handle ?? "Never connected"}{" "}
@@ -136,7 +132,7 @@ export function Channels({
           ))}
         </ul>
       ) : (
-        channels && <p>No channels yet.</p>
+        list && <p>No channels yet.</p>
       )}
       {canConnect ? (
         <>
@@ -151,7 +147,7 @@ export function Channels({
               Connect Mastodon
             </button>
           </form>
-          {threadsRedirect && (
+          {list?.threads_redirect && (
             <div className="row">
               <span className="muted grow">Threads, through Meta</span>
               <button type="button" onClick={connectThreads} disabled={pending}>

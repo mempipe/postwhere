@@ -4,7 +4,8 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "../../auth-client";
-import { Channels } from "../../channels";
+import { useApi } from "../../api-client";
+import { Channels, type ChannelList } from "../../channels";
 import { OrganizationCard, type Organization } from "../../members";
 import { Publications } from "../../publications";
 import { isOwner, manages } from "../../roles";
@@ -96,8 +97,11 @@ export default function OrganizationPage() {
   return (
     <Shell>
       <OrganizationCard organization={organization} me={me} reload={load} />
-      <Channels organizationId={organization.id} canConnect={manages(me.role)} />
-      <Publications key={organization.id} organizationId={organization.id} />
+      <Publishing
+        key={organization.id}
+        organizationId={organization.id}
+        canConnect={manages(me.role)}
+      />
       {isOwner(me.role) ? (
         <ApiKeys organizationId={organization.id} />
       ) : (
@@ -107,6 +111,38 @@ export default function OrganizationPage() {
         </section>
       )}
     </Shell>
+  );
+}
+
+// One list for both cards, so the composer offers an account as soon as it is
+// connected. Publications loads it with every refresh, the first included.
+function Publishing({
+  organizationId,
+  canConnect,
+}: {
+  organizationId: string;
+  canConnect: boolean;
+}) {
+  const api = useApi();
+  const [list, setList] = useState<ChannelList | null>(null);
+  const reload = useCallback(async () => {
+    setList(await api<ChannelList>(`/v1/orgs/${organizationId}/channels`));
+  }, [api, organizationId]);
+
+  return (
+    <>
+      <Channels
+        organizationId={organizationId}
+        canConnect={canConnect}
+        list={list}
+        reload={reload}
+      />
+      <Publications
+        organizationId={organizationId}
+        channels={list?.channels}
+        reloadChannels={reload}
+      />
+    </>
   );
 }
 

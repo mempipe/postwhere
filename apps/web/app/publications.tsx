@@ -44,10 +44,17 @@ function cannotPublish(channel: Channel) {
     : `${PROVIDER[channel.provider]} no longer accepts Postwhere's access to its channel.`;
 }
 
-export function Publications({ organizationId }: { organizationId: string }) {
+export function Publications({
+  organizationId,
+  channels,
+  reloadChannels,
+}: {
+  organizationId: string;
+  channels: Channel[] | undefined;
+  reloadChannels: () => Promise<void>;
+}) {
   const api = useApi();
   const [publications, setPublications] = useState<Publication[] | null>(null);
-  const [channels, setChannels] = useState<Channel[] | null>(null);
   // The cursor after the oldest page shown: undefined until the first page
   // loads, and null once every page is shown. The ref lets a refresh read it
   // without being remade.
@@ -69,10 +76,10 @@ export function Publications({ organizationId }: { organizationId: string }) {
   const refresh = useCallback(async () => {
     const seen = changes.current;
     try {
-      const [loaded, list, health] = await Promise.all([
+      const [loaded, health] = await Promise.all([
         loadThrough(fetchPage, shownThrough.current),
-        api<{ channels: Channel[] }>(`/v1/orgs/${organizationId}/channels`),
         api<Scheduler>(`/v1/orgs/${organizationId}/scheduler`),
+        reloadChannels(),
       ]);
       // A create, a cancel, or "Show older" was answered while this refresh
       // ran. Its answer may predate that change, and replacing the list with it
@@ -81,7 +88,6 @@ export function Publications({ organizationId }: { organizationId: string }) {
         await refresh();
         return;
       }
-      setChannels(list.channels);
       setScheduler(health);
       setPublications(loaded.publications);
       shownThrough.current = loaded.older;
@@ -92,7 +98,7 @@ export function Publications({ organizationId }: { organizationId: string }) {
         `The list could not be loaded: ${caught instanceof Error ? caught.message : String(caught)}`,
       );
     }
-  }, [api, fetchPage, organizationId]);
+  }, [api, fetchPage, organizationId, reloadChannels]);
 
   useEffect(() => {
     refresh();
