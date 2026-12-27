@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Postwhere" viewBox="0 0 405 100">
+  <path transform="translate(12 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M2 0H13V5Q17 -1 25 -1C48 -1 48 41 25 41Q18 41 13 36V54H2ZM12.6 20C12.6 34.8 31 34.8 31 20C31 5.2 12.6 5.2 12.6 20Z" fill-rule="evenodd"/>
+  <path transform="translate(57 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M1 20C1 -8 43 -8 43 20C43 48 1 48 1 20ZM12 20C12 35 32 35 32 20C32 5 12 5 12 20Z" fill-rule="evenodd"/>
+  <path transform="translate(103 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M1 28H12C13 35 26 35 26 30C26 23 2 29 2 12C2 -5 34 -6 36 12H25C24 6 13 6 13 11C13 17 37 13 37 29C37 45 2 46 1 28Z" fill-rule="evenodd"/>
+  <path transform="translate(142 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M0 0H6V-10L17 -13V0H28V9H17V25Q17 32 27 30V40Q6 44 6 27V9H0Z" fill-rule="evenodd"/>
+  <g transform="translate(172 11.5) scale(0.69)">
+    <g color="#2547F8" fill="#2547F8">
+      <path d="M3 36Q2 32 6 31L94 6Q99 4.5 97 9L64 82Q62 86 57 86H50Q45 86 44 81L38 65 26 82Q23 86 19 86H15Q10 86 9.5 81ZM18 46 19.5 59 39.5 44.5 50 59 83 17Z"/>
+    </g>
+  </g>
+  <path transform="translate(240 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M2 -14H13V5C21 -6 40 -2 40 14V40H29V18C29 5 13 7 13 19V40H2Z" fill-rule="evenodd"/>
+  <path transform="translate(284 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M41 23H12C12.5 33 26 36 30 28H41C37 46 1 47 1 20C1 -9 44 -8 41 23ZM12 16H30C29 5 14 5 12 16Z" fill-rule="evenodd"/>
+  <path transform="translate(327 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M2 0H13V7Q17 -1 28 -0.5V11C17 10 13 15 13 24V40H2Z" fill-rule="evenodd"/>
+  <path transform="translate(356 30) skewX(-10)" fill="#111523" stroke="#111523" stroke-width="1.7" stroke-linejoin="round" d="M41 23H12C12.5 33 26 36 30 28H41C37 46 1 47 1 20C1 -9 44 -8 41 23ZM12 16H30C29 5 14 5 12 16Z" fill-rule="evenodd"/>
+</svg>
