@@ -115,7 +115,7 @@ async fn connecting_an_account_makes_an_active_channel_with_its_handle() {
             .await,
     )
     .await;
-    assert_eq!(list, json!({ "channels": [channel] }));
+    assert_eq!(list["channels"], json!([channel]));
 
     assert_eq!(
         stored_token(&instance, &channel_id).await,
@@ -215,7 +215,7 @@ async fn each_organization_that_links_an_account_gets_its_own_channel() {
             .await,
     )
     .await;
-    assert_eq!(list, json!({ "channels": [mine] }));
+    assert_eq!(list["channels"], json!([mine]));
     assert_eq!(
         fake.registrations().len(),
         1,

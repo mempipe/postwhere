@@ -82,7 +82,7 @@ pub struct Instance {
 }
 
 impl Instance {
-    /// An instance with no Meta app, so it cannot connect Threads accounts.
+    /// An instance with no Meta app, whose Threads never answers.
     pub async fn start() -> Self {
         install_tls();
         let nowhere = Url::parse("http://127.0.0.1:9/").unwrap();

@@ -6,6 +6,7 @@ import {
   approvalTooLate,
   chronological,
   describeState,
+  draftChannel,
   formatTime,
   loadThrough,
   merged,
@@ -411,5 +412,25 @@ describe("schedulerWarning", () => {
       warning ?? "",
       /^Postwhere's scheduler has not finished a check for due work yet\./,
     );
+  });
+});
+
+describe("draftChannel", () => {
+  const a = { id: "chn_a" };
+  const b = { id: "chn_b" };
+
+  test("offers the first channel while nothing is written", () => {
+    assert.equal(draftChannel([a, b], undefined, ""), a);
+    assert.equal(draftChannel([b], "chn_a", ""), b);
+    assert.equal(draftChannel([], undefined, ""), undefined);
+  });
+
+  test("keeps the text on its channel when another connects", () => {
+    assert.equal(draftChannel([a, b], "chn_b", "for b"), b);
+  });
+
+  test("moves no text to another channel when its own can no longer publish", () => {
+    assert.equal(draftChannel([b], "chn_a", "for a"), undefined);
+    assert.equal(draftChannel([a, b], "chn_a", "for a"), a, "it returns once reconnected");
   });
 });

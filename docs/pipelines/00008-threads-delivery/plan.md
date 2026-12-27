@@ -1,9 +1,10 @@
 # Plan 00008 — Threads delivery
 
-The operator chose on 2026-11-29 to ship 00008 as two PRs:
+The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to add a third before the refresh:
 
 1. **Connect and publish text** (#59). An operator connects a Threads account and publishes text to it. D1 to D7.
-2. **Token refresh** (#60). Worker refreshes each token before its 60 days end, so a connected channel's access does not lapse. This is the intent's outcome that slice 1 leaves open.
+2. **Paste a token** (#89). An operator connects an account with a token from Meta's dashboard, with no Meta app in the settings and no HTTPS address. D8.
+3. **Token refresh** (#60). Worker refreshes each token before its 60 days end, so a connected channel's access does not lapse. This is the intent's outcome that slice 1 leaves open.
 
 ## PR 1 — Connect and publish text
 
@@ -53,10 +54,43 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs:
 
 ### Not verified
 
-- Anything against Meta. No Meta app exists yet, and connecting needs Web on HTTPS. The operator hosts Pipewhere on an HTTPS server next and checks then:
-  - D1: a tester account can approve the app and publish;
-  - that the Graph API accepts a bearer token, per D6;
-  - the authorize and Graph addresses, `threads.com` and `graph.threads.com`;
-  - the answers the fake copies from Meta's documentation.
+- The redirect against Meta, which needs Web on HTTPS: a tester approving the app, the authorize address at `threads.com`, and both token exchanges. PR 2's live check covers publishing, bearer tokens and `graph.threads.com`.
+- The refusals and failures the fake copies from Meta's documentation. PR 2's live check saw only a refused token and two posts that went out.
 - Web in a browser, by the builder. Review rendered the Channels card, the no-app message, the publication states and the composer against a local API with seeded channels. The `/connect/threads` round trip was not exercised.
 - `Providers` has no test of its own. It is a two-way match on the provider, and each adapter's tests call that adapter directly.
+
+## PR 2 — Paste a token
+
+- [x] A real token answers `debug_token` about itself, with its expiry and permissions. D8 depends on it.
+- [x] The operator approves D8.
+- [x] API: `POST …/channels/threads/token`, sharing the save with the redirect. The `token_not_usable` code.
+- [x] API: `threads_redirect` on the list of channels.
+- [x] Web: the token form, and Connect Threads only when the redirect can work.
+- [x] README: Connect a Threads account leads with the token.
+- [x] A real token connects a channel and publishes one post, from `pnpm dev`.
+
+### Tests
+
+In `apps/api/tests/threads_channels.rs`, against the fake Threads, which gains `debug_token`:
+
+- a pasted token makes an active channel, sealed, with the expiry Threads answered, with and without a Meta app;
+- pasting for an account the organization links keeps the channel's id, whether the redirect or a token first connected it;
+- a token Threads refuses, one without `threads_content_publish`, and one that expires within a day each connect nothing.
+
+Elsewhere:
+
+- a member and an API key cannot paste one, in `organization_roles.rs`;
+- `threads_redirect` is true only with a Meta app and an HTTPS `WEB_URL` that is not `localhost`, as a unit test of the rule in `src/threads.rs`. No test sees the endpoint answer `true`;
+- text moves to no other account by itself, in Web's `publishing.test.ts`.
+
+### Verified
+
+- The tests above, with `cargo test --workspace --locked --no-fail-fast`. `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all --check` are clean.
+- Web, with `pnpm --filter @postwhere/web typecheck` and `pnpm --filter @postwhere/web test`. No test covers the form itself.
+- In Chrome, against `pnpm dev` without a Meta app: the page shows the token form and no Connect Threads. A made-up token went to the real Threads, which refused it with HTTP 400 and code 190. The page said that Threads does not accept the token, and no channel was connected.
+- On 2026-12-27, from the same `pnpm dev`, a token from the User Token Generator connected a channel. The database held an expiry 60 days away and no started redirect. Two posts to that channel were published, each on its first attempt, in 8 and 9 seconds.
+- In Chrome, on the running page, with the two channel answers faked in the tab: with `threads_redirect` true, the page shows both ways. Pasting a token on a page with no channels lists the account, and the composer offers it at once. Text already written stays with its account while others connect or lose access. When its own account loses access, the form sends nothing until the person chooses another.
+
+### Not verified
+
+- The page against an API that has a Meta app. Only faked answers have shown it both ways.

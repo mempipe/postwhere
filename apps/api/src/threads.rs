@@ -1,7 +1,7 @@
-//! Connecting a Threads account, per 00008 D3 and D4. Publishing to it is in
+//! Connecting a Threads account, per 00008 D3, D4 and D8. Publishing to it is in
 //! [`publish`].
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::extract::State;
@@ -21,6 +21,10 @@ mod publish;
 pub use publish::ThreadsAdapter;
 
 const SCOPES: &str = "threads_basic,threads_content_publish";
+
+/// The shortest a pasted token may still last, in seconds. Meta's other tools
+/// issue tokens that last an hour.
+const SHORTEST_TOKEN: i64 = 24 * 60 * 60;
 
 /// The Meta app that operators approve when they connect a Threads account.
 pub struct ThreadsApp {
@@ -122,6 +126,25 @@ impl Threads {
         read("exchanging for a long-lived token", response).await
     }
 
+    /// What Threads knows about a pasted token. The token asks about itself, so
+    /// this needs no app.
+    async fn inspect(&self, token: &str) -> Result<Inspected, ThreadsError> {
+        let response = self
+            .http
+            .get(self.graph("v1.0/debug_token"))
+            .query(&[("access_token", token), ("input_token", token)])
+            .send()
+            .await;
+        let answer: Answered<Inspected> = read("inspecting the token", response).await?;
+        Ok(answer.data)
+    }
+
+    /// Whether the redirect can connect an account. It needs an app, and Meta
+    /// sends the browser back only to an HTTPS address that is not `localhost`.
+    pub(crate) fn can_redirect(&self, web_url: &Url) -> bool {
+        self.app.is_some() && web_url.scheme() == "https" && web_url.host_str() != Some("localhost")
+    }
+
     async fn profile(&self, token: &str) -> Result<Profile, ThreadsError> {
         let response = self
             .http
@@ -185,6 +208,18 @@ struct LongToken {
     access_token: String,
     /// Seconds until it expires.
     expires_in: i64,
+}
+
+#[derive(Deserialize)]
+struct Answered<T> {
+    data: T,
+}
+
+#[derive(Deserialize)]
+struct Inspected {
+    /// In seconds since 1970.
+    expires_at: i64,
+    scopes: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -340,7 +375,75 @@ pub async fn connect(
         .exchange(app, &redirect_uri(&state.web_url), code)
         .await?;
     let token = state.threads.long_lived(app, &short).await?;
-    let profile = state.threads.profile(&token.access_token).await?;
+    let expires_at = unix_now() + token.expires_in;
+    save(&state, &caller, &token.access_token, expires_at).await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadsToken {
+    /// A long-lived token from the User Token Generator in Meta's dashboard.
+    access_token: String,
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/orgs/{organization_id}/channels/threads/token",
+    params(("organization_id" = String, Path)),
+    request_body = ThreadsToken,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = Channel, description = "The organization already linked the account. The channel holds the new access, and keeps its id and history"),
+        (status = 201, body = Channel, description = "The new channel"),
+        (status = 400, body = ErrorBody, description = "The request body is not JSON"),
+        (status = 401, body = ErrorBody, description = "No valid access token"),
+        (status = 403, body = ErrorBody, description = "Only an owner or admin may take this action. A member or an API key cannot"),
+        (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
+        (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
+        (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
+        (status = 422, body = ErrorBody, description = "`invalid_body`: the request is not valid. `authorization_refused`: Threads does not accept the token. `token_not_usable`: the token lacks `threads_basic` or `threads_content_publish`, or expires within a day"),
+        (status = 500, body = ErrorBody, description = "A database query failed"),
+        (status = 502, body = ErrorBody, description = "`instance_unavailable`: Threads could not be reached, or did not answer as it does"),
+        (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
+    )
+)]
+pub async fn connect_with_token(
+    State(state): State<AppState>,
+    caller: OrgCaller,
+    JsonBody(input): JsonBody<ThreadsToken>,
+) -> Result<(StatusCode, Json<Channel>), ApiError> {
+    caller.require_manager()?;
+    let access_token = input.access_token.trim();
+    if access_token.is_empty() {
+        return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
+    }
+    let inspected = state.threads.inspect(access_token).await?;
+    let permitted = SCOPES
+        .split(',')
+        .all(|scope| inspected.scopes.iter().any(|held| held == scope));
+    if !permitted || inspected.expires_at < unix_now() + SHORTEST_TOKEN {
+        return Err(ApiError::TokenNotUsable);
+    }
+    save(&state, &caller, access_token, inspected.expires_at).await
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("the clock is past 1970")
+        .as_secs() as i64
+}
+
+/// Links the token's account to the organization, or gives the channel that
+/// already links it the new token, per 00008 D4. `expires_at` is in seconds
+/// since 1970.
+async fn save(
+    state: &AppState,
+    caller: &OrgCaller,
+    access_token: &str,
+    expires_at: i64,
+) -> Result<(StatusCode, Json<Channel>), ApiError> {
+    let profile = state.threads.profile(access_token).await?;
     if !readable_text(&profile.id) || !readable_text(&profile.username) {
         return Err(ApiError::InstanceUnavailable(
             "Threads answered a profile without an id or a username".to_owned(),
@@ -370,12 +473,12 @@ pub async fn connect(
             .await?;
             sqlx::query(
                 "UPDATE pipewhere.threads_channel
-                 SET access_token = $2, token_expires_at = now() + $3 * interval '1 second'
+                 SET access_token = $2, token_expires_at = to_timestamp($3::bigint)
                  WHERE channel_id = $1",
             )
             .bind(&channel_id)
-            .bind(state.credentials.seal(&channel_id, &token.access_token))
-            .bind(token.expires_in)
+            .bind(state.credentials.seal(&channel_id, access_token))
+            .bind(expires_at)
             .execute(&mut *tx)
             .await?;
             (StatusCode::OK, channel_id)
@@ -393,12 +496,12 @@ pub async fn connect(
             .await?;
             sqlx::query(
                 "INSERT INTO pipewhere.threads_channel (channel_id, user_id, access_token, token_expires_at)
-                 VALUES ($1, $2, $3, now() + $4 * interval '1 second')",
+                 VALUES ($1, $2, $3, to_timestamp($4::bigint))",
             )
             .bind(&channel_id)
             .bind(&profile.id)
-            .bind(state.credentials.seal(&channel_id, &token.access_token))
-            .bind(token.expires_in)
+            .bind(state.credentials.seal(&channel_id, access_token))
+            .bind(expires_at)
             .execute(&mut *tx)
             .await?;
             (StatusCode::CREATED, channel_id)
@@ -422,5 +525,30 @@ mod tests {
             redirect_uri(&web),
             "https://app.example.com/connect/threads"
         );
+    }
+
+    #[test]
+    fn the_redirect_needs_an_app_and_an_https_address_that_is_not_localhost() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let app = || {
+            Some(ThreadsApp {
+                id: "id".to_owned(),
+                secret: "secret".to_owned(),
+            })
+        };
+        for (app, web_url, expected) in [
+            (app(), "https://app.example.com", true),
+            (None, "https://app.example.com", false),
+            (app(), "http://app.example.com", false),
+            (app(), "http://localhost:4380", false),
+            (app(), "https://localhost:4380", false),
+        ] {
+            let web_url = Url::parse(web_url).unwrap();
+            assert_eq!(
+                Threads::meta(app).can_redirect(&web_url),
+                expected,
+                "{web_url}"
+            );
+        }
     }
 }

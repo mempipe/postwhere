@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 import { ApiError, useApi } from "./api-client";
 import { ErrorText, useAction } from "./ui";
@@ -10,6 +10,12 @@ export interface Channel {
   provider: "mastodon" | "threads";
   handle: string | null;
   status: "active" | "disconnected" | "access_revoked";
+}
+
+export interface ChannelList {
+  channels: Channel[];
+  /** Whether Threads can send the browser back, so Connect Threads works. */
+  threads_redirect: boolean;
 }
 
 export const PROVIDER: Record<Channel["provider"], string> = {
@@ -28,6 +34,15 @@ const STATUS: Record<Channel["status"], string> = {
   access_revoked: "Access revoked. Connect the account again.",
 };
 
+/** What to show for each error code API may answer to a pasted Threads token. */
+const TOKEN_REFUSED: Record<string, string> = {
+  authorization_refused:
+    "Threads does not accept this token. Generate a new one in Meta's dashboard, and copy all of it.",
+  token_not_usable:
+    "This token cannot publish, or expires within a day. Add the threads_content_publish permission to your Meta app, then generate a new token with its User Token Generator.",
+  instance_unavailable: "Threads did not answer as expected. Try again.",
+};
+
 /** Where the organization is kept while the browser is at the provider. */
 export function pendingConnection(provider: Channel["provider"], authorizationId: string) {
   return `postwhere:${provider}:${authorizationId}`;
@@ -36,23 +51,18 @@ export function pendingConnection(provider: Channel["provider"], authorizationId
 export function Channels({
   organizationId,
   canConnect,
+  list,
+  reload,
 }: {
   organizationId: string;
   canConnect: boolean;
+  list: ChannelList | null;
+  reload: () => Promise<void>;
 }) {
   const api = useApi();
-  const [channels, setChannels] = useState<Channel[] | null>(null);
   const [instance, setInstance] = useState("");
+  const [threadsToken, setThreadsToken] = useState("");
   const { pending, error, run } = useAction();
-
-  const load = useCallback(async () => {
-    const list = await api<{ channels: Channel[] }>(`/v1/orgs/${organizationId}/channels`);
-    setChannels(list.channels);
-  }, [api, organizationId]);
-
-  useEffect(() => {
-    run(load);
-  }, [load]);
 
   function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,30 +88,38 @@ export function Channels({
 
   function connectThreads() {
     run(async () => {
+      const authorization = await api<{ id: string; authorize_url: string }>(
+        `/v1/orgs/${organizationId}/channels/threads/authorizations`,
+        { method: "POST" },
+      );
+      sessionStorage.setItem(pendingConnection("threads", authorization.id), organizationId);
+      window.location.assign(authorization.authorize_url);
+    });
+  }
+
+  function connectThreadsWithToken(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    run(async () => {
       try {
-        const authorization = await api<{ id: string; authorize_url: string }>(
-          `/v1/orgs/${organizationId}/channels/threads/authorizations`,
-          { method: "POST" },
-        );
-        sessionStorage.setItem(pendingConnection("threads", authorization.id), organizationId);
-        window.location.assign(authorization.authorize_url);
+        await api(`/v1/orgs/${organizationId}/channels/threads/token`, {
+          method: "POST",
+          body: { access_token: threadsToken },
+        });
       } catch (caught) {
-        if (caught instanceof ApiError && caught.code === "threads_not_configured") {
-          throw new Error(
-            'This Postwhere has no Meta app for Threads. Its operator sets one up as the README\'s "Connect a Threads account" describes.',
-          );
-        }
-        throw caught;
+        const known = caught instanceof ApiError ? TOKEN_REFUSED[caught.code] : undefined;
+        throw known ? new Error(known) : caught;
       }
+      setThreadsToken("");
+      await reload();
     });
   }
 
   return (
     <section className="card">
       <h2>Channels</h2>
-      {channels?.length ? (
+      {list?.channels.length ? (
         <ul className="list">
-          {channels.map((channel) => (
+          {list.channels.map((channel) => (
             <li key={channel.id}>
               <span>
                 {channel.handle ?? "Never connected"}{" "}
@@ -114,7 +132,7 @@ export function Channels({
           ))}
         </ul>
       ) : (
-        channels && <p>No channels yet.</p>
+        list && <p>No channels yet.</p>
       )}
       {canConnect ? (
         <>
@@ -129,12 +147,37 @@ export function Channels({
               Connect Mastodon
             </button>
           </form>
-          <div className="row">
-            <span className="muted grow">Threads, through Meta</span>
-            <button type="button" onClick={connectThreads} disabled={pending}>
-              Connect Threads
+          {list?.threads_redirect && (
+            <div className="row">
+              <span className="muted grow">Threads, through Meta</span>
+              <button type="button" onClick={connectThreads} disabled={pending}>
+                Connect Threads
+              </button>
+            </div>
+          )}
+          <form onSubmit={connectThreadsWithToken} className="row">
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="Threads access token"
+              value={threadsToken}
+              required
+              onChange={(event) => setThreadsToken(event.target.value)}
+            />
+            <button type="submit" disabled={pending}>
+              Connect Threads with a token
             </button>
-          </div>
+          </form>
+          <p className="muted">
+            A Threads token comes from your own Meta app.{" "}
+            <a
+              href="https://github.com/mempipe/postwhere#connect-a-threads-account"
+              target="_blank"
+              rel="noreferrer"
+            >
+              How to get one
+            </a>
+          </p>
           <p className="muted">
             Connecting an account the organization already has reconnects its channel.
           </p>

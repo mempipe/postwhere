@@ -1,11 +1,12 @@
-//! Connecting and reconnecting a Threads account, per 00008 D3 and D4, against
-//! a fake Threads. The tests act as the operator's browser: they send the
-//! authorization to Threads, approve it there, and hand back the code as Web's
-//! redirect page does.
+//! Connecting and reconnecting a Threads account, per 00008 D3, D4 and D8,
+//! against a fake Threads. For the redirect, the tests act as the operator's
+//! browser: they send the authorization to Threads, approve it there, and hand
+//! back the code as Web's redirect page does.
 
 mod support;
 
 use postwhere_api::credentials::Credentials;
+use postwhere_api::threads::Threads;
 use reqwest::{Method, StatusCode};
 use serde_json::json;
 use support::threads::{FakeThreads, LONG_LIVED, Profile, STAN};
@@ -60,6 +61,13 @@ async fn connect(
     let (code, state) = fake.approve(authorization["authorize_url"].as_str().unwrap(), profile);
     assert_eq!(state, authorization["id"]);
     hand_back(instance, org, &state, &code).await
+}
+
+async fn paste(instance: &Instance, org: &Org, token: &str) -> reqwest::Response {
+    let path = format!("/v1/orgs/{}/channels/threads/token", org.id);
+    instance
+        .post(&path, Some(&org.token), json!({ "access_token": token }))
+        .await
 }
 
 async fn stored_token(instance: &Instance, channel_id: &str) -> (String, f64) {
@@ -196,7 +204,7 @@ async fn a_code_threads_refuses_connects_nothing() {
             .await,
     )
     .await;
-    assert_eq!(channels, json!({ "channels": [] }));
+    assert_eq!(channels["channels"], json!([]));
     instance.close().await;
 }
 
@@ -213,7 +221,7 @@ async fn a_code_with_threads_suffix_still_connects() {
 }
 
 #[tokio::test]
-async fn without_a_meta_app_threads_cannot_be_connected() {
+async fn without_a_meta_app_the_redirect_cannot_connect_threads() {
     let instance = Instance::start().await;
     let org = organization(&instance, "owner@example.com", "personal").await;
 
@@ -231,5 +239,101 @@ async fn without_a_meta_app_threads_cannot_be_connected() {
             "threads_not_configured".to_owned()
         )
     );
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_pasted_token_connects_an_account_without_a_meta_app() {
+    install_tls();
+    let fake = FakeThreads::start().await;
+    let instance = Instance::start_with_threads(Threads::local(&fake.url, None)).await;
+    let org = organization(&instance, "owner@example.com", "personal").await;
+    let token = fake.grant(&STAN);
+    let forty_days = 40 * 86_400;
+    fake.describe(
+        &token,
+        forty_days,
+        &["threads_basic", "threads_content_publish"],
+    );
+
+    let response = paste(&instance, &org, &format!(" {token}\n")).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let channel = ok_json(response).await;
+    let channel_id = channel["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        channel,
+        json!({
+            "id": channel_id,
+            "organization_id": org.id,
+            "provider": "threads",
+            "handle": "@stan",
+            "status": "active",
+        })
+    );
+    let (stored, lasts) = stored_token(&instance, &channel_id).await;
+    assert_eq!(stored, token);
+    assert!((lasts - forty_days as f64).abs() < 60.0, "{lasts}");
+
+    let newer = fake.grant(&STAN);
+    let response = paste(&instance, &org, &newer).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(ok_json(response).await["id"], channel_id);
+    let (stored, lasts) = stored_token(&instance, &channel_id).await;
+    assert_eq!(stored, newer);
+    assert!((lasts - LONG_LIVED as f64).abs() < 60.0, "{lasts}");
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_pasted_token_reconnects_a_channel_the_redirect_made() {
+    let (instance, fake) = start().await;
+    let org = organization(&instance, "owner@example.com", "personal").await;
+    let first = ok_json(connect(&instance, &org, &fake, &STAN).await).await;
+    let channel_id = first["id"].as_str().unwrap();
+    sqlx::query("UPDATE pipewhere.channel SET status = 'access_revoked' WHERE id = $1")
+        .bind(channel_id)
+        .execute(&instance.admin)
+        .await
+        .unwrap();
+
+    let token = fake.grant(&STAN);
+    let response = paste(&instance, &org, &token).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let again = ok_json(response).await;
+    assert_eq!(again["id"], channel_id);
+    assert_eq!(again["status"], "active");
+    assert_eq!(stored_token(&instance, channel_id).await.0, token);
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_token_that_cannot_publish_for_long_connects_nothing() {
+    let (instance, fake) = start().await;
+    let org = organization(&instance, "owner@example.com", "personal").await;
+    let both: &[&str] = &["threads_basic", "threads_content_publish"];
+    let read_only = fake.grant(&STAN);
+    fake.describe(&read_only, LONG_LIVED, &["threads_basic"]);
+    let an_hour = fake.grant(&STAN);
+    fake.describe(&an_hour, 3600, both);
+
+    for (token, code) in [
+        ("not-a-token", "authorization_refused"),
+        (read_only.as_str(), "token_not_usable"),
+        (an_hour.as_str(), "token_not_usable"),
+        ("  ", "invalid_body"),
+    ] {
+        assert_eq!(
+            refusal(paste(&instance, &org, token).await).await,
+            (StatusCode::UNPROCESSABLE_ENTITY, code.to_owned()),
+            "{token:?}"
+        );
+    }
+    let channels = ok_json(
+        instance
+            .get(&format!("/v1/orgs/{}/channels", org.id), Some(&org.token))
+            .await,
+    )
+    .await;
+    assert_eq!(channels["channels"], json!([]));
     instance.close().await;
 }

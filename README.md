@@ -28,7 +28,7 @@ docker compose -f infra/standalone/compose.yaml up -d --build
 Then open <http://localhost:3000>, create an account, and create an organization. If another server listens on port 3000 on `::1`, such as a Node dev server, Compose does not report it, and `localhost` may open that server instead. Stop it first.
 
 - **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://postwhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/postwhere/issues/67)).
-- **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you [connect Threads](#connect-a-threads-account), in `infra/standalone/.env`, then run the command above again.
+- **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you connect Threads [with the redirect](#with-the-redirect), in `infra/standalone/.env`, then run the command above again.
 - **Secrets.** Each is generated on the first start and kept in a Docker volume. Back up three volumes together:
   - `postgres`, the database;
   - `postgres-secrets`, which holds the password that database was created with. Without it the app cannot sign in to a restored `postgres` volume;
@@ -49,7 +49,7 @@ Then open <http://localhost:3000>, create an account, and create an organization
 
 The addresses here are standalone's. In development, use `http://localhost:4380` instead of `http://localhost:3000`.
 
-On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app and an HTTPS address first; see [Connect a Threads account](#connect-a-threads-account).
+On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app of your own first; see [Connect a Threads account](#connect-a-threads-account).
 
 To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 
@@ -146,26 +146,40 @@ postwhere.example.com {
 
 - Auth's rate limits tell clients apart by the `x-forwarded-for` header the proxy sets. Behind a chain of proxies, or a proxy that passes on a client's own header, clients can share one limit or avoid it ([#67](https://github.com/mempipe/postwhere/issues/67)).
 - An agent's MCP server takes the same addresses: `POSTWHERE_AUTH_URL` is `AUTH_URL`, and `POSTWHERE_API_URL` is `API_URL`.
-- Changing `WEB_URL` changes the Threads callback, so add the new one to your Meta app, as [Connect a Threads account](#connect-a-threads-account) describes. Postwhere registers the new Mastodon callback by itself on the next connection.
+- Changing `WEB_URL` changes the Threads callback, so add the new one to your Meta app, as [With the redirect](#with-the-redirect) describes. Postwhere registers the new Mastodon callback by itself on the next connection.
 
 ## Connect a Threads account
 
-Threads has no way for Postwhere to register itself, so you create a Meta app and give its id and secret to Postwhere. Until Meta reviews the app, it can post only for the Threads accounts you add to it as testers. That is enough for your own accounts.
-
-Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address: a server you host Postwhere on, or [a tunnel to your machine](#use-a-tunnel). `http://localhost:3000` cannot connect Threads.
+Threads has no way for Postwhere to register itself, so you create a Meta app of your own. Until Meta reviews the app, it can post only for the Threads accounts you add to it as testers. That is enough for your own accounts.
 
 1. At <https://developers.facebook.com/apps>, create an app with the use case for the Threads API.
 2. In the use case's permissions, add `threads_basic` and `threads_content_publish`.
-3. In the use case's settings, add `<WEB_URL>/connect/threads` as a redirect callback URL, with your `WEB_URL`, such as `https://app.example.com/connect/threads`.
-4. Under App roles, then Roles, add each account you will post to as a Threads Tester. Then, signed in to that account on threads.com, accept the invitation under Settings, Account, Website permissions.
-5. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Threads app id and secret from the use case's settings, then start Postwhere again. They go in:
+3. Under App roles, then Roles, add each account you will post to as a Threads Tester. Then, signed in to that account on threads.com, accept the invitation under Settings, Account, Website permissions.
+
+Then connect the account in one of two ways.
+
+### With a token
+
+This works at any address, including `http://localhost`, and needs no settings in Postwhere. The account must be public, because Meta makes these tokens only for public ones.
+
+1. In the use case's settings, under User Token Generator, choose Generate Access Token beside the account, and copy the token. Treat it like a password.
+2. On the organization's page, paste it and choose Connect Threads with a token.
+
+### With the redirect
+
+This suits a Postwhere that several people use, because each connects an account without seeing a token. Meta sends the browser back to Web only at an HTTPS address that is not `localhost`. So `WEB_URL` must be such an address: a server you host Postwhere on, or [a tunnel to your machine](#use-a-tunnel). Web shows Connect Threads only when that is so and the two settings below are set.
+
+1. In the use case's settings, add `<WEB_URL>/connect/threads` as a redirect callback URL, with your `WEB_URL`, such as `https://app.example.com/connect/threads`. The form may not save until you choose the address it suggests, and fill in the uninstall and delete addresses too. Postwhere does not use those two, so the same address will do.
+2. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Threads app id and secret from the use case's settings, then start Postwhere again. They go in:
    - `infra/standalone/.env` for standalone;
    - `apps/api/.env.local` for development.
-6. On the organization's page, choose Connect Threads and approve Postwhere at Threads.
+3. On the organization's page, choose Connect Threads and approve Postwhere at Threads. An account that is not a tester cannot approve the app.
 
-Without the two settings, Connect Threads says the deployment has no Meta app. An account that is not a tester cannot approve the app.
+### Once it is connected
 
-A connected account's access lasts 60 days. Postwhere does not renew it yet ([#60](https://github.com/mempipe/postwhere/issues/60)), so connect the account again within 60 days. After that, its publications fail and the channel shows its access as revoked.
+A connected account's access lasts 60 days from when Meta issues its token. The redirect gets a new token each time. A token you paste may be older, so count from the day you generated it. Postwhere does not renew access yet ([#60](https://github.com/mempipe/postwhere/issues/60)), so connect the account again, in either way, before then. After that, its publications fail and the channel shows its access as revoked.
+
+Connect it again through the same Meta app. Meta may give the account another id in another app, and Postwhere would then add a second channel for it.
 
 Threads allows each account 250 posts in 24 hours, counted across every app and organization that posts for it. A publication past that fails, and its reason names the cap.
 

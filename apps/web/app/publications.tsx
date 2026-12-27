@@ -11,6 +11,7 @@ import {
   approvalTooLate,
   chronological,
   describeState,
+  draftChannel,
   formatTime,
   loadThrough,
   merged,
@@ -44,10 +45,17 @@ function cannotPublish(channel: Channel) {
     : `${PROVIDER[channel.provider]} no longer accepts Postwhere's access to its channel.`;
 }
 
-export function Publications({ organizationId }: { organizationId: string }) {
+export function Publications({
+  organizationId,
+  channels,
+  reloadChannels,
+}: {
+  organizationId: string;
+  channels: Channel[] | undefined;
+  reloadChannels: () => Promise<void>;
+}) {
   const api = useApi();
   const [publications, setPublications] = useState<Publication[] | null>(null);
-  const [channels, setChannels] = useState<Channel[] | null>(null);
   // The cursor after the oldest page shown: undefined until the first page
   // loads, and null once every page is shown. The ref lets a refresh read it
   // without being remade.
@@ -69,10 +77,10 @@ export function Publications({ organizationId }: { organizationId: string }) {
   const refresh = useCallback(async () => {
     const seen = changes.current;
     try {
-      const [loaded, list, health] = await Promise.all([
+      const [loaded, health] = await Promise.all([
         loadThrough(fetchPage, shownThrough.current),
-        api<{ channels: Channel[] }>(`/v1/orgs/${organizationId}/channels`),
         api<Scheduler>(`/v1/orgs/${organizationId}/scheduler`),
+        reloadChannels(),
       ]);
       // A create, a cancel, or "Show older" was answered while this refresh
       // ran. Its answer may predate that change, and replacing the list with it
@@ -81,7 +89,6 @@ export function Publications({ organizationId }: { organizationId: string }) {
         await refresh();
         return;
       }
-      setChannels(list.channels);
       setScheduler(health);
       setPublications(loaded.publications);
       shownThrough.current = loaded.older;
@@ -92,7 +99,7 @@ export function Publications({ organizationId }: { organizationId: string }) {
         `The list could not be loaded: ${caught instanceof Error ? caught.message : String(caught)}`,
       );
     }
-  }, [api, fetchPage, organizationId]);
+  }, [api, fetchPage, organizationId, reloadChannels]);
 
   useEffect(() => {
     refresh();
@@ -206,10 +213,9 @@ function Compose({
 }) {
   const api = useApi();
   const [submitter] = useState(() => new Submitter(sendCreate(api, organizationId)));
-  const [channelId, setChannelId] = useState(channels[0]?.id);
-  // A refresh can find the chosen channel, or every channel, no longer active.
-  const channel = channels.find((each) => each.id === channelId) ?? channels[0];
+  const [channelId, setChannelId] = useState<string>();
   const [body, setBody] = useState("");
+  const channel = draftChannel(channels, channelId, body);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [local, setLocal] = useState("");
   const [sending, setSending] = useState(false);
@@ -277,33 +283,46 @@ function Compose({
 
   return (
     <form onSubmit={submit} onChange={() => setDone(null)} className="compose">
-      {!channel && (
+      {!channels.length && (
         <p className="muted">Connect a Mastodon or Threads account above to write a publication.</p>
       )}
-      <fieldset disabled={sending || unconfirmed !== null || !channel} className="stack">
+      <fieldset disabled={sending || unconfirmed !== null || !channels.length} className="stack">
         <label>
           Text
           <textarea
             value={body}
             required
             rows={4}
-            onChange={(event) => setBody(event.target.value)}
+            onChange={(event) => {
+              setBody(event.target.value);
+              // The text now belongs to the channel shown, even if that was the default.
+              if (channel) setChannelId(channel.id);
+            }}
           />
         </label>
         <label>
           Channel
-          {!channel ? (
+          {!channels.length ? (
             <span className="value">None can publish</span>
-          ) : channels.length > 1 ? (
-            <select value={channel.id} onChange={(event) => setChannelId(event.target.value)}>
+          ) : channel && channels.length === 1 ? (
+            <span className="value">{accountOf(channel)}</span>
+          ) : (
+            <select
+              value={channel?.id ?? ""}
+              required
+              onChange={(event) => setChannelId(event.target.value)}
+            >
+              {!channel && (
+                <option value="" disabled>
+                  Choose where to publish this
+                </option>
+              )}
               {channels.map((channel) => (
                 <option key={channel.id} value={channel.id}>
                   {accountOf(channel)}
                 </option>
               ))}
             </select>
-          ) : (
-            <span className="value">{accountOf(channel)}</span>
           )}
         </label>
         <div className="choices" role="radiogroup" aria-label="When to publish">
