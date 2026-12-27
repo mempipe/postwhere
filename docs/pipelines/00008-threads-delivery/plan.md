@@ -110,7 +110,7 @@ In `apps/api/tests/threads_refresh.rs`, against the fake Threads, where a refres
 
 - a token with 52 days left is replaced, sealed, with 60 days; one with 53 is left; and the new one is not refreshed again;
 - a token Threads answers 190 for sets the channel `access_revoked`, and is not sent again;
-- a 500, a 400 with another code, and an unreadable answer change nothing, and a later try succeeds;
+- a 500, a 400 with another code, an unreadable answer, and a token that has already expired change nothing, and a later try succeeds;
 - a token sealed under another key is left alone, and the next channel is still refreshed;
 - a reconnect during a refresh keeps its token and stays `active`, whether Threads accepted or refused the old one, and whether the answer arrives before or after the reconnect commits;
 - a publication refused on the old token during a refresh leaves the channel `active` with the new one.

@@ -76,7 +76,7 @@ impl ThreadsAdapter {
         let mut tx = self.db.begin().await?;
         if still_holds(&mut tx, channel_id, sealed).await? {
             let sealed = self.credentials.seal(channel_id, &fresh.access_token);
-            let expires_at = unix_now() + fresh.expires_in;
+            let expires_at = unix_now() + i64::from(fresh.expires_in.get());
             replace_token(&mut tx, channel_id, &sealed, expires_at).await?;
         }
         tx.commit().await

@@ -1,6 +1,7 @@
 //! Connecting a Threads account, per 00008 D3, D4 and D8. Publishing to it is in
 //! [`publish`], and keeping its access in [`refresh`].
 
+use std::num::NonZeroU32;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
@@ -209,7 +210,7 @@ struct ShortToken {
 struct LongToken {
     access_token: String,
     /// Seconds until it expires.
-    expires_in: i64,
+    expires_in: NonZeroU32,
 }
 
 #[derive(Deserialize)]
@@ -377,7 +378,7 @@ pub async fn connect(
         .exchange(app, &redirect_uri(&state.web_url), code)
         .await?;
     let token = state.threads.long_lived(app, &short).await?;
-    let expires_at = unix_now() + token.expires_in;
+    let expires_at = unix_now() + i64::from(token.expires_in.get());
     save(&state, &caller, &token.access_token, expires_at).await
 }
 

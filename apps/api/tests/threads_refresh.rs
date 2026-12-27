@@ -119,9 +119,14 @@ impl Linked {
         let asked = self.fake.refresh_requests();
         let adapter = self.adapter();
         let refresh = tokio::spawn(async move { adapter.refresh_tokens().await });
-        while self.fake.refresh_requests() == asked {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        let requested = async {
+            while self.fake.refresh_requests() == asked {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), requested)
+            .await
+            .expect("the token is sent to Threads");
         (gate, refresh)
     }
 
@@ -203,6 +208,10 @@ async fn a_failure_that_says_nothing_about_the_token_is_tried_again() {
             r#"{"error":{"message":"Application request limit reached","code":4}}"#,
         ),
         (StatusCode::OK, "not JSON"),
+        (
+            StatusCode::OK,
+            r#"{"access_token":"expired","token_type":"bearer","expires_in":0}"#,
+        ),
     ] {
         linked.fake.refuse_refreshes(status, body);
         linked.adapter().refresh_tokens().await.unwrap();
@@ -217,7 +226,7 @@ async fn a_failure_that_says_nothing_about_the_token_is_tried_again() {
     linked.adapter().refresh_tokens().await.unwrap();
     assert_eq!(
         linked.held(&channel_id).await,
-        held("refreshed-4", 60, "active")
+        held("refreshed-5", 60, "active")
     );
     linked.instance.close().await;
 }
