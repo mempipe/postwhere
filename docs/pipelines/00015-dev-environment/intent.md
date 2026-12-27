@@ -54,4 +54,4 @@ Developers and agents working on Postwhere, and anyone running the main Compose 
 
 ## Open questions
 
-- How does development get its secrets without a default that a hosted deployment could end up using?
+None.
