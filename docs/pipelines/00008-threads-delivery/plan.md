@@ -74,13 +74,16 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to 
 
 ### Tests
 
-`apps/api/tests/threads_channels.rs`, against the fake Threads, which gains `debug_token`:
+In `apps/api/tests/threads_channels.rs`, against the fake Threads, which gains `debug_token`:
 
 - a pasted token makes an active channel, sealed, with the expiry Threads answered, with and without a Meta app;
-- pasting for an account the organization links keeps the channel's id, whichever way it was first connected;
-- a token Threads refuses, one without `threads_content_publish`, and one that expires within a day each connect nothing;
-- a member and an API key cannot paste one;
-- `threads_redirect` is true only with a Meta app and an HTTPS `WEB_URL` that is not `localhost`.
+- pasting for an account the organization links keeps the channel's id, whether the redirect or a token first connected it;
+- a token Threads refuses, one without `threads_content_publish`, and one that expires within a day each connect nothing.
+
+Elsewhere:
+
+- a member and an API key cannot paste one, in `organization_roles.rs`;
+- `threads_redirect` is true only with a Meta app and an HTTPS `WEB_URL` that is not `localhost`, as a unit test of the rule in `src/threads.rs`. No test sees the endpoint answer `true`.
 
 ### Verified
 
@@ -88,7 +91,8 @@ The operator chose on 2026-11-29 to ship 00008 as two PRs, and on 2026-12-27 to 
 - Web, with `pnpm --filter @postwhere/web typecheck` and `pnpm --filter @postwhere/web test`. No test covers the form itself.
 - In Chrome, against `pnpm dev` without a Meta app: the page shows the token form and no Connect Threads. A made-up token went to the real Threads, which refused it with HTTP 400 and code 190. The page said that Threads does not accept the token, and no channel was connected.
 - On 2026-12-27, from the same `pnpm dev`, a token from the User Token Generator connected a channel. The database held an expiry 60 days away and no started redirect. Two posts to that channel were published, each on its first attempt, in 8 and 9 seconds.
+- In Chrome, on the running page, with the two channel answers faked in the tab: with `threads_redirect` true, the page shows both ways. Pasting a token on a page with no channels lists the account, and the composer offers it at once.
 
 ### Not verified
 
-- The page with a Meta app set, which should show both ways. Only API's `threads_redirect` is tested.
+- The page against an API that has a Meta app. Only faked answers have shown it both ways.
