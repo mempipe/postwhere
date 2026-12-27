@@ -62,7 +62,7 @@ pub enum ApiError {
     /// The instance or Threads could not be reached, or did not answer as it
     /// does.
     InstanceUnavailable(String),
-    /// API holds no Meta app to connect Threads accounts with, per 00008 D3.
+    /// API holds no Meta app for the Threads redirect, per 00008 D3.
     ThreadsNotConfigured,
     /// A pasted token cannot publish, or not for long, per 00008 D8.
     TokenNotUsable,

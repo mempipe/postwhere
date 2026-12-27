@@ -88,8 +88,8 @@ async fn shutdown() {
     }
 }
 
-// Threads is optional, per 00008 D3: without a Meta app, connecting a Threads
-// account answers `threads_not_configured`.
+// The Meta app is optional, per 00008 D3: without one, connecting a Threads
+// account through the redirect answers `threads_not_configured`.
 fn threads_app() -> Result<Option<ThreadsApp>, Error> {
     let optional = |name| {
         std::env::var(name)

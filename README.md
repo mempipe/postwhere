@@ -177,7 +177,9 @@ This suits a Postwhere that several people use, because each connects an account
 
 ### Once it is connected
 
-A connected account's access lasts 60 days. Postwhere does not renew it yet ([#60](https://github.com/mempipe/postwhere/issues/60)), so connect the account again, in either way, within 60 days. After that, its publications fail and the channel shows its access as revoked.
+A connected account's access lasts 60 days from when Meta issues its token. The redirect gets a new token each time. A token you paste may be older, so count from the day you generated it. Postwhere does not renew access yet ([#60](https://github.com/mempipe/postwhere/issues/60)), so connect the account again, in either way, before then. After that, its publications fail and the channel shows its access as revoked.
+
+Connect it again through the same Meta app. Meta may give the account another id in another app, and Postwhere would then add a second channel for it.
 
 Threads allows each account 250 posts in 24 hours, counted across every app and organization that posts for it. A publication past that fails, and its reason names the cap.
 
