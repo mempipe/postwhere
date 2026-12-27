@@ -375,7 +375,8 @@ pub async fn connect(
         .exchange(app, &redirect_uri(&state.web_url), code)
         .await?;
     let token = state.threads.long_lived(app, &short).await?;
-    save(&state, &caller, &token).await
+    let expires_at = unix_now() + token.expires_in;
+    save(&state, &caller, &token.access_token, expires_at).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -412,37 +413,37 @@ pub async fn connect_with_token(
     JsonBody(input): JsonBody<ThreadsToken>,
 ) -> Result<(StatusCode, Json<Channel>), ApiError> {
     caller.require_manager()?;
-    let access_token = input.access_token.trim().to_owned();
+    let access_token = input.access_token.trim();
     if access_token.is_empty() {
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
-    let inspected = state.threads.inspect(&access_token).await?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("the clock is past 1970")
-        .as_secs() as i64;
-    let expires_in = inspected.expires_at - now;
+    let inspected = state.threads.inspect(access_token).await?;
     let permitted = SCOPES
         .split(',')
         .all(|scope| inspected.scopes.iter().any(|held| held == scope));
-    if !permitted || expires_in < SHORTEST_TOKEN {
+    if !permitted || inspected.expires_at < unix_now() + SHORTEST_TOKEN {
         return Err(ApiError::TokenNotUsable);
     }
-    let token = LongToken {
-        access_token,
-        expires_in,
-    };
-    save(&state, &caller, &token).await
+    save(&state, &caller, access_token, inspected.expires_at).await
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("the clock is past 1970")
+        .as_secs() as i64
 }
 
 /// Links the token's account to the organization, or gives the channel that
-/// already links it the new token, per 00008 D4.
+/// already links it the new token, per 00008 D4. `expires_at` is in seconds
+/// since 1970.
 async fn save(
     state: &AppState,
     caller: &OrgCaller,
-    token: &LongToken,
+    access_token: &str,
+    expires_at: i64,
 ) -> Result<(StatusCode, Json<Channel>), ApiError> {
-    let profile = state.threads.profile(&token.access_token).await?;
+    let profile = state.threads.profile(access_token).await?;
     if !readable_text(&profile.id) || !readable_text(&profile.username) {
         return Err(ApiError::InstanceUnavailable(
             "Threads answered a profile without an id or a username".to_owned(),
@@ -472,12 +473,12 @@ async fn save(
             .await?;
             sqlx::query(
                 "UPDATE pipewhere.threads_channel
-                 SET access_token = $2, token_expires_at = now() + $3 * interval '1 second'
+                 SET access_token = $2, token_expires_at = to_timestamp($3::bigint)
                  WHERE channel_id = $1",
             )
             .bind(&channel_id)
-            .bind(state.credentials.seal(&channel_id, &token.access_token))
-            .bind(token.expires_in)
+            .bind(state.credentials.seal(&channel_id, access_token))
+            .bind(expires_at)
             .execute(&mut *tx)
             .await?;
             (StatusCode::OK, channel_id)
@@ -495,12 +496,12 @@ async fn save(
             .await?;
             sqlx::query(
                 "INSERT INTO pipewhere.threads_channel (channel_id, user_id, access_token, token_expires_at)
-                 VALUES ($1, $2, $3, now() + $4 * interval '1 second')",
+                 VALUES ($1, $2, $3, to_timestamp($4::bigint))",
             )
             .bind(&channel_id)
             .bind(&profile.id)
-            .bind(state.credentials.seal(&channel_id, &token.access_token))
-            .bind(token.expires_in)
+            .bind(state.credentials.seal(&channel_id, access_token))
+            .bind(expires_at)
             .execute(&mut *tx)
             .await?;
             (StatusCode::CREATED, channel_id)

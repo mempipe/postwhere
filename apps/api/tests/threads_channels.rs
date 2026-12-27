@@ -273,6 +273,14 @@ async fn a_pasted_token_connects_an_account_without_a_meta_app() {
     let (stored, lasts) = stored_token(&instance, &channel_id).await;
     assert_eq!(stored, token);
     assert!((lasts - forty_days as f64).abs() < 60.0, "{lasts}");
+
+    let newer = fake.grant(&STAN);
+    let response = paste(&instance, &org, &newer).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(ok_json(response).await["id"], channel_id);
+    let (stored, lasts) = stored_token(&instance, &channel_id).await;
+    assert_eq!(stored, newer);
+    assert!((lasts - LONG_LIVED as f64).abs() < 60.0, "{lasts}");
     instance.close().await;
 }
 
