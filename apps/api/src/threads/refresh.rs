@@ -2,8 +2,8 @@
 //! 60 days, and one that expired can never be refreshed.
 
 use super::publish::{GraphError, INVALID_TOKEN, ThreadsAdapter};
-use super::{LongToken, readable_text};
-use crate::runs::{described, shortened};
+use super::{LongToken, readable_text, replace_token, still_holds, unix_now};
+use crate::runs::described;
 
 impl ThreadsAdapter {
     /// Refreshes every token more than a week old, the one closest to its
@@ -46,38 +46,39 @@ impl ThreadsAdapter {
             .await
             .map_err(|error| described(&error.without_url()))?;
         if !status.is_success() {
-            return match serde_json::from_slice::<GraphError>(&body) {
-                Ok(GraphError { error }) if error.code == Some(INVALID_TOKEN) => {
-                    self.revoke(channel_id, sealed).await;
-                    Err(format!(
-                        "Threads no longer accepts it: {}",
-                        shortened(&error.message)
-                    ))
-                }
-                Ok(GraphError { error }) => Err(format!(
-                    "Threads answered {status}: {}",
-                    shortened(&error.message)
-                )),
-                Err(_) => Err(format!("Threads answered {status}")),
-            };
+            // Meta's message can quote the token, so only its code is logged.
+            let code = serde_json::from_slice::<GraphError>(&body)
+                .ok()
+                .and_then(|GraphError { error }| error.code);
+            if code == Some(INVALID_TOKEN) {
+                self.revoke(channel_id, sealed).await;
+            }
+            return Err(match code {
+                Some(code) => format!("Threads answered {status}, with code {code}"),
+                None => format!("Threads answered {status}"),
+            });
         }
         let fresh: LongToken = serde_json::from_slice(&body)
             .ok()
             .filter(|fresh: &LongToken| readable_text(&fresh.access_token))
             .ok_or_else(|| format!("Threads answered {status} without a new token"))?;
-        // The account may have been connected again since the token was read.
-        sqlx::query(
-            "UPDATE pipewhere.threads_channel
-             SET access_token = $3, token_expires_at = now() + $4 * interval '1 second'
-             WHERE channel_id = $1 AND access_token = $2",
-        )
-        .bind(channel_id)
-        .bind(sealed)
-        .bind(self.credentials.seal(channel_id, &fresh.access_token))
-        .bind(fresh.expires_in)
-        .execute(&self.db)
-        .await
-        .map_err(|error| format!("the new one was not stored: {error}"))?;
-        Ok(())
+        self.store(channel_id, sealed, &fresh)
+            .await
+            .map_err(|error| format!("the new one was not stored: {error}"))
+    }
+
+    async fn store(
+        &self,
+        channel_id: &str,
+        sealed: &[u8],
+        fresh: &LongToken,
+    ) -> Result<(), sqlx::Error> {
+        let mut tx = self.db.begin().await?;
+        if still_holds(&mut tx, channel_id, sealed).await? {
+            let sealed = self.credentials.seal(channel_id, &fresh.access_token);
+            let expires_at = unix_now() + fresh.expires_in;
+            replace_token(&mut tx, channel_id, &sealed, expires_at).await?;
+        }
+        tx.commit().await
     }
 }

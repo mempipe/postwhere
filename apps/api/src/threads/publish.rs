@@ -10,7 +10,7 @@ use reqwest::Url;
 use serde::Deserialize;
 use sqlx::PgPool;
 
-use super::{Threads, readable_text};
+use super::{Threads, readable_text, still_holds};
 use crate::channels::Provider;
 use crate::credentials::Credentials;
 use crate::runs::{Adapter, Commit, CommitResult, NoAdapter, Preparation, described, shortened};
@@ -42,7 +42,7 @@ struct Opened {
     user_id: String,
     handle: String,
     token: String,
-    /// The token as it is stored, which tells it from one that replaced it.
+    /// The token as it is stored, for [`still_holds`].
     sealed: Vec<u8>,
 }
 
@@ -85,7 +85,7 @@ pub(super) struct GraphError {
 
 #[derive(Deserialize)]
 pub(super) struct GraphErrorDetail {
-    pub(super) message: String,
+    message: String,
     pub(super) code: Option<i64>,
 }
 
@@ -490,22 +490,21 @@ impl ThreadsAdapter {
         }
     }
 
-    /// Shows that the channel cannot publish, per 00004 D9. Failing to record
-    /// it leaves the publication's reason as the only sign, so it is logged.
-    ///
-    /// `sealed` is the token Threads refused. One that replaced it since, by a
-    /// refresh or a reconnect, still works.
+    /// Shows that the channel cannot publish, per 00004 D9, unless it no longer
+    /// holds `sealed`, the token Threads refused. Failing to record it leaves
+    /// the publication's reason as the only sign, so it is logged.
     pub(super) async fn revoke(&self, channel_id: &str, sealed: &[u8]) {
-        let revoked = sqlx::query(
-            "UPDATE pipewhere.channel c SET status = 'access_revoked'
-             FROM pipewhere.threads_channel t
-             WHERE c.id = $1 AND t.channel_id = c.id AND t.access_token = $2",
-        )
-        .bind(channel_id)
-        .bind(sealed)
-        .execute(&self.db)
-        .await;
-        if let Err(error) = revoked {
+        let revoked = async {
+            let mut tx = self.db.begin().await?;
+            if still_holds(&mut tx, channel_id, sealed).await? {
+                sqlx::query("UPDATE pipewhere.channel SET status = 'access_revoked' WHERE id = $1")
+                    .bind(channel_id)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            tx.commit().await
+        };
+        if let Err(error) = revoked.await {
             tracing::error!(
                 channel_id,
                 "a revoked channel's status was not recorded: {error}"
