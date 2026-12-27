@@ -1,5 +1,5 @@
 //! Connecting a Threads account, per 00008 D3, D4 and D8. Publishing to it is in
-//! [`publish`].
+//! [`publish`], and keeping its access in [`refresh`].
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -17,6 +17,7 @@ use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::ids::new_id;
 
 mod publish;
+mod refresh;
 
 pub use publish::ThreadsAdapter;
 

@@ -188,3 +188,34 @@ Rejected:
 - **A redirect helper,** a public HTTPS page that sends the browser back to `localhost`. The operator would still set the app's id and secret, and the code would pass through another server.
 
 Meta's documentation allows a tester's token as `debug_token`'s `access_token`, and does not say whether the same token can also be its `input_token`. On 2026-12-27 the real Threads accepted a token from the User Token Generator as both, and answered an expiry 60 days away.
+
+### D9 — Worker refreshes each Threads token once a week
+
+Proposed: awaiting operator approval.
+
+Worker looks for tokens to refresh when it starts, and every hour after that. It refreshes the token of each `active` Threads channel that has less than 53 of its 60 days left, so a token is replaced when it is about a week old. The new one is sealed and stored with its new expiry. PostgreSQL holds all of this, so a restart loses nothing.
+
+**Why weekly.** Meta refreshes a token that is at least 24 hours old and has not expired. A week leaves about 53 days of hourly tries before a token is lost, which outlasts any outage. Refreshing also shows whether Threads still accepts the token. So a person who removes Postwhere at Threads shows up within about a week, usually before a publication fails, as [scheduling and recovery D3](../00003-scheduling-recovery/spec.md) wants. Refreshing halfway, at 30 days, would keep the access as well, but could hide that for a month.
+
+**What each answer does:**
+
+| Threads' answer | What Worker does |
+| --- | --- |
+| A new token | Stores it. |
+| Code 190 | Sets the channel `access_revoked`, as D6 does. It is not refreshed again until someone connects the account. |
+| Anything else, or none | Changes nothing, logs it, and tries again within the hour. It does not show that the channel is broken, per [scheduling and recovery D4](../00003-scheduling-recovery/spec.md). |
+
+A token that does not open under `CREDENTIALS_KEY` is logged and left alone, because the key is at fault. One channel's failure does not stop the others.
+
+**A token that was replaced is left alone.** Someone can connect the account again while a refresh of its old token is on its way. The answer is then about a token Postwhere no longer holds. So a new token is stored, and `access_revoked` is set, only while the channel still holds the token that was sent. Publishing follows the same rule now, because a refresh can replace the token it is using.
+
+**Its own loop.** Worker refreshes beside the poller, not inside a tick. A slow Threads would otherwise delay due publications and make the scheduler look stalled.
+
+**Private profiles still have to connect again.** Meta's permission lasts 90 days. Refreshing extends it only for a public profile, and Postwhere cannot change that. When it ends, the channel shows `access_revoked` at the next refresh or publication.
+
+Tolerated, because Meta does not say whether a refresh ends the old token:
+
+- **A publication running during its channel's refresh could be refused.** The two must overlap within seconds, once a week. The publication fails without posting, the channel stays `active`, and a retry works.
+- **A new token could be lost** if Worker stops between Threads' answer and storing it. The window is milliseconds. If the old token no longer works, the channel shows `access_revoked`, and connecting the account again fixes it.
+
+What would overturn this: Meta limiting how often a token may be refreshed, or tokens that last much less than 60 days.

@@ -21,7 +21,7 @@ use crate::runs::{Adapter, Commit, CommitResult, NoAdapter, Preparation, describ
 const PROCESSING_LIMIT: Duration = Duration::from_secs(10);
 
 // Threads answers this code for a token that expired or was revoked.
-const INVALID_TOKEN: i64 = 190;
+pub(super) const INVALID_TOKEN: i64 = 190;
 
 pub struct ThreadsAdapter {
     pub db: PgPool,
@@ -42,6 +42,8 @@ struct Opened {
     user_id: String,
     handle: String,
     token: String,
+    /// The token as it is stored, which tells it from one that replaced it.
+    sealed: Vec<u8>,
 }
 
 #[derive(Deserialize)]
@@ -77,14 +79,14 @@ struct Permalink {
 }
 
 #[derive(Deserialize)]
-struct GraphError {
-    error: GraphErrorDetail,
+pub(super) struct GraphError {
+    pub(super) error: GraphErrorDetail,
 }
 
 #[derive(Deserialize)]
-struct GraphErrorDetail {
-    message: String,
-    code: Option<i64>,
+pub(super) struct GraphErrorDetail {
+    pub(super) message: String,
+    pub(super) code: Option<i64>,
 }
 
 /// Why a call before the commit failed. Nothing was posted either way.
@@ -107,7 +109,7 @@ impl Adapter for ThreadsAdapter {
         match self.prepare_container(commit, &access).await {
             Ok(preparation) => preparation,
             Err(Failure::Revoked) => {
-                self.revoke(&commit.channel_id).await;
+                self.revoke(&commit.channel_id, &access.sealed).await;
                 Preparation::Refused {
                     reason: revoked_reason(&access.handle),
                 }
@@ -207,7 +209,7 @@ impl Adapter for ThreadsAdapter {
         if !status.is_success() {
             return match serde_json::from_slice::<GraphError>(&body) {
                 Ok(GraphError { error }) if error.code == Some(INVALID_TOKEN) => {
-                    self.revoke(&commit.channel_id).await;
+                    self.revoke(&commit.channel_id, &access.sealed).await;
                     refused(revoked_reason(handle))
                 }
                 Ok(GraphError { error }) => refused(format!(
@@ -273,6 +275,7 @@ impl ThreadsAdapter {
             user_id: access.user_id,
             handle: access.handle,
             token,
+            sealed: access.access_token,
         })
     }
 
@@ -489,12 +492,19 @@ impl ThreadsAdapter {
 
     /// Shows that the channel cannot publish, per 00004 D9. Failing to record
     /// it leaves the publication's reason as the only sign, so it is logged.
-    async fn revoke(&self, channel_id: &str) {
-        let revoked =
-            sqlx::query("UPDATE pipewhere.channel SET status = 'access_revoked' WHERE id = $1")
-                .bind(channel_id)
-                .execute(&self.db)
-                .await;
+    ///
+    /// `sealed` is the token Threads refused. One that replaced it since, by a
+    /// refresh or a reconnect, still works.
+    pub(super) async fn revoke(&self, channel_id: &str, sealed: &[u8]) {
+        let revoked = sqlx::query(
+            "UPDATE pipewhere.channel c SET status = 'access_revoked'
+             FROM pipewhere.threads_channel t
+             WHERE c.id = $1 AND t.channel_id = c.id AND t.access_token = $2",
+        )
+        .bind(channel_id)
+        .bind(sealed)
+        .execute(&self.db)
+        .await;
         if let Err(error) = revoked {
             tracing::error!(
                 channel_id,

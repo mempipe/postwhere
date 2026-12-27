@@ -94,3 +94,37 @@ Elsewhere:
 ### Not verified
 
 - The page against an API that has a Meta app. Only faked answers have shown it both ways.
+
+## PR 3 — Token refresh
+
+- [x] API's library: `ThreadsAdapter::refresh_tokens`, in `src/threads/refresh.rs`. D9.
+- [x] Setting `access_revoked` checks that the channel still holds the token Threads refused, in publishing too. D9.
+- [x] Worker: `refresher`, an hourly loop beside the poller.
+- [x] README and product direction: Postwhere keeps the access, and what a private profile must do.
+- [ ] The operator approves D9.
+- [ ] A real token more than a day old is refreshed.
+
+### Tests
+
+In `apps/api/tests/threads_refresh.rs`, against the fake Threads, where a refresh ends the old token:
+
+- a token with 52 days left is replaced, sealed, with 60 days; one with 53 is left; and the new one is not refreshed again;
+- a token Threads answers 190 for sets the channel `access_revoked`, and is not sent again;
+- a 500, a 400 with another code, and an unreadable answer change nothing, and a later try succeeds;
+- a token sealed under another key is left alone, and the next channel is still refreshed;
+- a reconnect during a refresh keeps its token and stays `active`, whether Threads accepted or refused the old one.
+
+In `apps/worker/tests/threads_refresh.rs`, Worker's loop refreshes a due token as soon as it starts.
+
+### Verified
+
+On 2026-12-27, on macOS 27.0.1:
+
+- The tests above. With either check for a replaced token taken out, the reconnect test fails.
+- `cargo test --workspace --locked --no-fail-fast`: 184 of 185 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this version of macOS without this change too, per [00015's plan](../00015-dev-environment/plan.md). `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo fmt --all --check` are clean.
+- From `pnpm dev`, a channel seeded with a made-up token that had 10 days left. Worker sent it to the real Threads on starting. Threads answered HTTP 400 with code 190, and the channel became `access_revoked`. The log named the channel and did not hold the token.
+
+### Not verified
+
+- A successful refresh against the real Threads. Meta refreshes only a token that is at least a day old.
+- Whether Meta's old token works after a refresh, and what Threads answers for a token whose owner removed the app.

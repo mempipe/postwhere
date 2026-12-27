@@ -9,7 +9,7 @@ use postwhere_api::threads::{Threads, ThreadsAdapter};
 use postwhere_worker::poller::Poller;
 use postwhere_worker::providers::Providers;
 use postwhere_worker::publication::Publication;
-use postwhere_worker::{Error, register};
+use postwhere_worker::{Error, refresher, register};
 use restate_sdk::prelude::*;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -53,28 +53,30 @@ async fn serve() -> Result<(), Error> {
     let poller = Poller::new(db.clone(), required("RESTATE_INGRESS_URL")?)?;
     let host = std::env::var("LISTEN_HOST").unwrap_or_else(|_| "0.0.0.0".into());
     let listener = TcpListener::bind((host.as_str(), port()?)).await?;
+    let providers = Arc::new(Providers {
+        mastodon: MastodonAdapter {
+            db: db.clone(),
+            credentials: credentials.clone(),
+            mastodon: Mastodon::https(),
+            limit: PUBLISH_LIMIT,
+        },
+        threads: ThreadsAdapter {
+            db: db.clone(),
+            credentials,
+            threads: Threads::meta(None),
+            limit: PUBLISH_LIMIT,
+        },
+    });
     let endpoint = Endpoint::builder()
         .bind(Publication {
-            db: db.clone(),
-            adapter: Arc::new(Providers {
-                mastodon: MastodonAdapter {
-                    db: db.clone(),
-                    credentials: credentials.clone(),
-                    mastodon: Mastodon::https(),
-                    limit: PUBLISH_LIMIT,
-                },
-                threads: ThreadsAdapter {
-                    db,
-                    credentials,
-                    threads: Threads::meta(None),
-                    limit: PUBLISH_LIMIT,
-                },
-            }),
+            db,
+            adapter: providers.clone(),
         })
         .build();
     tokio::select! {
         () = HttpServer::new(endpoint).serve_with_cancel(listener, shutdown()) => {}
         () = poller.run() => {}
+        () = refresher::run(&providers.threads) => {}
     }
     Ok(())
 }

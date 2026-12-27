@@ -4,6 +4,9 @@
 //!   and redirect address it was issued to, and answers an hour-long token.
 //! - `GET /access_token`: `th_exchange_token` trades that token, with the app's
 //!   secret, for a long-lived one.
+//! - `GET /refresh_access_token`: `th_refresh_token` trades a long-lived token
+//!   for a new one. Meta does not say whether the old one still works, so here
+//!   it does not.
 //! - `GET /v1.0/me`: the token's profile.
 //! - `GET /v1.0/debug_token`: a token's expiry and permissions, asked with a
 //!   token of the same app. A tester's token may ask about itself.
@@ -31,6 +34,7 @@ use postwhere_api::threads::{Threads, ThreadsApp};
 use reqwest::Url;
 use serde_json::json;
 use sqlx::PgPool;
+use tokio::sync::Semaphore;
 
 pub const APP_ID: &str = "1234567890";
 pub const APP_SECRET: &str = "app-secret";
@@ -75,6 +79,11 @@ struct Fake {
     refuse_containers: Option<(StatusCode, String)>,
     /// Answers every post's `permalink` with this.
     permalink: Option<String>,
+    refresh_requests: usize,
+    /// Answers every refresh with this, and issues no token.
+    refuse_refreshes: Option<(StatusCode, String)>,
+    /// Holds each refresh's answer until it has a permit.
+    refresh_gate: Option<Arc<Semaphore>>,
 }
 
 struct Issued {
@@ -119,6 +128,7 @@ impl FakeThreads {
         let app = Router::new()
             .route("/oauth/access_token", post(exchange_code))
             .route("/access_token", get(exchange_token))
+            .route("/refresh_access_token", get(refresh))
             .route("/v1.0/me", get(me))
             .route("/v1.0/debug_token", get(debug_token))
             .route("/v1.0/{id}", get(read_object))
@@ -231,6 +241,27 @@ impl FakeThreads {
         self.state.lock().unwrap().permalink = Some(permalink.to_owned());
     }
 
+    pub fn refresh_requests(&self) -> usize {
+        self.state.lock().unwrap().refresh_requests
+    }
+
+    /// Answers every refresh with `status` and `body`, and issues no token.
+    pub fn refuse_refreshes(&self, status: StatusCode, body: &str) {
+        self.state.lock().unwrap().refuse_refreshes = Some((status, body.to_owned()));
+    }
+
+    /// Refreshes work again.
+    pub fn allow_refreshes(&self) {
+        self.state.lock().unwrap().refuse_refreshes = None;
+    }
+
+    /// Decides each refresh, then holds its answer until the gate has a permit.
+    pub fn hold_refreshes(&self) -> Arc<Semaphore> {
+        let gate = Arc::new(Semaphore::new(0));
+        self.state.lock().unwrap().refresh_gate = Some(gate.clone());
+        gate
+    }
+
     /// Answers every `threads_publish` with `status` and `body`, and posts
     /// nothing.
     pub fn respond(&self, status: StatusCode, body: &str) {
@@ -338,6 +369,32 @@ async fn exchange_token(
     fake.tokens.insert(token.clone(), profile);
     Json(json!({ "access_token": token, "token_type": "bearer", "expires_in": LONG_LIVED }))
         .into_response()
+}
+
+async fn refresh(
+    State(state): State<Arc<Mutex<Fake>>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    assert_eq!(query["grant_type"], "th_refresh_token");
+    let (answer, gate) = {
+        let mut fake = state.lock().unwrap();
+        fake.refresh_requests += 1;
+        let answer = if let Some((status, body)) = &fake.refuse_refreshes {
+            (*status, body.clone()).into_response()
+        } else if let Some(profile) = fake.tokens.remove(&query["access_token"]) {
+            let token = format!("refreshed-{}", fake.refresh_requests);
+            fake.tokens.insert(token.clone(), profile);
+            Json(json!({ "access_token": token, "token_type": "bearer", "expires_in": LONG_LIVED }))
+                .into_response()
+        } else {
+            invalid_token()
+        };
+        (answer, fake.refresh_gate.clone())
+    };
+    if let Some(gate) = gate {
+        gate.acquire().await.unwrap().forget();
+    }
+    answer
 }
 
 async fn me(State(state): State<Arc<Mutex<Fake>>>, headers: HeaderMap) -> Response {
