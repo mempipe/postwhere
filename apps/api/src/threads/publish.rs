@@ -99,7 +99,7 @@ impl Adapter for ThreadsAdapter {
             return Preparation::Ready;
         }
         // 00003 D4 fails a publication because of its channel only once its
-        // commit is claimed, so Pipewhere's own check of the channel's access
+        // commit is claimed, so Postwhere's own check of the channel's access
         // refuses in the commit, as Mastodon's does.
         let Ok(access) = self.access(commit).await else {
             return Preparation::Ready;
@@ -134,12 +134,12 @@ impl Adapter for ThreadsAdapter {
             Ok(Some(container_id)) => container_id,
             Ok(None) => {
                 return refused(
-                    "Pipewhere holds no prepared post for this attempt, so nothing was posted.",
+                    "Postwhere holds no prepared post for this attempt, so nothing was posted.",
                 );
             }
             Err(error) => {
                 return refused(format!(
-                    "Pipewhere could not read the prepared post, so nothing was posted: {error}"
+                    "Postwhere could not read the prepared post, so nothing was posted: {error}"
                 ));
             }
         };
@@ -165,7 +165,7 @@ impl Adapter for ThreadsAdapter {
             Ok(response) => response,
             Err(error) if error.is_connect() => {
                 return refused(format!(
-                    "Pipewhere could not reach Threads, so nothing was posted: {}",
+                    "Postwhere could not reach Threads, so nothing was posted: {}",
                     described(&error)
                 ));
             }
@@ -249,13 +249,13 @@ impl ThreadsAdapter {
             Ok(Some(access)) => access,
             Ok(None) => {
                 return Err(
-                    "Pipewhere holds no access to this channel's account, so nothing was posted."
+                    "Postwhere holds no access to this channel's account, so nothing was posted."
                         .to_owned(),
                 );
             }
             Err(error) => {
                 return Err(format!(
-                    "Pipewhere could not read this channel's access, so nothing was posted: {error}"
+                    "Postwhere could not read this channel's access, so nothing was posted: {error}"
                 ));
             }
         };
@@ -267,7 +267,7 @@ impl ThreadsAdapter {
                 channel_id = commit.channel_id,
                 "a channel's token does not open under CREDENTIALS_KEY"
             );
-            return Err("Pipewhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again.".to_owned());
+            return Err("Postwhere cannot read this channel's access under CREDENTIALS_KEY, so nothing was posted. Restore the key it was sealed under, or connect the account again.".to_owned());
         };
         Ok(Opened {
             user_id: access.user_id,
@@ -292,7 +292,7 @@ impl ThreadsAdapter {
         .await
         .map_err(|error| {
             Failure::Other(format!(
-                "Pipewhere could not read the prepared post, so nothing was posted: {error}"
+                "Postwhere could not read the prepared post, so nothing was posted: {error}"
             ))
         })?;
         let container_id = match stored {
@@ -326,7 +326,7 @@ impl ThreadsAdapter {
                 .bind(&created.id)
                 .execute(&self.db)
                 .await
-                .map_err(|error| Failure::Other(format!("Pipewhere could not record the prepared post, so nothing was posted: {error}")))?;
+                .map_err(|error| Failure::Other(format!("Postwhere could not record the prepared post, so nothing was posted: {error}")))?;
                 created.id
             }
         };
@@ -379,7 +379,7 @@ impl ThreadsAdapter {
             .await
             .map_err(|error| {
                 Failure::Other(format!(
-                    "Pipewhere could not record the prepared post, so nothing was posted: {error}"
+                    "Postwhere could not record the prepared post, so nothing was posted: {error}"
                 ))
             })?;
         Ok(Preparation::Pending)
@@ -419,7 +419,7 @@ impl ThreadsAdapter {
     ) -> Result<T, Failure> {
         let response = request.send().await.map_err(|error| {
             Failure::Other(format!(
-                "Pipewhere could not {doing} on Threads, so nothing was posted: {}",
+                "Postwhere could not {doing} on Threads, so nothing was posted: {}",
                 described(&error)
             ))
         })?;
@@ -439,7 +439,7 @@ impl ThreadsAdapter {
         }
         serde_json::from_slice(&body).map_err(|_| {
             Failure::Other(format!(
-                "Threads answered {status} to {doing} with a body Pipewhere cannot read, so nothing was posted."
+                "Threads answered {status} to {doing} with a body Postwhere cannot read, so nothing was posted."
             ))
         })
     }
@@ -506,7 +506,7 @@ impl ThreadsAdapter {
 
 fn revoked_reason(handle: &str) -> String {
     format!(
-        "Threads no longer accepts Pipewhere's access to {handle}, so nothing was posted. Connect the account again, then retry."
+        "Threads no longer accepts Postwhere's access to {handle}, so nothing was posted. Connect the account again, then retry."
     )
 }
 

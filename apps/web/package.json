@@ -1,5 +1,5 @@
 {
-  "name": "@pipewhere/web",
+  "name": "@postwhere/web",
   "private": true,
   "type": "module",
   "scripts": {

@@ -9,7 +9,7 @@ import { pendingConnection, type Channel } from "../channels";
 import { Shell } from "../ui";
 
 /**
- * Where a provider sends the browser after the operator approves Pipewhere:
+ * Where a provider sends the browser after the operator approves Postwhere:
  * hands the code to API, then returns to the organization.
  */
 export function FinishConnection({
@@ -38,7 +38,7 @@ export function FinishConnection({
     const state = query.get("state");
     const code = query.get("code");
     if (query.get("error")) {
-      setProblem(`Pipewhere was not approved at ${where}, so nothing was connected.`);
+      setProblem(`Postwhere was not approved at ${where}, so nothing was connected.`);
       return;
     }
     const organizationId = state && sessionStorage.getItem(pendingConnection(provider, state));

@@ -12,13 +12,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use pipewhere_api::credentials::Credentials;
-use pipewhere_api::ids::new_id;
-use pipewhere_api::mastodon::{Mastodon, MastodonAdapter};
-use pipewhere_api::runs::{Adapter, Commit, CommitResult, NoAdapter, PUBLISH_LIMIT};
-use pipewhere_worker::poller::Poller;
-use pipewhere_worker::publication::Publication;
-use pipewhere_worker::register;
+use postwhere_api::credentials::Credentials;
+use postwhere_api::ids::new_id;
+use postwhere_api::mastodon::{Mastodon, MastodonAdapter};
+use postwhere_api::runs::{Adapter, Commit, CommitResult, NoAdapter, PUBLISH_LIMIT};
+use postwhere_worker::poller::Poller;
+use postwhere_worker::publication::Publication;
+use postwhere_worker::register;
 use reqwest::{Method, StatusCode};
 use restate_sdk::endpoint::Endpoint;
 use restate_sdk::http_server::HttpServer;
@@ -403,7 +403,7 @@ async fn the_poller_runs_due_work_and_leaves_the_rest_waiting() {
     assert_eq!(attempts[0]["result"], "failed");
     assert_eq!(
         attempts[0]["reason"],
-        "Pipewhere cannot publish to Mastodon yet."
+        "Postwhere cannot publish to Mastodon yet."
     );
 
     org.wait_for_state(&late, "failed").await;
@@ -768,7 +768,7 @@ async fn a_partial_tick_does_not_report_completion() {
     let db = org.instance.api_db.clone();
     org.create_publication(json!({})).await;
     org.create_publication(json!({})).await;
-    pipewhere_api::scheduler::record_tick(&db).await.unwrap();
+    postwhere_api::scheduler::record_tick(&db).await.unwrap();
     let recorded = sqlx::query_scalar::<_, String>(
         "SELECT last_completed_at::text FROM pipewhere.scheduler_tick",
     )

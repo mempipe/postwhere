@@ -41,7 +41,7 @@ const WAITING: Publication["state"][] = [
 function cannotPublish(channel: Channel) {
   return channel.status === "disconnected"
     ? "Its channel is not connected."
-    : `${PROVIDER[channel.provider]} no longer accepts Pipewhere's access to its channel.`;
+    : `${PROVIDER[channel.provider]} no longer accepts Postwhere's access to its channel.`;
 }
 
 export function Publications({ organizationId }: { organizationId: string }) {
@@ -347,8 +347,8 @@ function Compose({
       {unconfirmed !== null && (
         <div className="notice" role="alert">
           <p>
-            Pipewhere did not confirm this publication, so it may have been created. Send it again
-            to find out: Pipewhere answers with the first one instead of creating a second.
+            Postwhere did not confirm this publication, so it may have been created. Send it again
+            to find out: Postwhere answers with the first one instead of creating a second.
           </p>
           <p className="muted">{unconfirmed}</p>
           <div className="row">

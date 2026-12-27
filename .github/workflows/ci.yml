@@ -32,7 +32,7 @@ jobs:
       - run: pnpm -r typecheck
       - name: Start the test PostgreSQL
         run: |
-          pnpm --filter @pipewhere/auth test:db
+          pnpm --filter @postwhere/auth test:db
           timeout 60 sh -c 'until pg_isready -h 127.0.0.1 -p 5433; do sleep 1; done'
       - run: pnpm -r test
       - run: rustup toolchain install

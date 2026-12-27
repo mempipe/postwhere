@@ -2,7 +2,7 @@
 
 mod support;
 
-use pipewhere_api::ids::new_id;
+use postwhere_api::ids::new_id;
 use reqwest::StatusCode;
 use reqwest::header::CONTENT_TYPE;
 use serde_json::{Value, json};

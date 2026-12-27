@@ -109,7 +109,7 @@ fn api() -> OpenApiRouter<AppState> {
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "Pipewhere API", description = "Pipewhere's REST API.", license(name = "Elastic License 2.0", identifier = "Elastic-2.0")),
+    info(title = "Postwhere API", description = "Postwhere's REST API.", license(name = "Elastic License 2.0", identifier = "Elastic-2.0")),
     modifiers(&BearerAuth)
 )]
 struct ApiDoc;

@@ -5,7 +5,7 @@ import { ApiProvider } from "./api-client";
 import { AuthProvider } from "./auth-client";
 import "./globals.css";
 
-export const metadata: Metadata = { title: "Pipewhere" };
+export const metadata: Metadata = { title: "Postwhere" };
 
 // AUTH_URL and API_URL are read per request, so one image serves any deployment.
 export const dynamic = "force-dynamic";

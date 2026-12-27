@@ -1,5 +1,5 @@
 {
-  "name": "@pipewhere/monorepo",
+  "name": "@postwhere/monorepo",
   "private": true,
   "scripts": {
     "fmt": "oxfmt",

@@ -72,7 +72,7 @@ impl Mastodon {
             .http
             .post(&url)
             .form(&[
-                ("client_name", "Pipewhere"),
+                ("client_name", "Postwhere"),
                 ("redirect_uris", redirect_uri),
                 ("scopes", SCOPES),
             ])
@@ -164,7 +164,7 @@ async fn read<T: serde::de::DeserializeOwned>(
     }
     response.json().await.map_err(|error| {
         MastodonError::Unavailable(format!(
-            "{url} answered {status} with a body Pipewhere cannot read: {error}"
+            "{url} answered {status} with a body Postwhere cannot read: {error}"
         ))
     })
 }
@@ -238,7 +238,7 @@ pub struct MastodonAuthorization {
     /// Send it back, as `authorization_id`, to finish connecting. It works
     /// once, within an hour.
     id: String,
-    /// Where the operator approves Pipewhere at the instance. The instance
+    /// Where the operator approves Postwhere at the instance. The instance
     /// then sends the browser to Web's `/connect/mastodon`, with `code` and,
     /// as `state`, this authorization's id.
     authorize_url: String,
@@ -251,7 +251,7 @@ pub struct MastodonAuthorization {
     request_body = MastodonAuthorizationRequest,
     security(("bearer" = [])),
     responses(
-        (status = 201, body = MastodonAuthorization, description = "Where to send the operator to approve Pipewhere"),
+        (status = 201, body = MastodonAuthorization, description = "Where to send the operator to approve Postwhere"),
         (status = 400, body = ErrorBody, description = "The request body is not JSON"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only an owner or admin may take this action. A member or an API key cannot"),
@@ -260,7 +260,7 @@ pub struct MastodonAuthorization {
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "`invalid_body`: the request is not valid, or `instance` is not an instance's address"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
-        (status = 502, body = ErrorBody, description = "`instance_unavailable`: the instance could not be reached, or did not register Pipewhere"),
+        (status = 502, body = ErrorBody, description = "`instance_unavailable`: the instance could not be reached, or did not register Postwhere"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
 )]
@@ -308,7 +308,7 @@ pub async fn authorize(
     ))
 }
 
-/// Registers Pipewhere with the instance unless it already holds a client
+/// Registers Postwhere with the instance unless it already holds a client
 /// for this redirect address whose secret opens.
 ///
 /// Two first connections to one instance can both register. The first to
@@ -342,7 +342,7 @@ async fn registered_client(
     let app = state.mastodon.register(host, redirect_uri).await?;
     if !readable_text(&app.client_id) {
         return Err(ApiError::InstanceUnavailable(format!(
-            "{host} registered Pipewhere without a client id"
+            "{host} registered Postwhere without a client id"
         )));
     }
     // A client is replaced when Web's address changed, because the instance

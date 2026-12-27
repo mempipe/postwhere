@@ -10,7 +10,7 @@ const REFUSED: Record<string, string> = {
   instance_unavailable: "The instance did not answer. Try again from your organization's page.",
 };
 
-/** Where a Mastodon instance sends the browser after the operator approves Pipewhere. */
+/** Where a Mastodon instance sends the browser after the operator approves Postwhere. */
 export default function ConnectMastodon() {
   return <FinishConnection provider="mastodon" where="the instance" refused={REFUSED} />;
 }

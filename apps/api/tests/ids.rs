@@ -5,7 +5,7 @@ mod support;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use pipewhere_api::ids::{PREFIXES, new_id};
+use postwhere_api::ids::{PREFIXES, new_id};
 use support::Instance;
 
 #[test]

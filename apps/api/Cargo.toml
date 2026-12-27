@@ -1,5 +1,5 @@
 [package]
-name = "pipewhere-api"
+name = "postwhere-api"
 version = "0.0.0"
 edition.workspace = true
 rust-version.workspace = true

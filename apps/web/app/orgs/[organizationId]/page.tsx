@@ -79,7 +79,7 @@ export default function OrganizationPage() {
   if (failed === organizationId && organization?.id !== organizationId) {
     return (
       <Shell>
-        <p>Pipewhere could not load this organization. Reload the page.</p>
+        <p>Postwhere could not load this organization. Reload the page.</p>
       </Shell>
     );
   }

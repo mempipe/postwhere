@@ -169,7 +169,7 @@ async fn read<T: serde::de::DeserializeOwned>(
     }
     response.json().await.map_err(|error| {
         ThreadsError::Unavailable(format!(
-            "Threads answered {status} {doing} with a body Pipewhere cannot read: {}",
+            "Threads answered {status} {doing} with a body Postwhere cannot read: {}",
             error.without_url()
         ))
     })
@@ -210,7 +210,7 @@ pub struct ThreadsAuthorization {
     /// Send it back, as `authorization_id`, to finish connecting. It works
     /// once, within an hour.
     id: String,
-    /// Where the operator approves Pipewhere at Threads. Threads then sends
+    /// Where the operator approves Postwhere at Threads. Threads then sends
     /// the browser to Web's `/connect/threads`, with `code` and, as `state`,
     /// this authorization's id.
     authorize_url: String,
@@ -222,7 +222,7 @@ pub struct ThreadsAuthorization {
     params(("organization_id" = String, Path)),
     security(("bearer" = [])),
     responses(
-        (status = 201, body = ThreadsAuthorization, description = "Where to send the operator to approve Pipewhere"),
+        (status = 201, body = ThreadsAuthorization, description = "Where to send the operator to approve Postwhere"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only an owner or admin may take this action. A member or an API key cannot"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
