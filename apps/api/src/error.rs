@@ -29,6 +29,7 @@ pub enum ErrorCode {
     AuthorizationRefused,
     InstanceUnavailable,
     ThreadsNotConfigured,
+    TokenNotUsable,
     AuthUnavailable,
     Internal,
 }
@@ -63,6 +64,8 @@ pub enum ApiError {
     InstanceUnavailable(String),
     /// API holds no Meta app to connect Threads accounts with, per 00008 D3.
     ThreadsNotConfigured,
+    /// A pasted token cannot publish, or not for long, per 00008 D8.
+    TokenNotUsable,
     AuthUnavailable(String),
     /// A stored secret does not open under `CREDENTIALS_KEY`, per 00004 D5.
     Unreadable(String),
@@ -110,6 +113,7 @@ impl IntoResponse for ApiError {
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::ThreadsNotConfigured,
             ),
+            Self::TokenNotUsable => (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::TokenNotUsable),
             Self::AuthUnavailable(reason) => {
                 tracing::error!(%reason, "fetching Auth's signing keys failed");
                 (StatusCode::SERVICE_UNAVAILABLE, ErrorCode::AuthUnavailable)

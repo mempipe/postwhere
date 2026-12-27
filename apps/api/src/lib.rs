@@ -88,6 +88,7 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(mastodon::connect))
         .routes(routes!(threads::authorize))
         .routes(routes!(threads::connect))
+        .routes(routes!(threads::connect_with_token))
         .routes(routes!(contents::create_content))
         .routes(routes!(contents::get_content, contents::update_content))
         .routes(routes!(
@@ -197,6 +198,7 @@ mod tests {
                 "/v1/orgs/{organization_id}/channels/mastodon/authorizations",
                 "/v1/orgs/{organization_id}/channels/threads",
                 "/v1/orgs/{organization_id}/channels/threads/authorizations",
+                "/v1/orgs/{organization_id}/channels/threads/token",
                 "/v1/orgs/{organization_id}/channels/{channel_id}",
                 "/v1/orgs/{organization_id}/contents",
                 "/v1/orgs/{organization_id}/contents/{content_id}",
@@ -268,6 +270,7 @@ mod tests {
                 "authorization_refused",
                 "instance_unavailable",
                 "threads_not_configured",
+                "token_not_usable",
                 "auth_unavailable",
                 "internal",
             ])

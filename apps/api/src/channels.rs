@@ -60,6 +60,9 @@ pub(crate) async fn read_channel(
 #[derive(Serialize, ToSchema)]
 pub struct Channels {
     channels: Vec<Channel>,
+    /// Whether a Threads account can be connected by approving Postwhere at
+    /// Threads. A pasted token works either way.
+    threads_redirect: bool,
 }
 
 #[utoipa::path(
@@ -86,7 +89,10 @@ pub async fn list_channels(
     .bind(&caller.organization_id)
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(Channels { channels }))
+    Ok(Json(Channels {
+        channels,
+        threads_redirect: state.threads.can_redirect(&state.web_url),
+    }))
 }
 
 #[utoipa::path(

@@ -5,6 +5,8 @@
 //! - `GET /access_token`: `th_exchange_token` trades that token, with the app's
 //!   secret, for a long-lived one.
 //! - `GET /v1.0/me`: the token's profile.
+//! - `GET /v1.0/debug_token`: a token's expiry and permissions, asked with a
+//!   token of the same app. A tester's token may ask about itself.
 //! - `GET /v1.0/{user-id}/threads_publishing_limit`: the profile's use of its
 //!   250 posts a day.
 //! - `POST /v1.0/{user-id}/threads`: makes a text container, which posts
@@ -16,6 +18,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::extract::{Form, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -58,6 +61,8 @@ struct Fake {
     issued: usize,
     short_tokens: HashMap<String, Profile>,
     tokens: HashMap<String, Profile>,
+    /// What `debug_token` answers instead of 60 days and both permissions.
+    described: HashMap<String, (i64, Vec<&'static str>)>,
     containers: Vec<Container>,
     posts: Vec<Posted>,
     quota_usage: i64,
@@ -115,6 +120,7 @@ impl FakeThreads {
             .route("/oauth/access_token", post(exchange_code))
             .route("/access_token", get(exchange_token))
             .route("/v1.0/me", get(me))
+            .route("/v1.0/debug_token", get(debug_token))
             .route("/v1.0/{id}", get(read_object))
             .route("/v1.0/{user}/threads", post(create_container))
             .route("/v1.0/{user}/threads_publish", post(publish))
@@ -169,6 +175,15 @@ impl FakeThreads {
         let token = format!("granted-{}", fake.tokens.len());
         fake.tokens.insert(token.clone(), profile.clone());
         token
+    }
+
+    /// Makes `debug_token` say `token` lasts `seconds` and holds `scopes`.
+    pub fn describe(&self, token: &str, seconds: i64, scopes: &[&'static str]) {
+        self.state
+            .lock()
+            .unwrap()
+            .described
+            .insert(token.to_owned(), (seconds, scopes.to_vec()));
     }
 
     pub fn revoke(&self, token: &str) {
@@ -333,6 +348,40 @@ async fn me(State(state): State<Arc<Mutex<Fake>>>, headers: HeaderMap) -> Respon
         }
         None => invalid_token(),
     }
+}
+
+async fn debug_token(
+    State(state): State<Arc<Mutex<Fake>>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Response {
+    let fake = state.lock().unwrap();
+    let token = &query["input_token"];
+    let Some(profile) = fake
+        .tokens
+        .get(token)
+        .filter(|_| fake.tokens.contains_key(&query["access_token"]))
+    else {
+        return invalid_token();
+    };
+    let (seconds, scopes) = fake
+        .described
+        .get(token)
+        .cloned()
+        .unwrap_or((LONG_LIVED, vec!["threads_basic", "threads_content_publish"]));
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    Json(json!({ "data": {
+        "type": "USER",
+        "application": "Postwhere",
+        "is_valid": true,
+        "issued_at": now + seconds - LONG_LIVED,
+        "expires_at": now + seconds,
+        "scopes": scopes,
+        "user_id": profile.id,
+    } }))
+    .into_response()
 }
 
 async fn limit(

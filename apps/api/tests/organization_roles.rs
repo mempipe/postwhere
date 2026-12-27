@@ -31,6 +31,12 @@ fn actions() -> Vec<Action> {
             allowed: (StatusCode::UNPROCESSABLE_ENTITY, "authorization_not_found"),
         },
         Action {
+            method: Method::POST,
+            path: "/channels/threads/token",
+            body: json!({ "access_token": " " }),
+            allowed: (StatusCode::UNPROCESSABLE_ENTITY, "invalid_body"),
+        },
+        Action {
             method: Method::PATCH,
             path: "/settings",
             body: json!({ "tolerance_seconds": 60 }),

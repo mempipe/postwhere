@@ -32,7 +32,7 @@ async fn a_member_lists_and_reads_the_organizations_channels() {
     let channels = format!("/v1/orgs/{organization_id}/channels");
 
     let body = ok_json(instance.get(&channels, Some(&token)).await).await;
-    assert_eq!(body, json!({ "channels": [] }));
+    assert_eq!(body, json!({ "channels": [], "threads_redirect": false }));
 
     let mastodon = insert_channel(&instance.api_db, &organization_id, "mastodon").await;
     let threads = insert_channel(&instance.api_db, &organization_id, "threads").await;
@@ -42,7 +42,7 @@ async fn a_member_lists_and_reads_the_organizations_channels() {
         json!({ "channels": [
             { "id": mastodon, "organization_id": organization_id, "provider": "mastodon", "handle": null, "status": "disconnected" },
             { "id": threads, "organization_id": organization_id, "provider": "threads", "handle": null, "status": "disconnected" },
-        ] })
+        ], "threads_redirect": false })
     );
 
     let body = ok_json(
@@ -89,7 +89,7 @@ async fn another_organizations_channel_is_not_found() {
             .await,
     )
     .await;
-    assert_eq!(body, json!({ "channels": [] }), "personal lists none");
+    assert_eq!(body["channels"], json!([]), "personal lists none");
 
     let cases = [
         (
