@@ -191,8 +191,6 @@ Meta's documentation allows a tester's token as `debug_token`'s `access_token`, 
 
 ### D9 — Worker refreshes each Threads token once a week
 
-Proposed: awaiting operator approval.
-
 Worker looks for tokens to refresh when it starts, and every hour after that. It refreshes the token of each `active` Threads channel that has less than 53 of its 60 days left, so a token is replaced when it is about a week old. The new one is sealed and stored with its new expiry. PostgreSQL holds all of this, so a restart loses nothing. This is the refresh D7 leaves to #60, so an operator no longer has to connect the account again every 60 days.
 
 **Why weekly.** Meta refreshes a token that is at least 24 hours old and has not expired. A week leaves about 53 days of hourly tries before a token is lost, which outlasts any outage. Refreshing also shows whether Threads still accepts the token. So a person who removes Postwhere at Threads shows up within about a week, usually before a publication fails, as [scheduling and recovery D3](../00003-scheduling-recovery/spec.md) wants. Refreshing halfway, at 30 days, would keep the access as well, but could hide that for a month.

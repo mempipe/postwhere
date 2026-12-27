@@ -101,8 +101,8 @@ Elsewhere:
 - [x] A channel's status is about the token it holds: `replace_token` and `still_holds`, which connecting, refreshing and publishing share. D9.
 - [x] Worker: `refresher`, an hourly loop beside the poller.
 - [x] README and product direction: Postwhere keeps the access, and what a private profile must do.
-- [ ] The operator approves D9.
-- [ ] A real token more than a day old is refreshed, and the old one is tried afterwards.
+- [x] The operator approves D9.
+- [ ] After merging: a real token more than a day old is refreshed, and the old one is tried afterwards.
 
 ### Tests
 
