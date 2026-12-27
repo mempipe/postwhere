@@ -54,7 +54,7 @@ Researched on 2026-12-26. Links are official. Recheck before building.
 - **Threads:** text is built. Video needs a [public link](https://developers.facebook.com/docs/threads/posts). Access [expires after 60 days](https://developers.facebook.com/docs/threads/get-started/long-lived-tokens) unless refreshed ([#60](https://github.com/mempipe/postwhere/issues/60)). Private profiles must also approve again after 90 days.
 - **Mastodon:** text is built. Video [uploads directly](https://docs.joinmastodon.org/methods/media/).
 - **X:** [charges for each post](https://docs.x.com/x-api/getting-started/pricing): $0.015, or $0.20 with a link.
-- **TikTok:** its rules [exclude tools for your own team's accounts](https://developers.tiktok.com/doc/content-sharing-guidelines). Use [Zernio](https://zernio.com/pricing), free for two accounts, then paid. Until then, a person posts it.
+- **TikTok:** its rules [exclude tools for your own team's accounts](https://developers.tiktok.com/doc/content-sharing-guidelines). Proposed route: [Zernio](https://zernio.com/pricing), free for two accounts, then paid. Until then, a person posts it.
 - **Reddit:** [closed public Data API access](https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026) to new requests on 2026-10-31, and ends it in March 2027. A person posts it, helped by a reminder.
 
 ### Order
