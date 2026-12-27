@@ -4,7 +4,7 @@ This file holds instructions for coding agents working in this repository.
 
 ## Product
 
-[`docs/product.md`](docs/product.md) states the goal and direction, and marks what is built, decided and proposed. Do not treat a proposed item as settled. It neither approves work nor overturns an approved decision; only a pipeline does.
+[`docs/product.md`](docs/product.md) states the goal and direction, and marks what is built, decided and proposed. Do not treat a proposed item as settled. It approves no work and overturns no approved decision.
 
 <!-- devloop:pipelines v2 sha:9ffefe80 -->
 
