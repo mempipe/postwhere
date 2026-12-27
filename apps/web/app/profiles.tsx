@@ -22,6 +22,9 @@ export function Profiles({
   const [editing, setEditing] = useState<string | null>(null);
   const { channels, profiles } = list;
   if (!profiles.length && !(canManage && channels.length)) return null;
+  // One form at a time, so finishing a save never closes another form.
+  const canOpen =
+    canManage && editing !== "new" && !profiles.some((profile) => profile.id === editing);
 
   const form = (profile?: Profile) => (
     <ProfileForm
@@ -52,7 +55,7 @@ export function Profiles({
                     {profile.name}
                     <Accounts channels={channelsIn(channels, profile)} />
                   </div>
-                  {canManage && (
+                  {canOpen && (
                     <button className="ghost" onClick={() => setEditing(profile.id)}>
                       Edit
                     </button>
@@ -63,14 +66,12 @@ export function Profiles({
           ))}
         </ul>
       )}
-      {canManage &&
-        (editing === "new" ? (
-          form()
-        ) : (
-          <div className="row">
-            <button onClick={() => setEditing("new")}>New profile</button>
-          </div>
-        ))}
+      {editing === "new" && form()}
+      {canOpen && (
+        <div className="row">
+          <button onClick={() => setEditing("new")}>New profile</button>
+        </div>
+      )}
     </section>
   );
 }
