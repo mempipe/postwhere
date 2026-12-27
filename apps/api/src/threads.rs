@@ -1,6 +1,7 @@
 //! Connecting a Threads account, per 00008 D3, D4 and D8. Publishing to it is in
-//! [`publish`].
+//! [`publish`], and keeping its access in [`refresh`].
 
+use std::num::NonZeroU32;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
@@ -8,6 +9,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -17,6 +19,7 @@ use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::ids::new_id;
 
 mod publish;
+mod refresh;
 
 pub use publish::ThreadsAdapter;
 
@@ -207,7 +210,7 @@ struct ShortToken {
 struct LongToken {
     access_token: String,
     /// Seconds until it expires.
-    expires_in: i64,
+    expires_in: NonZeroU32,
 }
 
 #[derive(Deserialize)]
@@ -375,7 +378,7 @@ pub async fn connect(
         .exchange(app, &redirect_uri(&state.web_url), code)
         .await?;
     let token = state.threads.long_lived(app, &short).await?;
-    let expires_at = unix_now() + token.expires_in;
+    let expires_at = unix_now() + i64::from(token.expires_in.get());
     save(&state, &caller, &token.access_token, expires_at).await
 }
 
@@ -464,23 +467,13 @@ async fn save(
     .await?;
     let (status, channel_id) = match linked {
         Some(channel_id) => {
-            sqlx::query(
-                "UPDATE pipewhere.channel SET handle = $2, status = 'active' WHERE id = $1",
-            )
-            .bind(&channel_id)
-            .bind(&handle)
-            .execute(&mut *tx)
-            .await?;
-            sqlx::query(
-                "UPDATE pipewhere.threads_channel
-                 SET access_token = $2, token_expires_at = to_timestamp($3::bigint)
-                 WHERE channel_id = $1",
-            )
-            .bind(&channel_id)
-            .bind(state.credentials.seal(&channel_id, access_token))
-            .bind(expires_at)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("UPDATE pipewhere.channel SET handle = $2 WHERE id = $1")
+                .bind(&channel_id)
+                .bind(&handle)
+                .execute(&mut *tx)
+                .await?;
+            let sealed = state.credentials.seal(&channel_id, access_token);
+            replace_token(&mut tx, &channel_id, &sealed, expires_at).await?;
             (StatusCode::OK, channel_id)
         }
         None => {
@@ -512,6 +505,53 @@ async fn save(
         .expect("the channel was written in this transaction");
     tx.commit().await?;
     Ok((status, Json(channel)))
+}
+
+/// Gives a channel a new token, and makes it active, because its status says
+/// what the token it holds can do. `expires_at` is in seconds since 1970.
+async fn replace_token(
+    tx: &mut PgConnection,
+    channel_id: &str,
+    sealed: &[u8],
+    expires_at: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE pipewhere.channel SET status = 'active' WHERE id = $1")
+        .bind(channel_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE pipewhere.threads_channel
+         SET access_token = $2, token_expires_at = to_timestamp($3::bigint)
+         WHERE channel_id = $1",
+    )
+    .bind(channel_id)
+    .bind(sealed)
+    .bind(expires_at)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
+/// Locks the channel, as connecting does, and answers whether it still holds
+/// `sealed`, the token an answer from Threads is about. The lock comes first,
+/// in a statement of its own, so the check reads a token stored while it waited.
+async fn still_holds(
+    tx: &mut PgConnection,
+    channel_id: &str,
+    sealed: &[u8],
+) -> Result<bool, sqlx::Error> {
+    sqlx::query("SELECT FROM pipewhere.channel WHERE id = $1 FOR UPDATE")
+        .bind(channel_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pipewhere.threads_channel
+                        WHERE channel_id = $1 AND access_token = $2)",
+    )
+    .bind(channel_id)
+    .bind(sealed)
+    .fetch_one(&mut *tx)
+    .await
 }
 
 #[cfg(test)]
