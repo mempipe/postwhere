@@ -51,7 +51,8 @@ async fn serve() -> Result<(), Error> {
         .await?;
     let credentials = Arc::new(Credentials::from_hex(&required("CREDENTIALS_KEY")?)?);
     let poller = Poller::new(db.clone(), required("RESTATE_INGRESS_URL")?)?;
-    let listener = TcpListener::bind(("0.0.0.0", port()?)).await?;
+    let host = std::env::var("LISTEN_HOST").unwrap_or_else(|_| "0.0.0.0".into());
+    let listener = TcpListener::bind((host.as_str(), port()?)).await?;
     let endpoint = Endpoint::builder()
         .bind(Publication {
             db: db.clone(),

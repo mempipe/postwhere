@@ -20,6 +20,6 @@ pool.on("connect", (client) => {
 const app = createApp(createAuth(pool, env), env);
 const port = Number(process.env.PORT ?? 3001);
 
-serve({ fetch: app.fetch, port }, (address) => {
+serve({ fetch: app.fetch, port, hostname: process.env.LISTEN_HOST }, (address) => {
   console.log(`auth listening on ${address.port}`);
 });
