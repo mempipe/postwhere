@@ -424,20 +424,32 @@ describe("draftChannels", () => {
   const a = { id: "chn_a" };
   const b = { id: "chn_b" };
 
-  test("needs no choice while one channel can publish", () => {
-    assert.deepEqual(draftChannels([a], []), [a]);
-    assert.deepEqual(draftChannels([], []), []);
+  test("needs no choice while one channel can publish and nothing is written", () => {
+    assert.deepEqual(draftChannels([a], { picked: [], body: "" }), [a]);
+    assert.deepEqual(draftChannels([], { picked: [], body: "" }), []);
   });
 
   test("chooses none of several for the operator", () => {
-    assert.deepEqual(draftChannels([a, b], []), []);
-    assert.deepEqual(draftChannels([a, b], ["chn_b"]), [b]);
-    assert.deepEqual(draftChannels([a, b], ["chn_b", "chn_a"]), [a, b], "in the list's order");
+    assert.deepEqual(draftChannels([a, b], { picked: [], body: "" }), []);
+    assert.deepEqual(draftChannels([a, b], { picked: ["chn_b"], body: "" }), [b]);
+    assert.deepEqual(
+      draftChannels([a, b], { picked: ["chn_b", "chn_a"], body: "" }),
+      [a, b],
+      "in the list's order",
+    );
   });
 
   test("moves no text to another channel when its own can no longer publish", () => {
-    assert.deepEqual(draftChannels([b], ["chn_a"]), []);
-    assert.deepEqual(draftChannels([a, b], ["chn_a"]), [a], "it returns once reconnected");
+    assert.deepEqual(draftChannels([b], { picked: ["chn_a"], body: "for a" }), []);
+    assert.deepEqual(
+      draftChannels([a, b], { picked: ["chn_a"], body: "for a" }),
+      [a],
+      "it returns once reconnected",
+    );
+  });
+
+  test("moves no text to the only channel left when its own is forgotten", () => {
+    assert.deepEqual(draftChannels([b], { picked: [], body: "for a" }), []);
   });
 });
 
@@ -446,6 +458,7 @@ describe("publicationRequest", () => {
   const help = { id: "chn_help", name: "@help on Threads" };
   const news = { id: "chn_news", name: "@news on Mastodon" };
   const draft: Draft = {
+    picked: [],
     body: "News",
     timing: { when: "now", local: "" },
     bodies: {},
@@ -527,12 +540,23 @@ describe("publicationRequest", () => {
 });
 
 describe("submitLabel", () => {
+  const now = { when: "now" as const, local: "" };
+  const later = { when: "later" as const, local: "" };
+  const a = { id: "chn_a" };
+  const b = { id: "chn_b" };
+
   test("says whether anything goes out now", () => {
-    const now = { when: "now" as const, local: "" };
-    const later = { when: "later" as const, local: "" };
-    assert.equal(submitLabel([now, now]), "Publish now");
-    assert.equal(submitLabel([later]), "Schedule");
-    assert.equal(submitLabel([now, later]), "Publish and schedule");
+    assert.equal(submitLabel({ timing: now, timings: {} }, [a, b]), "Publish now");
+    assert.equal(submitLabel({ timing: now, timings: { chn_a: later } }, [a]), "Schedule");
+    assert.equal(
+      submitLabel({ timing: now, timings: { chn_a: later } }, [a, b]),
+      "Publish and schedule",
+    );
+  });
+
+  test("follows the shared time until a channel is chosen", () => {
+    assert.equal(submitLabel({ timing: later, timings: { chn_a: now } }, []), "Schedule");
+    assert.equal(submitLabel({ timing: now, timings: {} }, []), "Publish now");
   });
 });
 

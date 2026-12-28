@@ -112,12 +112,15 @@ export class Submitter {
 }
 
 /**
- * The channels a draft goes to, of those that can publish. With several, the
- * operator picks them. Text stays with the channels picked for it: when one can
- * no longer publish, no other takes its place.
+ * The channels a draft goes to, of those that can publish. The operator picks
+ * them, unless there is only one and nothing is written yet. Written text never
+ * moves to another channel by itself.
  */
-export function draftChannels<T extends { id: string }>(channels: T[], picked: string[]): T[] {
-  if (!picked.length && channels.length === 1) return channels;
+export function draftChannels<T extends { id: string }>(
+  channels: T[],
+  { picked, body }: Pick<Draft, "picked" | "body">,
+): T[] {
+  if (!picked.length && !body && channels.length === 1) return channels;
   return channels.filter(({ id }) => picked.includes(id));
 }
 
@@ -156,6 +159,7 @@ export interface Timing {
  * has its own, kept by channel id, per 00023 D4.
  */
 export interface Draft {
+  picked: string[];
   body: string;
   timing: Timing;
   bodies: Record<string, string>;
@@ -191,7 +195,11 @@ export function publicationRequest(
   return { request: { body: draft.body, publications } };
 }
 
-export function submitLabel(timings: Timing[]): string {
+export function submitLabel(
+  { timing, timings: own }: Pick<Draft, "timing" | "timings">,
+  channels: { id: string }[],
+): string {
+  const timings = channels.length ? channels.map(({ id }) => own[id] ?? timing) : [timing];
   if (timings.every(({ when }) => when === "now")) return "Publish now";
   return timings.some(({ when }) => when === "now") ? "Publish and schedule" : "Schedule";
 }

@@ -206,11 +206,9 @@ function ErrorLine({ problem }: { problem: string | null }) {
   ) : null;
 }
 
-const NOW: Timing = { when: "now", local: "" };
-
 function Compose({
   organizationId,
-  list,
+  list: latest,
   onCreated,
 }: {
   organizationId: string;
@@ -219,21 +217,29 @@ function Compose({
 }) {
   const api = useApi();
   const [submitter] = useState(() => new Submitter(sendCreate(api, organizationId)));
+  // The channels as they were when the draft was sent, kept until API settles
+  // it: "Send again" repeats that request, so the form must go on showing it.
+  const [submitted, setSubmitted] = useState<ChannelList | null>(null);
+  const list = submitted ?? latest;
   const [profileId, setProfileId] = useState("");
   const profile = list.profiles.find(({ id }) => id === profileId);
   const offered = channelsIn(list.channels, profile);
   const channels = offered.filter(({ status }) => status === "active");
-  const [picked, setPicked] = useState<string[]>([]);
+  const [draft, setDraft] = useState<Draft>({
+    picked: [],
+    body: "",
+    timing: { when: "now", local: "" },
+    bodies: {},
+    timings: {},
+  });
   // A channel outside the chosen profile is forgotten, so it cannot come back
   // unasked. One that only lost access is not, because it may be connected again.
-  const held = picked.filter((id) => offered.some((channel) => channel.id === id));
-  if (held.length !== picked.length) setPicked(held);
-  const targets = draftChannels(channels, held);
+  const held = draft.picked.filter((id) => offered.some((channel) => channel.id === id));
+  if (held.length !== draft.picked.length) setDraft({ ...draft, picked: held });
+  const targets = draftChannels(channels, { ...draft, picked: held });
   const blocked = offered.filter(
     ({ id, status }) => status !== "active" && (profile || held.includes(id)),
   );
-  const [draft, setDraft] = useState<Draft>({ body: "", timing: NOW, bodies: {}, timings: {} });
-  const timings = targets.map(({ id }) => draft.timings[id] ?? draft.timing);
   const [sending, setSending] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -241,10 +247,18 @@ function Compose({
 
   function change(changed: Partial<Draft>) {
     setDraft((draft) => ({ ...draft, ...changed }));
+    setProblem(null);
+    setDone(null);
+  }
+
+  function settle() {
+    setSubmitted(null);
+    setUnconfirmed(null);
   }
 
   async function send(request: PublicationRequest) {
     setSending(true);
+    setSubmitted(list);
     setProblem(null);
     setDone(null);
     const sent = await submitter.submit(request);
@@ -252,7 +266,7 @@ function Compose({
     if (!sent) return;
     setSending(false);
     if (sent.kind === "created") {
-      setUnconfirmed(null);
+      settle();
       change({ body: "", timing: { ...draft.timing, local: "" }, bodies: {}, timings: {} });
       const [first, ...others] = sent.publications;
       setDone(
@@ -267,7 +281,7 @@ function Compose({
       setUnconfirmed(sent.reason);
     } else {
       // A refused resend leaves the first send unconfirmed, and its notice stays.
-      if (!submitter.unconfirmed) setUnconfirmed(null);
+      if (!submitter.unconfirmed) settle();
       setProblem(problemOf(sent));
     }
   }
@@ -290,25 +304,21 @@ function Compose({
 
   function discard() {
     submitter.discard();
-    setUnconfirmed(null);
+    settle();
   }
 
   return (
-    <form
-      onSubmit={submit}
-      onChange={() => {
-        setDone(null);
-        setProblem(null);
-      }}
-      className="compose stack"
-    >
+    <form onSubmit={submit} className="compose stack">
       {list.profiles.length > 0 && (
         <label>
           Profile
           <select
             value={profile?.id ?? ""}
-            disabled={sending || unconfirmed !== null}
-            onChange={(event) => setProfileId(event.target.value)}
+            disabled={submitted !== null}
+            onChange={(event) => {
+              setProfileId(event.target.value);
+              change({});
+            }}
           >
             <option value="">All channels</option>
             {list.profiles.map(({ id, name }) => (
@@ -326,18 +336,20 @@ function Compose({
             : "Connect a Mastodon or Threads account above to write a publication."}
         </p>
       )}
-      <fieldset disabled={sending || unconfirmed !== null || !channels.length} className="stack">
+      <fieldset disabled={submitted !== null || !channels.length} className="stack">
         <label>
           Text
           <textarea
             value={draft.body}
             required
             rows={4}
-            onChange={(event) => {
-              change({ body: event.target.value });
-              // The text now belongs to the channel shown, even if nobody picked it.
-              if (!held.length) setPicked(targets.map(({ id }) => id));
-            }}
+            onChange={(event) =>
+              change({
+                body: event.target.value,
+                // The text now belongs to the channel shown, even if nobody picked it.
+                picked: held.length ? held : targets.map(({ id }) => id),
+              })
+            }
           />
         </label>
         <fieldset className="stack tight">
@@ -353,11 +365,11 @@ function Compose({
                   type="checkbox"
                   checked={held.includes(channel.id)}
                   onChange={(event) =>
-                    setPicked(
-                      event.target.checked
+                    change({
+                      picked: event.target.checked
                         ? [...held, channel.id]
                         : held.filter((id) => id !== channel.id),
-                    )
+                    })
                   }
                 />
                 {accountOf(channel)}
@@ -369,10 +381,9 @@ function Compose({
               <button
                 type="button"
                 className="ghost"
-                onClick={() => {
-                  setPicked([...held, ...channels.map(({ id }) => id)]);
-                  setProblem(null);
-                }}
+                onClick={() =>
+                  change({ picked: [...new Set([...held, ...channels.map(({ id }) => id)])] })
+                }
               >
                 Choose all {channels.length}
               </button>
@@ -397,15 +408,15 @@ function Compose({
           </fieldset>
         )}
         <div>
-          <button type="submit">{submitLabel(timings)}</button>
+          <button type="submit">{submitLabel(draft, targets)}</button>
         </div>
       </fieldset>
       {unconfirmed !== null && (
         <div className="notice" role="alert">
           <p>
             Postwhere did not confirm this, so it may have been created, for every channel or for
-            none. Send it again to find out: Postwhere answers with what it created the first time
-            instead of creating it twice.
+            none. Send it again to finish: if it was not created, it is created now. Nothing is
+            created twice.
           </p>
           <p className="muted">{unconfirmed}</p>
           <div className="row">
@@ -513,7 +524,7 @@ function ChannelDraft({
             ? "Goes out now."
             : "plannedAt" in time
               ? `Goes out ${formatTime(time.plannedAt)}.`
-              : "No time yet."}
+              : time.problem}
         </p>
       )}
       <div className="row tight">
