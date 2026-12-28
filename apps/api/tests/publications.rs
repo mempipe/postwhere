@@ -1281,6 +1281,99 @@ async fn the_overdue_list_shows_what_passed_its_planned_time_without_starting() 
 }
 
 #[tokio::test]
+async fn the_list_from_a_planned_time_leaves_out_what_was_planned_before_it() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let organization_id = instance.create_organization(&owner, "personal").await;
+    let token = instance.session_token(&owner).await;
+    let channel_id = insert_channel(&instance.api_db, &organization_id).await;
+    let content_id = insert_content(&instance.api_db, &organization_id).await;
+
+    // The oldest is planned last, so only the filter can bring it to the first
+    // page. Every other one is planned too early.
+    let ids = newest_first_ids(301);
+    let ahead: Vec<String> = ids.iter().step_by(2).cloned().collect();
+    let before: Vec<String> = ids.iter().skip(1).step_by(2).cloned().collect();
+    for (ids, state, planned_from_now) in [
+        (&before[..], "scheduled", "-2 days"),
+        (&ahead[..100], "published", "-1 hour"),
+        (&ahead[100..], "scheduled", "30 days"),
+    ] {
+        insert_publications(
+            &instance.api_db,
+            &organization_id,
+            &channel_id,
+            &content_id,
+            ids,
+            state,
+            planned_from_now,
+        )
+        .await;
+    }
+
+    let publications = format!("/v1/orgs/{organization_id}/publications");
+    let yesterday = (Utc::now() - chrono::Duration::days(1))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let from = format!("{publications}?planned_from={yesterday}");
+    let first = ok_json(instance.get(&from, Some(&token)).await).await;
+    assert_eq!(page_ids(&first), ahead[..100]);
+    let cursor = first["next_cursor"].as_str().unwrap();
+    let second = ok_json(
+        instance
+            .get(&format!("{from}&cursor={cursor}"), Some(&token))
+            .await,
+    )
+    .await;
+    assert_eq!(page_ids(&second), ahead[100..]);
+    assert_eq!(second["next_cursor"], Value::Null);
+
+    // The time itself is included, in any offset.
+    let planned_at = first["publications"][0]["planned_at"].as_str().unwrap();
+    let exact = DateTime::parse_from_rfc3339(planned_at)
+        .unwrap()
+        .with_timezone(&chrono::FixedOffset::west_opt(5 * 3600).unwrap())
+        .to_rfc3339();
+    let page = ok_json(
+        instance
+            .get(
+                &format!("{publications}?planned_from={exact}"),
+                Some(&token),
+            )
+            .await,
+    )
+    .await;
+    assert_eq!(page_ids(&page), ahead[..100]);
+
+    let overdue = format!("{publications}?overdue=true&planned_from={yesterday}");
+    let page = ok_json(instance.get(&overdue, Some(&token)).await).await;
+    assert_eq!(page_ids(&page), Vec::<String>::new());
+
+    for query in [
+        "planned_from=",
+        "planned_from",
+        "planned_from=yesterday",
+        "planned_from=2026-12-29",
+        "planned_from=2026-12-29T00:00:00",
+        // An unescaped `+` is a space in a query.
+        "planned_from=2026-12-29T00:00:00+08:00",
+        "planned_from=%00",
+        "planned_from=1&cursor=bad%00cursor",
+    ] {
+        assert_eq!(
+            refusal(
+                instance
+                    .get(&format!("{publications}?{query}"), Some(&token))
+                    .await
+            )
+            .await,
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid_query".to_owned()),
+            "{query}"
+        );
+    }
+    instance.close().await;
+}
+
+#[tokio::test]
 async fn the_overdue_list_pages_by_cursor() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;
