@@ -2,6 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -34,6 +35,22 @@ pub fn checked_body(body: String) -> Result<String, ApiError> {
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
     Ok(body)
+}
+
+pub(crate) async fn insert_content(
+    db: &mut PgConnection,
+    organization_id: &str,
+    body: &str,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
+         RETURNING id",
+    )
+    .bind(new_id("content"))
+    .bind(organization_id)
+    .bind(body)
+    .fetch_one(db)
+    .await
 }
 
 #[utoipa::path(
