@@ -102,6 +102,7 @@ fn api() -> OpenApiRouter<AppState> {
             publications::get_publication,
             publications::update_publication
         ))
+        .routes(routes!(publications::create_batch))
         .routes(routes!(publications::cancel_publication))
         .routes(routes!(publications::approve_publication))
         .routes(routes!(publications::retry_publication))
@@ -208,6 +209,7 @@ mod tests {
                 "/v1/orgs/{organization_id}/profiles",
                 "/v1/orgs/{organization_id}/profiles/{profile_id}",
                 "/v1/orgs/{organization_id}/publications",
+                "/v1/orgs/{organization_id}/publications/batch",
                 "/v1/orgs/{organization_id}/publications/{publication_id}",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/approve",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/attempts",

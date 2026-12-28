@@ -53,6 +53,8 @@ On the organization's page, connect a Mastodon account: enter its instance's add
 
 If you publish for several teams, group their channels into profiles on the same page. A channel links one account to your organization. Choosing a profile when you write shows only its channels. A channel can be in several profiles, and you can publish without any. A profile gives nobody more access, and changing one never moves a publication to another channel.
 
+To publish the same news to several channels, write it once and tick each channel. Every channel gets the shared text and time until you change its own. The composer lists what each one gets before you send. Postwhere then creates all the publications or none, and each has its own outcome.
+
 To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 
 Each member has one of three roles:

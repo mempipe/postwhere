@@ -40,16 +40,19 @@ export interface PublicationAttempt {
   ended_at: string | null;
 }
 
-/** A new publication. Leaving out `planned_at` publishes now, by API's clock. */
+/**
+ * New publications of one text, per 00023 D1. A publication without its own
+ * `body` copies the shared one. Leaving out `planned_at` publishes now, by
+ * API's clock.
+ */
 export interface PublicationRequest {
-  channel_id: string;
   body: string;
-  planned_at?: string;
+  publications: { channel_id: string; body?: string; planned_at?: string }[];
 }
 
 /** How API answered a create request, with `unconfirmed` as in `answer`. */
 export type Sent =
-  | { kind: "created"; publication: Publication }
+  | { kind: "created"; publications: Publication[] }
   | { kind: "refused"; status: number; code: string }
   | { kind: "unconfirmed"; reason: string };
 
@@ -109,19 +112,25 @@ export class Submitter {
 }
 
 /**
- * The channel a draft goes to, of those that can publish. Text stays with the
- * channel it was written for. When that one can no longer publish, the answer
- * is none, and the person chooses again. The same happens when the profile they
- * chose is deleted, because the first channel may be another team's.
+ * The channels a draft can use, those to show, and those it goes to, per 00023
+ * D3. The operator picks them, unless there is only one and nothing is written
+ * yet. A picked channel stays, even once it cannot be used, so none is added or
+ * dropped without the operator.
  */
-export function draftChannel<T extends { id: string }>(
+export function draftChannels<T extends { id: string; status: string }>(
   channels: T[],
-  channelId: string | undefined,
-  body: string,
-  profileDeleted = false,
-): T | undefined {
-  const first = body || profileDeleted ? undefined : channels[0];
-  return channels.find(({ id }) => id === channelId) ?? first;
+  profile: { channel_ids: string[] } | undefined,
+  { picked, body }: Pick<Draft, "picked" | "body">,
+): { usable: T[]; shown: T[]; targets: T[] } {
+  const usable = channelsIn(channels, profile).filter(({ status }) => status === "active");
+  const shown = channels.filter(
+    (channel) => usable.includes(channel) || picked.includes(channel.id),
+  );
+  const targets =
+    !picked.length && !body && usable.length === 1
+      ? usable
+      : shown.filter(({ id }) => picked.includes(id));
+  return { usable, shown, targets };
 }
 
 /** The channels a profile groups, or every channel when none is chosen. */
@@ -148,6 +157,62 @@ export function withProfile<T extends { id: string; name: string }>(
   );
 }
 
+/** When to publish. `local` is a `datetime-local` value, read only for "later". */
+export interface Timing {
+  when: "now" | "later";
+  local: string;
+}
+
+/**
+ * What the composer holds. A channel follows the shared text and time until it
+ * has its own, kept by channel id, per 00023 D4.
+ */
+export interface Draft {
+  picked: string[];
+  body: string;
+  timing: Timing;
+  bodies: Record<string, string>;
+  timings: Record<string, Timing>;
+}
+
+/** The request that publishes a draft to the channels, or why it cannot be sent. */
+export function publicationRequest(
+  draft: Draft,
+  channels: { id: string; name: string }[],
+  now: Date,
+): { request: PublicationRequest } | { problem: string } {
+  if (!channels.length) return { problem: "Choose at least one channel." };
+  if (!draft.body.trim()) return { problem: "Write some text to publish." };
+  const publications: PublicationRequest["publications"] = [];
+  for (const { id, name } of channels) {
+    const body = draft.bodies[id];
+    if (body !== undefined && !body.trim()) {
+      return { problem: `${name}: Write some text to publish.` };
+    }
+    const own = draft.timings[id];
+    const { when, local } = own ?? draft.timing;
+    const time = when === "later" ? plannedAt(local, now) : null;
+    if (time && "problem" in time) {
+      return { problem: own ? `${name}: ${time.problem}` : time.problem };
+    }
+    publications.push({
+      channel_id: id,
+      ...(body !== undefined && { body }),
+      ...(time && { planned_at: time.plannedAt }),
+    });
+  }
+  return { request: { body: draft.body, publications } };
+}
+
+export function submitLabel(
+  { timing, timings: own }: Pick<Draft, "timing" | "timings">,
+  channels: { id: string }[],
+): string {
+  const timings = channels.length ? channels.map(({ id }) => own[id] ?? timing) : [timing];
+  if (timings.every(({ when }) => when === "now")) return "Publish now";
+  return timings.some(({ when }) => when === "now") ? "Publish and schedule" : "Schedule";
+}
+
 /** Creates publications in one organization, through `useApi` or `callApi`. */
 export function sendCreate(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,
@@ -155,13 +220,15 @@ export function sendCreate(
 ) {
   return async (key: string, request: PublicationRequest): Promise<Sent> => {
     const sent = await answer(() =>
-      api<Publication>(`/v1/orgs/${organizationId}/publications`, {
+      api<{ publications: Publication[] }>(`/v1/orgs/${organizationId}/publications/batch`, {
         method: "POST",
         body: request,
         headers: { "idempotency-key": key },
       }),
     );
-    return sent.kind === "answered" ? { kind: "created", publication: sent.value } : sent;
+    return sent.kind === "answered"
+      ? { kind: "created", publications: sent.value.publications }
+      : sent;
   };
 }
 
@@ -340,7 +407,8 @@ const REFUSED: Record<string, string> = {
   not_found: "Postwhere could not find it in this organization. Reload the page.",
   invalid_body:
     "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
-  channel_not_found: "That channel is no longer in this organization. Reload the page.",
+  channel_not_found:
+    "A chosen channel is no longer in this organization, so nothing was created. Reload the page.",
   state_conflict:
     "It had already moved on, so that could no longer be done. The list shows where it is now.",
 };
