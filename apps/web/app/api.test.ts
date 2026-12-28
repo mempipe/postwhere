@@ -87,29 +87,30 @@ describe("answer", () => {
 
 describe("sendCreate", () => {
   test("sends the key as Idempotency-Key, and the request as JSON", async () => {
-    const requests = serve(() => Response.json(publication, { status: 201 }));
-    const sent = await sendCreate(api, "org_01")("k".repeat(22), {
-      channel_id: "chn_01",
-      body: "Hello",
-    });
-    assert.deepEqual(sent, { kind: "created", publication });
+    const requests = serve(() => Response.json({ publications: [publication] }, { status: 201 }));
+    const request = { body: "Hello", publications: [{ channel_id: "chn_01" }] };
+    const sent = await sendCreate(api, "org_01")("k".repeat(22), request);
+    assert.deepEqual(sent, { kind: "created", publications: [publication] });
+    assert.equal(requests[0].url, "http://api.test/v1/orgs/org_01/publications/batch");
     assert.equal(requests[0].headers.get("idempotency-key"), "k".repeat(22));
     assert.equal(requests[0].headers.get("authorization"), "Bearer token");
-    assert.deepEqual(await requests[0].json(), { channel_id: "chn_01", body: "Hello" });
+    assert.deepEqual(await requests[0].json(), request);
   });
 
   test("after an unreadable answer to a committed create, sending again reuses the key and finds one publication", async () => {
-    // API stores one publication per key, as 00002 D13 says, and answers it again.
+    // API stores what a key created, as 00023 D1 says, and answers it again.
     const stored = new Map<string, Publication>();
     let reads = 0;
     const requests = serve((request) => {
       const key = request.headers.get("idempotency-key")!;
       if (!stored.has(key)) stored.set(key, { ...publication, id: `pub_0${stored.size + 1}` });
       reads += 1;
-      return reads === 1 ? truncated(201) : Response.json(stored.get(key), { status: 201 });
+      return reads === 1
+        ? truncated(201)
+        : Response.json({ publications: [stored.get(key)] }, { status: 201 });
     });
     const submitter = new Submitter(sendCreate(api, "org_01"));
-    const request = { channel_id: "chn_01", body: "Hello" };
+    const request = { body: "Hello", publications: [{ channel_id: "chn_01" }] };
 
     const first = await submitter.submit(request);
     assert.equal(first?.kind, "unconfirmed");

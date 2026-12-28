@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { answer } from "./api";
 import { useApi } from "./api-client";
@@ -12,19 +12,23 @@ import {
   channelsIn,
   chronological,
   describeState,
-  draftChannel,
+  draftChannels,
   formatTime,
   loadThrough,
   merged,
   plannedAt,
   problemOf,
+  publicationRequest,
+  type Draft,
   type Page,
   type Publication,
   type PublicationAttempt,
   type PublicationRequest,
   type Scheduler,
+  type Timing,
   schedulerWarning,
   sendCreate,
+  submitLabel,
 } from "./publishing";
 
 // Worker looks for due work every 5 seconds, so a publication sent now shows
@@ -141,9 +145,9 @@ export function Publications({
     }
   }
 
-  function show(publication: Publication) {
+  function show(created: Publication[]) {
     changes.current++;
-    setPublications((loaded) => merged(loaded ?? [], [publication]));
+    setPublications((loaded) => merged(loaded ?? [], created));
   }
 
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
@@ -176,7 +180,7 @@ export function Publications({
               publication={publication}
               channel={handles.get(publication.channel_id)}
               onChanged={(changed) => {
-                if (changed) show(changed);
+                if (changed) show([changed]);
                 refresh();
               }}
             />
@@ -202,6 +206,8 @@ function ErrorLine({ problem }: { problem: string | null }) {
   ) : null;
 }
 
+const NOW: Timing = { when: "now", local: "" };
+
 function Compose({
   organizationId,
   list,
@@ -209,7 +215,7 @@ function Compose({
 }: {
   organizationId: string;
   list: ChannelList;
-  onCreated: (publication: Publication) => void;
+  onCreated: (publications: Publication[]) => void;
 }) {
   const api = useApi();
   const [submitter] = useState(() => new Submitter(sendCreate(api, organizationId)));
@@ -217,20 +223,25 @@ function Compose({
   const profile = list.profiles.find(({ id }) => id === profileId);
   const offered = channelsIn(list.channels, profile);
   const channels = offered.filter(({ status }) => status === "active");
-  const [channelId, setChannelId] = useState<string>();
-  const [body, setBody] = useState("");
-  const channel = draftChannel(channels, channelId, body, profileId !== "" && !profile);
+  const [picked, setPicked] = useState<string[]>([]);
   // A channel outside the chosen profile is forgotten, so it cannot come back
   // unasked. One that only lost access is not, because it may be connected again.
-  if (channelId && !offered.some(({ id }) => id === channelId)) setChannelId(undefined);
-  const [when, setWhen] = useState<"now" | "later">("now");
-  const [local, setLocal] = useState("");
+  const held = picked.filter((id) => offered.some((channel) => channel.id === id));
+  if (held.length !== picked.length) setPicked(held);
+  const targets = draftChannels(channels, held);
+  const blocked = offered.filter(
+    ({ id, status }) => status !== "active" && (profile || held.includes(id)),
+  );
+  const [draft, setDraft] = useState<Draft>({ body: "", timing: NOW, bodies: {}, timings: {} });
+  const timings = targets.map(({ id }) => draft.timings[id] ?? draft.timing);
   const [sending, setSending] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const chosen = when === "later" && local ? plannedAt(local, new Date()) : null;
+
+  function change(changed: Partial<Draft>) {
+    setDraft((draft) => ({ ...draft, ...changed }));
+  }
 
   async function send(request: PublicationRequest) {
     setSending(true);
@@ -242,14 +253,16 @@ function Compose({
     setSending(false);
     if (sent.kind === "created") {
       setUnconfirmed(null);
-      setBody("");
-      setLocal("");
+      change({ body: "", timing: { ...draft.timing, local: "" }, bodies: {}, timings: {} });
+      const [first, ...others] = sent.publications;
       setDone(
-        request.planned_at
-          ? `Scheduled for ${formatTime(sent.publication.planned_at)}.`
-          : "Sent to be published now. The list shows when it goes out.",
+        others.length
+          ? `Created ${sent.publications.length} publications. The list shows when each one goes out.`
+          : request.publications[0].planned_at
+            ? `Scheduled for ${formatTime(first.planned_at)}.`
+            : "Sent to be published now. The list shows when it goes out.",
       );
-      onCreated(sent.publication);
+      onCreated(sent.publications);
     } else if (sent.kind === "unconfirmed") {
       setUnconfirmed(sent.reason);
     } else {
@@ -261,21 +274,13 @@ function Compose({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!channel) return;
-    if (!body.trim()) {
-      setProblem("Write some text to publish.");
-      return;
-    }
-    const request: PublicationRequest = { channel_id: channel.id, body };
-    if (when === "later") {
-      const time = plannedAt(local, new Date());
-      if ("problem" in time) {
-        setProblem(time.problem);
-        return;
-      }
-      request.planned_at = time.plannedAt;
-    }
-    send(request);
+    const read = publicationRequest(
+      draft,
+      targets.map((channel) => ({ id: channel.id, name: accountOf(channel) })),
+      new Date(),
+    );
+    if ("problem" in read) setProblem(read.problem);
+    else send(read.request);
   }
 
   function resend() {
@@ -318,92 +323,79 @@ function Compose({
         <label>
           Text
           <textarea
-            value={body}
+            value={draft.body}
             required
             rows={4}
             onChange={(event) => {
-              setBody(event.target.value);
-              // The text now belongs to the channel shown, even if that was the default.
-              if (channel) setChannelId(channel.id);
+              change({ body: event.target.value });
+              // The text now belongs to the channel shown, even if nobody picked it.
+              if (!held.length) setPicked(targets.map(({ id }) => id));
             }}
           />
         </label>
-        <label>
-          Channel
+        <fieldset className="stack tight">
+          <legend>Channels</legend>
           {!channels.length ? (
             <span className="value">None can publish</span>
-          ) : channel && channels.length === 1 ? (
-            <span className="value">{accountOf(channel)}</span>
+          ) : channels.length === 1 && targets.length === 1 ? (
+            <span className="value">{accountOf(targets[0])}</span>
           ) : (
-            <select
-              value={channel?.id ?? ""}
-              required
-              onChange={(event) => setChannelId(event.target.value)}
-            >
-              {!channel && (
-                <option value="" disabled>
-                  Choose where to publish this
-                </option>
-              )}
-              {channels.map((channel) => (
-                <option key={channel.id} value={channel.id}>
-                  {accountOf(channel)}
-                </option>
-              ))}
-            </select>
+            channels.map((channel) => (
+              <label key={channel.id} className="value">
+                <input
+                  type="checkbox"
+                  checked={held.includes(channel.id)}
+                  onChange={(event) =>
+                    setPicked(
+                      event.target.checked
+                        ? [...held, channel.id]
+                        : held.filter((id) => id !== channel.id),
+                    )
+                  }
+                />
+                {accountOf(channel)}
+              </label>
+            ))
           )}
-        </label>
-        {profile &&
-          offered
-            .filter(({ status }) => status !== "active")
-            .map((channel) => (
-              <p key={channel.id} className="channel error">
-                {accountOf(channel)}: {STATUS[channel.status]}
-              </p>
-            ))}
-        <div className="choices" role="radiogroup" aria-label="When to publish">
-          <label>
-            <input
-              type="radio"
-              name="when"
-              checked={when === "now"}
-              onChange={() => setWhen("now")}
-            />
-            Publish now
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="when"
-              checked={when === "later"}
-              onChange={() => setWhen("later")}
-            />
-            Schedule for a time
-          </label>
-        </div>
-        {when === "later" && (
-          <label>
-            Date and time, in {zone}
-            <input
-              type="datetime-local"
-              value={local}
-              required
-              onChange={(event) => setLocal(event.target.value)}
-            />
-            {chosen && "plannedAt" in chosen && (
-              <span>Goes out {formatTime(chosen.plannedAt)}.</span>
-            )}
-          </label>
+          {targets.length < channels.length && channels.length > 1 && (
+            <div>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setPicked([...held, ...channels.map(({ id }) => id)])}
+              >
+                Choose all {channels.length}
+              </button>
+            </div>
+          )}
+          {blocked.map((channel) => (
+            <p key={channel.id} className="channel error">
+              {accountOf(channel)}: {STATUS[channel.status]}
+            </p>
+          ))}
+        </fieldset>
+        <TimingFields timing={draft.timing} onChange={(timing) => change({ timing })} />
+        {(targets.length > 1 ||
+          targets.some(({ id }) => id in draft.bodies || id in draft.timings)) && (
+          <fieldset className="stack tight">
+            <legend>What each channel gets</legend>
+            <ul className="list">
+              {targets.map((channel) => (
+                <ChannelDraft key={channel.id} channel={channel} draft={draft} onChange={change} />
+              ))}
+            </ul>
+          </fieldset>
         )}
         <div>
-          <button type="submit">{when === "now" ? "Publish now" : "Schedule"}</button>
+          <button type="submit">{submitLabel(timings)}</button>
         </div>
       </fieldset>
       {unconfirmed !== null && (
         <div className="notice" role="alert">
           <p>
-            Postwhere did not confirm this publication, so it may have been created. Send it again
-            to find out: Postwhere answers with the first one instead of creating a second.
+            Postwhere did not confirm this, so it may have been created, for every channel or for
+            none. Send it again to find out: Postwhere answers with what it created the first time
+            instead of creating it twice.
           </p>
           <p className="muted">{unconfirmed}</p>
           <div className="row">
@@ -422,6 +414,121 @@ function Compose({
       <ErrorLine problem={problem} />
       {done && <p className="muted">{done}</p>}
     </form>
+  );
+}
+
+function TimingFields({
+  timing,
+  onChange,
+}: {
+  timing: Timing;
+  onChange: (timing: Timing) => void;
+}) {
+  const name = useId();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const chosen =
+    timing.when === "later" && timing.local ? plannedAt(timing.local, new Date()) : null;
+  return (
+    <>
+      <div className="choices" role="radiogroup" aria-label="When to publish">
+        <label>
+          <input
+            type="radio"
+            name={name}
+            checked={timing.when === "now"}
+            onChange={() => onChange({ ...timing, when: "now" })}
+          />
+          Publish now
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={name}
+            checked={timing.when === "later"}
+            onChange={() => onChange({ ...timing, when: "later" })}
+          />
+          Schedule for a time
+        </label>
+      </div>
+      {timing.when === "later" && (
+        <label>
+          Date and time, in {zone}
+          <input
+            type="datetime-local"
+            value={timing.local}
+            onChange={(event) => onChange({ ...timing, local: event.target.value })}
+          />
+          {chosen && "plannedAt" in chosen && <span>Goes out {formatTime(chosen.plannedAt)}.</span>}
+        </label>
+      )}
+    </>
+  );
+}
+
+/** One channel's exact text and time, each shared until the operator changes it. */
+function ChannelDraft({
+  channel: { id, ...channel },
+  draft,
+  onChange,
+}: {
+  channel: Channel;
+  draft: Draft;
+  onChange: (changed: Partial<Draft>) => void;
+}) {
+  const name = accountOf({ id, ...channel });
+  const { [id]: body, ...otherBodies } = draft.bodies;
+  const { [id]: timing, ...otherTimings } = draft.timings;
+  const time = draft.timing.when === "later" ? plannedAt(draft.timing.local, new Date()) : null;
+  return (
+    <li className="publication">
+      <strong>{name}</strong>
+      {body === undefined ? (
+        <p className={draft.body ? "body" : "muted"}>{draft.body || "No text yet."}</p>
+      ) : (
+        <textarea
+          aria-label={`Text for ${name}`}
+          value={body}
+          rows={4}
+          onChange={(event) => onChange({ bodies: { ...otherBodies, [id]: event.target.value } })}
+        />
+      )}
+      {timing ? (
+        <TimingFields
+          timing={timing}
+          onChange={(timing) => onChange({ timings: { ...otherTimings, [id]: timing } })}
+        />
+      ) : (
+        <p className="muted">
+          {!time
+            ? "Goes out now."
+            : "plannedAt" in time
+              ? `Goes out ${formatTime(time.plannedAt)}.`
+              : "No time yet."}
+        </p>
+      )}
+      <div className="row tight">
+        <button
+          type="button"
+          className="ghost"
+          onClick={() =>
+            onChange({
+              bodies: body === undefined ? { ...otherBodies, [id]: draft.body } : otherBodies,
+            })
+          }
+        >
+          {body === undefined ? "Change text" : "Use the shared text"}
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() =>
+            onChange({ timings: timing ? otherTimings : { ...otherTimings, [id]: draft.timing } })
+          }
+        >
+          {timing ? "Use the shared time" : "Change time"}
+        </button>
+      </div>
+    </li>
   );
 }
 

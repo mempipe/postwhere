@@ -7,15 +7,18 @@ import {
   chronological,
   describeState,
   channelsIn,
-  draftChannel,
+  draftChannels,
   formatTime,
   loadThrough,
   merged,
   newIdempotencyKey,
   plannedAt,
   problemOf,
+  publicationRequest,
   schedulerWarning,
+  submitLabel,
   withProfile,
+  type Draft,
   type Page,
   type Publication,
   type Sent,
@@ -53,7 +56,7 @@ describe("newIdempotencyKey", () => {
 });
 
 describe("Submitter", () => {
-  const request = { channel_id: "chn_01", body: "Hello" };
+  const request = { body: "Hello", publications: [{ channel_id: "chn_01" }] };
 
   function recorder(answers: Sent[]) {
     const calls: { key: string; request: object }[] = [];
@@ -79,20 +82,20 @@ describe("Submitter", () => {
     const first = submitter.submit(request);
     const second = submitter.submit(request);
     assert.equal(calls.length, 1);
-    answer({ kind: "created", publication: created });
-    assert.deepEqual(await first, { kind: "created", publication: created });
+    answer({ kind: "created", publications: [created] });
+    assert.deepEqual(await first, { kind: "created", publications: [created] });
     assert.equal(await second, null);
   });
 
   test("an unconfirmed submission is sent again with its key and its first request", async () => {
     const { calls, send } = recorder([
       { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "created", publication: created },
+      { kind: "created", publications: [created] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
     assert.deepEqual(submitter.unconfirmed, request);
-    await submitter.submit({ channel_id: "chn_01", body: "Edited meanwhile" });
+    await submitter.submit({ ...request, body: "Edited meanwhile" });
     assert.equal(calls[1].key, calls[0].key);
     assert.deepEqual(calls[1].request, request);
     assert.equal(submitter.unconfirmed, null);
@@ -101,7 +104,7 @@ describe("Submitter", () => {
   test("a refused submission created nothing, so the next one takes a new key", async () => {
     const { calls, send } = recorder([
       { kind: "refused", status: 422, code: "invalid_body" },
-      { kind: "created", publication: created },
+      { kind: "created", publications: [created] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -114,7 +117,7 @@ describe("Submitter", () => {
     const { calls, send } = recorder([
       { kind: "unconfirmed", reason: "Failed to fetch" },
       { kind: "refused", status: 401, code: "unauthorized" },
-      { kind: "created", publication: created },
+      { kind: "created", publications: [created] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -127,8 +130,8 @@ describe("Submitter", () => {
 
   test("a created publication ends its key, so the next submission is a new publication", async () => {
     const { calls, send } = recorder([
-      { kind: "created", publication: created },
-      { kind: "created", publication: created },
+      { kind: "created", publications: [created] },
+      { kind: "created", publications: [created] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -139,15 +142,15 @@ describe("Submitter", () => {
   test("discarding an unconfirmed submission lets the next one start over", async () => {
     const { calls, send } = recorder([
       { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "created", publication: created },
+      { kind: "created", publications: [created] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
     submitter.discard();
     assert.equal(submitter.unconfirmed, null);
-    await submitter.submit({ channel_id: "chn_01", body: "Another" });
+    await submitter.submit({ ...request, body: "Another" });
     assert.notEqual(calls[1].key, calls[0].key);
-    assert.deepEqual(calls[1].request, { channel_id: "chn_01", body: "Another" });
+    assert.deepEqual(calls[1].request, { ...request, body: "Another" });
   });
 });
 
@@ -417,28 +420,119 @@ describe("schedulerWarning", () => {
   });
 });
 
-describe("draftChannel", () => {
+describe("draftChannels", () => {
   const a = { id: "chn_a" };
   const b = { id: "chn_b" };
 
-  test("offers the first channel while nothing is written", () => {
-    assert.equal(draftChannel([a, b], undefined, ""), a);
-    assert.equal(draftChannel([b], "chn_a", ""), b);
-    assert.equal(draftChannel([], undefined, ""), undefined);
+  test("needs no choice while one channel can publish", () => {
+    assert.deepEqual(draftChannels([a], []), [a]);
+    assert.deepEqual(draftChannels([], []), []);
   });
 
-  test("keeps the text on its channel when another connects", () => {
-    assert.equal(draftChannel([a, b], "chn_b", "for b"), b);
-  });
-
-  test("offers no channel in place of a deleted profile's", () => {
-    assert.equal(draftChannel([a, b], undefined, "", true), undefined);
-    assert.equal(draftChannel([a, b], "chn_b", "", true), b, "a chosen channel stays");
+  test("chooses none of several for the operator", () => {
+    assert.deepEqual(draftChannels([a, b], []), []);
+    assert.deepEqual(draftChannels([a, b], ["chn_b"]), [b]);
+    assert.deepEqual(draftChannels([a, b], ["chn_b", "chn_a"]), [a, b], "in the list's order");
   });
 
   test("moves no text to another channel when its own can no longer publish", () => {
-    assert.equal(draftChannel([b], "chn_a", "for a"), undefined);
-    assert.equal(draftChannel([a, b], "chn_a", "for a"), a, "it returns once reconnected");
+    assert.deepEqual(draftChannels([b], ["chn_a"]), []);
+    assert.deepEqual(draftChannels([a, b], ["chn_a"]), [a], "it returns once reconnected");
+  });
+});
+
+describe("publicationRequest", () => {
+  const now = new Date("2026-11-18T12:00:00Z");
+  const help = { id: "chn_help", name: "@help on Threads" };
+  const news = { id: "chn_news", name: "@news on Mastodon" };
+  const draft: Draft = {
+    body: "News",
+    timing: { when: "now", local: "" },
+    bodies: {},
+    timings: {},
+  };
+  const later = (local: string) => ({ when: "later" as const, local });
+
+  test("gives every channel the shared text and time", () => {
+    assert.deepEqual(publicationRequest(draft, [help, news], now), {
+      request: {
+        body: "News",
+        publications: [{ channel_id: "chn_help" }, { channel_id: "chn_news" }],
+      },
+    });
+    const planned_at = "2026-11-19T14:00:00.000Z";
+    assert.deepEqual(
+      publicationRequest({ ...draft, timing: later("2026-11-19T09:00") }, [help, news], now),
+      {
+        request: {
+          body: "News",
+          publications: [
+            { channel_id: "chn_help", planned_at },
+            { channel_id: "chn_news", planned_at },
+          ],
+        },
+      },
+    );
+  });
+
+  test("changes the text or the time of one channel alone", () => {
+    const own: Draft = {
+      ...draft,
+      timing: later("2026-11-19T09:00"),
+      bodies: { chn_help: "Shorter" },
+      timings: { chn_news: { when: "now", local: "" } },
+    };
+    assert.deepEqual(publicationRequest(own, [help, news], now), {
+      request: {
+        body: "News",
+        publications: [
+          { channel_id: "chn_help", body: "Shorter", planned_at: "2026-11-19T14:00:00.000Z" },
+          { channel_id: "chn_news" },
+        ],
+      },
+    });
+  });
+
+  test("ignores what was written for a channel no longer chosen", () => {
+    const own = { ...draft, bodies: { chn_news: " " }, timings: { chn_news: later("") } };
+    assert.deepEqual(publicationRequest(own, [help], now), {
+      request: { body: "News", publications: [{ channel_id: "chn_help" }] },
+    });
+  });
+
+  test("ignores a shared time that no chosen channel uses", () => {
+    const own = { ...draft, timing: later(""), timings: { chn_help: draft.timing } };
+    assert.deepEqual(publicationRequest(own, [help], now), {
+      request: { body: "News", publications: [{ channel_id: "chn_help" }] },
+    });
+  });
+
+  test("says what is missing, and for which channel", () => {
+    const problem = (changed: Partial<Draft>, channels = [help, news]) => {
+      const read = publicationRequest({ ...draft, ...changed }, channels, now);
+      return "problem" in read ? read.problem : null;
+    };
+    assert.match(problem({}, []) ?? "", /Choose at least one channel/);
+    assert.match(problem({ body: " " }) ?? "", /^Write some text/);
+    assert.match(problem({ timing: later("2026-11-17T09:00") }) ?? "", /^That time has passed/);
+    assert.match(
+      problem({ bodies: { chn_news: " " } }) ?? "",
+      /^@news on Mastodon: Write some text/,
+    );
+    assert.match(
+      problem({ timings: { chn_help: later("") } }) ?? "",
+      /^@help on Threads: Choose a date/,
+    );
+  });
+});
+
+describe("submitLabel", () => {
+  test("says whether anything goes out now", () => {
+    const now = { when: "now" as const, local: "" };
+    const later = { when: "later" as const, local: "" };
+    assert.equal(submitLabel([now, now]), "Publish now");
+    assert.equal(submitLabel([later]), "Schedule");
+    assert.equal(submitLabel([now, later]), "Publish and schedule");
   });
 });
 
@@ -455,11 +549,6 @@ describe("channelsIn", () => {
     assert.deepEqual(channelsIn(all, marketing), [shared, news]);
     assert.deepEqual(channelsIn(all, { channel_ids: [] }), []);
     assert.deepEqual(channelsIn(all, undefined), all);
-  });
-
-  test("moves no text to another channel when the profile changes", () => {
-    assert.equal(draftChannel(channelsIn(all, marketing), "chn_help", "for help"), undefined);
-    assert.equal(draftChannel(channelsIn(all, marketing), "chn_shared", "for shared"), shared);
   });
 });
 
