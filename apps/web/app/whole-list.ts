@@ -9,6 +9,8 @@ export interface WholeList<T> {
   problem: string | null;
   /** Answers the list, or null when it could not be loaded. */
   refresh: () => Promise<T[] | null>;
+  /** Shows a change API confirmed, then loads the list again. */
+  change: (update: (items: T[]) => T[]) => void;
 }
 
 /**
@@ -46,5 +48,14 @@ export function useWholeList<T>(path: string, field: string, name: string): Whol
     }
   }, [api, path, field, name]);
 
-  return { loaded, problem, refresh };
+  const change = useCallback(
+    (update: (items: T[]) => T[]) => {
+      setLoaded((items) => items && update(items));
+      // An answer still on its way may predate the change. This overtakes it.
+      refresh();
+    },
+    [refresh],
+  );
+
+  return { loaded, problem, refresh, change };
 }

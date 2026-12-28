@@ -37,5 +37,10 @@ Proposed: awaiting operator approval.
 "Record a post" is above the organization's chronological list. A record appears in that list by the time the post went live, among the publications. It is labelled "Reported by hand", never "Published". It names who reported it, and says that Postwhere did not publish the post and has not checked it.
 
 - **Who reported it.** API stores the member's user id and answers with it. Web finds the name in the organization's members, which the page already has from Auth. API cannot read names, because Auth grants it only membership ([00001 D2](../00001-infrastructure/spec.md)). A record of someone who has left stays, and says that the reporter is not listed under Members, without the name.
-- **Loading.** Records load whole, when the page opens, on return to it and on request, as drafts do. The 10-second refresh leaves them out, because a record does not change on its own. If they cannot be loaded, the page says so and still shows the publications.
+- **Loading.** Records load whole, whenever the publications do, the 10-second refresh included. A teammate who has the page open therefore sees a new record. The two load apart, so neither hides the other when it fails. The page says when the list is not complete, because something is still loading or could not be loaded. A record that API saved or removed shows as such at once.
 - **My view.** It stays a schedule of what Postwhere publishes, and says where records are. The [reminders of 00020](../00020-manual-reminders/intent.md) belong in a schedule, so that pipeline decides how manual work appears there.
+
+Tolerated:
+
+- Publications load 100 at a time, and records load whole. An old record can therefore stand below a gap until "Show older" fills it. Hiding the record until then would hide what the member came to find.
+- A member who joined after the page loaded its member list is not named yet. The name appears when the page loads that list again, on return to it.

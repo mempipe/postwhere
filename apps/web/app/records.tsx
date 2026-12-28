@@ -10,6 +10,7 @@ import {
   type ManualRecord,
   type RecordDraft,
 } from "./publishing";
+import type { WholeList } from "./whole-list";
 
 // The platforms in docs/product.md. Any other name can be typed.
 const NETWORKS = [
@@ -25,12 +26,11 @@ const NETWORKS = [
 
 interface Props {
   organizationId: string;
-  /** Loads the records again. */
-  refresh: () => Promise<unknown>;
+  records: WholeList<ManualRecord>;
 }
 
 /** Records a post somebody made outside Postwhere. */
-export function RecordPost({ organizationId, refresh }: Props) {
+export function RecordPost({ organizationId, records }: Props) {
   const api = useApi();
   const [draft, setDraft] = useState<RecordDraft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -54,12 +54,14 @@ export function RecordPost({ organizationId, refresh }: Props) {
         body: read.request,
       }),
     );
-    await refresh();
     setSaving(false);
     if (sent.kind === "answered") {
+      const { value } = sent;
       setDraft(null);
-      setDone(`Recorded. The list shows it at ${formatTime(sent.value.published_at)}.`);
+      setDone(`Recorded, as live at ${formatTime(value.published_at)}.`);
+      records.change((items) => [value, ...items.filter(({ id }) => id !== value.id)]);
     } else {
+      records.refresh();
       setProblem(
         sent.kind === "unconfirmed"
           ? `Postwhere did not confirm that this was recorded. Look for it in the list before you record it again. (${sent.reason})`
@@ -182,7 +184,7 @@ export function RecordItem({
   organizationId,
   record,
   reporter,
-  refresh,
+  records,
 }: Props & {
   record: ManualRecord;
   /** Undefined for someone who is not in the member list. */
@@ -201,10 +203,14 @@ export function RecordItem({
         method: "DELETE",
       }),
     );
-    if (sent.kind !== "answered") setProblem(problemOf(sent));
-    await refresh();
     setRemoving(false);
     setConfirming(false);
+    if (sent.kind === "answered") {
+      records.change((items) => items.filter(({ id }) => id !== record.id));
+    } else {
+      setProblem(problemOf(sent));
+      records.refresh();
+    }
   }
 
   return (

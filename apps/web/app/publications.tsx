@@ -160,15 +160,18 @@ export function Publications({
     }
   }, [api, fetchPage, organizationId, reloadChannels]);
 
-  // The timer leaves drafts out: API refuses an open one that changed, per
-  // 00017 D4. It leaves records out too: none changes on its own.
-  const refreshAll = useCallback(() => {
+  const refreshHistory = useCallback(() => {
     refresh();
-    refreshDrafts();
     refreshRecords();
-  }, [refresh, refreshDrafts, refreshRecords]);
+  }, [refresh, refreshRecords]);
 
-  useAutoRefresh(refreshAll, refresh, publications?.some(canStillGoOut) ?? false);
+  // The timer leaves drafts out: API refuses an open one that changed, per 00017 D4.
+  const refreshAll = useCallback(() => {
+    refreshHistory();
+    refreshDrafts();
+  }, [refreshHistory, refreshDrafts]);
+
+  useAutoRefresh(refreshAll, refreshHistory, publications?.some(canStillGoOut) ?? false);
 
   async function loadOlder() {
     const cursor = shownThrough.current;
@@ -194,6 +197,7 @@ export function Publications({
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
   const entries = chronological([...(publications ?? []), ...(records.loaded ?? [])]);
+  const loading = (!publications && !problem) || (!records.loaded && !records.problem);
 
   return (
     <section className="card">
@@ -220,9 +224,10 @@ export function Publications({
       )}
       <h3>Chronological list</h3>
       <p className="muted">Latest time first. Times are in your browser's time zone.</p>
-      <RecordPost organizationId={organizationId} refresh={refreshRecords} />
+      <RecordPost organizationId={organizationId} records={records} />
       <ErrorLine problem={problem} />
       <ErrorLine problem={records.problem} />
+      {loading && <p className="muted">Loading. This list is not complete yet.</p>}
       {entries.length ? (
         <ul className="list">
           {entries.map((entry) =>
@@ -232,7 +237,7 @@ export function Publications({
                 organizationId={organizationId}
                 record={entry}
                 reporter={members.find(({ userId }) => userId === entry.reported_by)?.user.name}
-                refresh={refreshRecords}
+                records={records}
               />
             ) : (
               <PublicationItem

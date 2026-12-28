@@ -376,6 +376,7 @@ p.channel {
 .publication .head {
   display: flex;
   flex-wrap: wrap;
+  overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
 }
