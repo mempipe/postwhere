@@ -475,7 +475,7 @@ function TimingFields({
   onChange,
 }: {
   timing: Timing;
-  now: Date;
+  now?: Date;
   onChange: (timing: Timing) => void;
 }) {
   const name = useId();
@@ -681,7 +681,6 @@ function PublicationItem({
       : null;
   const form = {
     publication,
-    opened,
     moved,
     acting,
     send,
@@ -757,8 +756,6 @@ const FIX_LABEL: Record<Fix, string> = {
 
 interface FixFormProps {
   publication: Publication;
-  /** The publication as it was when the form was opened. */
-  opened: Publication;
   /** It left the state the form was opened for. */
   moved: boolean;
   acting: boolean;
@@ -811,7 +808,7 @@ function FixForm({
   );
 }
 
-function ChangeForm({ publication, opened, moved, acting, send, setProblem, close }: FixFormProps) {
+function ChangeForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
   const [touched, setTouched] = useState<{ body?: string; local?: string }>({});
 
   async function save() {
@@ -819,7 +816,10 @@ function ChangeForm({ publication, opened, moved, acting, send, setProblem, clos
     if ("problem" in read) setProblem(read.problem);
     else if (!read.edit) close();
     else {
-      await send({ method: "PATCH", body: { ...read.edit, expected_state: opened.state } });
+      await send({
+        method: "PATCH",
+        body: { ...read.edit, expected_revision: publication.revision },
+      });
     }
   }
 
@@ -848,7 +848,7 @@ function ChangeForm({ publication, opened, moved, acting, send, setProblem, clos
   );
 }
 
-function RetryForm({ publication, opened, moved, acting, send, setProblem, close }: FixFormProps) {
+function RetryForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
   const [typed, setTyped] = useState<string>();
   const body = typed ?? publication.body;
   const [timing, setTiming] = useState<Timing>({ when: "now", local: "" });
@@ -866,16 +866,20 @@ function RetryForm({ publication, opened, moved, acting, send, setProblem, close
     const again = retryRequest(timing, now);
     if ("problem" in text) return setProblem(text.problem);
     if ("problem" in again) return setProblem(again.problem);
-    // The text shown is always saved first, because the retry sends the stored one.
+    // Saved even when untouched: an earlier press that took effect unseen is
+    // then refused here, and one still on its way is refused when it arrives.
     const saved = await send(
-      { method: "PATCH", body: { ...text.edit, expected_state: opened.state } },
+      { method: "PATCH", body: { ...text.edit, expected_revision: publication.revision } },
       "",
       false,
     );
-    // An earlier press may have sent it already, and it failed again since.
-    if (!saved || movedOn(opened, saved)) return;
+    if (!saved) return;
     await send(
-      { method: "POST", body: again.retry, headers: { "idempotency-key": key } },
+      {
+        method: "POST",
+        body: { ...again.retry, expected_revision: saved.revision },
+        headers: { "idempotency-key": key },
+      },
       "/retry",
     );
   }
@@ -896,12 +900,13 @@ function RetryForm({ publication, opened, moved, acting, send, setProblem, close
           onChange={(event) => setTyped(event.target.value)}
         />
       </label>
-      <TimingFields timing={timing} now={new Date()} onChange={changeTiming} />
+      <TimingFields timing={timing} now={moved ? undefined : new Date()} onChange={changeTiming} />
     </FixForm>
   );
 }
 
 function SettleForm({
+  publication,
   account,
   moved,
   acting,
@@ -918,7 +923,10 @@ function SettleForm({
     const read = found ? postAddress(link) : null;
     if (read && "problem" in read) return setProblem(read.problem);
     const body = read ? { outcome: "published", remote_url: read.url } : { outcome: "failed" };
-    await send({ method: "POST", body }, "/resolve");
+    await send(
+      { method: "POST", body: { ...body, expected_revision: publication.revision } },
+      "/resolve",
+    );
   }
 
   return (

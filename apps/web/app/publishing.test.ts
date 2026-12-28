@@ -47,6 +47,7 @@ function publication(fields: Partial<Publication> = {}): Publication {
     deadline: "2026-11-18T10:30:00Z",
     remote_id: null,
     remote_url: null,
+    revision: 1,
     ...fields,
   };
 }
@@ -380,7 +381,7 @@ describe("problemOf", () => {
   test("tells an operator whose action lost the race that the list shows the current state", () => {
     assert.match(
       problemOf({ kind: "refused", status: 409, code: "state_conflict" }),
-      /list shows where it is now/,
+      /list shows it as it is now/,
     );
   });
 

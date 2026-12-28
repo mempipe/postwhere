@@ -23,6 +23,8 @@ export interface Publication {
   deadline: string;
   remote_id: string | null;
   remote_url: string | null;
+  /** Differs after every edit and every change of state, per 00024 D2. */
+  revision: number;
 }
 
 /** One page of the publication list, newest first, per 00002 D14. */
@@ -281,8 +283,8 @@ export function fixFor(state: PublicationState): Fix | null {
 }
 
 /**
- * Whether a publication left the state a form was opened for. Only a retry
- * moves the time of a failed or unknown one, so a new time there is a new
+ * Whether a publication left the state a form was opened for. A retry moves
+ * the time of a failed or unknown one, so a new time there counts as a new
  * failure, even when the state reads the same.
  */
 export function movedOn(opened: Publication, current: Publication): boolean {
@@ -487,8 +489,7 @@ const REFUSED: Record<string, string> = {
     "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
   channel_not_found:
     "A chosen channel is no longer in this organization, so nothing was created. Reload the page.",
-  state_conflict:
-    "It had already moved on, so that could no longer be done. The list shows where it is now.",
+  state_conflict: "It changed before that could be done. The list shows it as it is now.",
 };
 
 /** What to tell the operator about a request API refused or did not confirm. */
