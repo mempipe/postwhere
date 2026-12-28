@@ -765,8 +765,12 @@ async fn resolving_records_what_a_person_found() {
             json!({ "outcome": "posted", "remote_id": "109" }),
         ),
         (
-            "published without a remote id",
+            "published without a remote id or an address",
             json!({ "outcome": "published" }),
+        ),
+        (
+            "only an address a link would run",
+            json!({ "outcome": "published", "remote_url": "javascript:alert(1)" }),
         ),
         (
             "a remote id that is only whitespace",
@@ -853,6 +857,27 @@ async fn resolving_records_what_a_person_found() {
     .await;
     assert_eq!(published["remote_id"], "110");
     assert_eq!(published["remote_url"], Value::Null);
+
+    // 00024 D1: a person who found the post can see its address, not its id.
+    let by_address =
+        insert_publication(&instance.api_db, &organization_id, "outcome_unknown").await;
+    let published = ok_json(
+        resolve(
+            &instance,
+            &organization_id,
+            &token,
+            &by_address,
+            json!({ "outcome": "published", "remote_url": "https://threads.example/@me/post/Ab1" }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(published["state"], "published");
+    assert_eq!(published["remote_id"], Value::Null);
+    assert_eq!(
+        published["remote_url"],
+        "https://threads.example/@me/post/Ab1"
+    );
 
     // A person who confirms nothing was posted can retry it.
     let missed = insert_publication(&instance.api_db, &organization_id, "outcome_unknown").await;
@@ -1161,29 +1186,35 @@ async fn a_published_publication_names_its_post() {
     let owner = instance.sign_up("owner@example.com").await;
     let organization_id = instance.create_organization(&owner, "personal").await;
     let id = insert_publication(&instance.api_db, &organization_id, "scheduled").await;
-    let constraint = async |state: &str, remote_id: Option<&str>| {
-        sqlx::query("UPDATE pipewhere.publication SET state = $2, remote_id = $3 WHERE id = $1")
-            .bind(&id)
-            .bind(state)
-            .bind(remote_id)
-            .execute(&instance.api_db)
-            .await
-            .unwrap_err()
-            .into_database_error()
-            .unwrap()
-            .constraint()
-            .map(str::to_owned)
+    let constraint = async |state: &str, remote_id: Option<&str>, remote_url: Option<&str>| {
+        sqlx::query(
+            "UPDATE pipewhere.publication SET state = $2, remote_id = $3, remote_url = $4
+             WHERE id = $1",
+        )
+        .bind(&id)
+        .bind(state)
+        .bind(remote_id)
+        .bind(remote_url)
+        .execute(&instance.api_db)
+        .await
+        .unwrap_err()
+        .into_database_error()
+        .unwrap()
+        .constraint()
+        .map(str::to_owned)
     };
-    let check = Some("publication_remote_id_check".to_owned());
-    assert_eq!(
-        constraint("published", None).await,
-        check,
-        "published without a remote id"
-    );
-    assert_eq!(
-        constraint("failed", Some("109")).await,
-        check,
-        "a remote id before published"
-    );
+    let check = Some("publication_remote_check".to_owned());
+    let address = Some("https://mastodon.example/@me/109");
+    for (case, state, remote_id, remote_url) in [
+        ("published without a reference", "published", None, None),
+        ("a remote id before published", "failed", Some("109"), None),
+        ("an address before published", "failed", None, address),
+    ] {
+        assert_eq!(
+            constraint(state, remote_id, remote_url).await,
+            check,
+            "{case}"
+        );
+    }
     instance.close().await;
 }

@@ -73,7 +73,8 @@ pub struct Publication {
     /// commit has not started by then fails without publishing.
     deadline: DateTime<Utc>,
     /// The provider's id for the post. Set only when `published`, and never
-    /// changed after.
+    /// changed after. Null when a person settled the outcome by the post's
+    /// address alone.
     #[schema(required = true)]
     remote_id: Option<String>,
     /// The post's address, when known. Set only when `published`, and never
@@ -998,7 +999,7 @@ pub async fn retry_publication(
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ResolutionOutcome {
-    /// A post exists. Send its `remote_id`.
+    /// A post exists. Send its `remote_url`, its `remote_id`, or both.
     Published,
     /// Nothing was posted.
     Failed,
@@ -1008,11 +1009,11 @@ pub enum ResolutionOutcome {
 #[serde(deny_unknown_fields)]
 pub struct Resolution {
     outcome: ResolutionOutcome,
-    /// The provider's id for the post. Required when `outcome` is
-    /// `published`, and refused otherwise.
+    /// The provider's id for the post. Allowed only when `outcome` is
+    /// `published`.
     remote_id: Option<String>,
     /// The post's http or https address. Allowed only when `outcome` is
-    /// `published`.
+    /// `published`, and required there without a `remote_id`.
     remote_url: Option<String>,
 }
 
@@ -1046,10 +1047,18 @@ pub async fn resolve_publication(
     let invalid = ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY);
     let (outcome, remote_id, remote_url) = match (input.outcome, input.remote_id, input.remote_url)
     {
-        // PostgreSQL text cannot hold U+0000.
-        (ResolutionOutcome::Published, Some(remote_id), remote_url)
-            if !remote_id.trim().is_empty() && !remote_id.contains('\0') =>
-        {
+        (ResolutionOutcome::Failed, None, None) => (PublicationState::Failed, None, None),
+        (ResolutionOutcome::Failed, ..) | (ResolutionOutcome::Published, None, None) => {
+            return Err(invalid);
+        }
+        (ResolutionOutcome::Published, remote_id, remote_url) => {
+            // PostgreSQL text cannot hold U+0000.
+            if remote_id
+                .as_ref()
+                .is_some_and(|id| id.trim().is_empty() || id.contains('\0'))
+            {
+                return Err(invalid);
+            }
             // A client shows the address as a link, so a `javascript:` one
             // would run in it. A parsed URL never holds U+0000.
             let remote_url = match remote_url {
@@ -1059,10 +1068,8 @@ pub async fn resolve_publication(
                 },
                 None => None,
             };
-            (PublicationState::Published, Some(remote_id), remote_url)
+            (PublicationState::Published, remote_id, remote_url)
         }
-        (ResolutionOutcome::Failed, None, None) => (PublicationState::Failed, None, None),
-        _ => return Err(invalid),
     };
     if holds_nul(&publication_id) {
         return Err(ApiError::NotFound);
