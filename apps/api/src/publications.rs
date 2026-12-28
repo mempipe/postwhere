@@ -7,7 +7,7 @@ use axum::http::request::Parts;
 use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -188,6 +188,67 @@ impl<S: Send + Sync> FromRequestParts<S> for IdempotencyKey {
     }
 }
 
+/// Stores a request's key with the publication it creates or changes. Answers
+/// the stored publication instead when the key already made this request, per
+/// 00002 D13.
+async fn claim_key(
+    db: &mut PgConnection,
+    organization_id: &str,
+    key: &str,
+    request_hash: &[u8],
+    publication_id: &str,
+) -> Result<Option<String>, ApiError> {
+    // A concurrent insert of the same key waits here until the first
+    // transaction ends, so only one request goes on.
+    let claimed = sqlx::query(
+        "INSERT INTO pipewhere.idempotency_key (organization_id, key, request_hash, publication_id)
+         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+    )
+    .bind(organization_id)
+    .bind(key)
+    .bind(request_hash)
+    .bind(publication_id)
+    .execute(&mut *db)
+    .await?
+    .rows_affected()
+        == 1;
+    if claimed {
+        return Ok(None);
+    }
+    let (stored_hash, stored): (Vec<u8>, String) = sqlx::query_as(
+        "SELECT request_hash, publication_id FROM pipewhere.idempotency_key
+         WHERE organization_id = $1 AND key = $2",
+    )
+    .bind(organization_id)
+    .bind(key)
+    .fetch_one(db)
+    .await?;
+    if stored_hash != request_hash {
+        return Err(ApiError::IdempotencyKeyReused);
+    }
+    Ok(Some(stored))
+}
+
+async fn read_publication(
+    db: impl PgExecutor<'_>,
+    organization_id: &str,
+    publication_id: &str,
+) -> Result<Publication, ApiError> {
+    if holds_nul(publication_id) {
+        return Err(ApiError::NotFound);
+    }
+    sqlx::query_as(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM pipewhere.publication WHERE id = $1 AND organization_id = $2"
+    ))
+    .bind(publication_id)
+    .bind(organization_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or(ApiError::NotFound)
+}
+
 #[utoipa::path(
     post,
     path = "/v1/orgs/{organization_id}/publications",
@@ -238,42 +299,8 @@ pub async fn create_publication(
     };
 
     let mut tx = state.db.begin().await?;
-    // A concurrent insert of the same key waits here until the first
-    // transaction ends, so only one request goes on to create.
-    let claimed = sqlx::query(
-        "INSERT INTO pipewhere.idempotency_key (organization_id, key, request_hash, publication_id)
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
-    )
-    .bind(organization_id)
-    .bind(&key)
-    .bind(&request_hash)
-    .bind(&id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected()
-        == 1;
-    if !claimed {
-        tx.rollback().await?;
-        let (stored_hash, publication_id): (Vec<u8>, String) = sqlx::query_as(
-            "SELECT request_hash, publication_id FROM pipewhere.idempotency_key
-             WHERE organization_id = $1 AND key = $2",
-        )
-        .bind(organization_id)
-        .bind(&key)
-        .fetch_one(&state.db)
-        .await?;
-        if stored_hash != request_hash {
-            return Err(ApiError::IdempotencyKeyReused);
-        }
-        let publication = sqlx::query_as(concat!(
-            "SELECT ",
-            columns!(),
-            " FROM pipewhere.publication WHERE id = $1 AND organization_id = $2"
-        ))
-        .bind(&publication_id)
-        .bind(organization_id)
-        .fetch_one(&state.db)
-        .await?;
+    if let Some(stored) = claim_key(&mut tx, organization_id, &key, &request_hash, &id).await? {
+        let publication = read_publication(&mut *tx, organization_id, &stored).await?;
         return Ok((StatusCode::CREATED, Json(publication)));
     }
 
@@ -407,20 +434,8 @@ pub async fn get_publication(
     caller: OrgCaller,
     Path((_, publication_id)): Path<(String, String)>,
 ) -> Result<Json<Publication>, ApiError> {
-    if holds_nul(&publication_id) {
-        return Err(ApiError::NotFound);
-    }
-    sqlx::query_as(concat!(
-        "SELECT ",
-        columns!(),
-        " FROM pipewhere.publication WHERE id = $1 AND organization_id = $2"
-    ))
-    .bind(&publication_id)
-    .bind(&caller.organization_id)
-    .fetch_optional(&state.db)
-    .await?
-    .map(Json)
-    .ok_or(ApiError::NotFound)
+    let publication = read_publication(&state.db, &caller.organization_id, &publication_id).await?;
+    Ok(Json(publication))
 }
 
 /// How one attempt ended. Each value means what the publication state of the
@@ -761,43 +776,18 @@ pub async fn retry_publication(
     let organization_id = &caller.organization_id;
 
     let mut tx = state.db.begin().await?;
-    // As in create, a concurrent insert of the same key waits here until the
-    // first transaction ends.
-    let claimed = sqlx::query(
-        "INSERT INTO pipewhere.idempotency_key (organization_id, key, request_hash, publication_id)
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+    let stored = claim_key(
+        &mut tx,
+        organization_id,
+        &key,
+        &request_hash,
+        &publication_id,
     )
-    .bind(organization_id)
-    .bind(&key)
-    .bind(&request_hash)
-    .bind(&publication_id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected()
-        == 1;
-    if !claimed {
-        tx.rollback().await?;
-        let (stored_hash, publication_id): (Vec<u8>, String) = sqlx::query_as(
-            "SELECT request_hash, publication_id FROM pipewhere.idempotency_key
-             WHERE organization_id = $1 AND key = $2",
-        )
-        .bind(organization_id)
-        .bind(&key)
-        .fetch_one(&state.db)
-        .await?;
-        if stored_hash != request_hash {
-            return Err(ApiError::IdempotencyKeyReused);
-        }
-        let publication = sqlx::query_as(concat!(
-            "SELECT ",
-            columns!(),
-            " FROM pipewhere.publication WHERE id = $1 AND organization_id = $2"
-        ))
-        .bind(&publication_id)
-        .bind(organization_id)
-        .fetch_one(&state.db)
-        .await?;
-        return Ok(Json(publication));
+    .await?;
+    if let Some(stored) = stored {
+        return Ok(Json(
+            read_publication(&mut *tx, organization_id, &stored).await?,
+        ));
     }
 
     let retried = sqlx::query_as(concat!(
