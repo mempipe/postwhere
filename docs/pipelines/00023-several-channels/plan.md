@@ -4,7 +4,7 @@ Built in one PR, for #104.
 
 ## Steps
 
-1. API: share how create and retry claim an `Idempotency-Key`, without changing what they do. Done.
+1. API: share how create and retry claim an `Idempotency-Key`, so both work the same way. When a create names both an unknown channel and unknown content, it now answers `content_not_found` first. Done.
 2. API: `POST …/publications/batch`, per D1 and D2. Done.
 3. Web: the composer's rules in `publishing.ts`, per D3 and D4, with tests. Done.
 4. Web: the composer. Done.
@@ -16,16 +16,16 @@ Built in one PR, for #104.
 
 ### Commands
 
-Run on macOS, Darwin 27. API and Worker have not changed since `d7611d8`.
+Run on macOS, Darwin 27, at `9c49dcc`.
 
-- `cargo test --workspace --locked --no-fail-fast`, at `d7611d8`: 195 of 196 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan.
-  - `publication_batches.rs`, written first and seen to fail: shared and own text and times, a repeated request, ten requests at once with one key, a key's publications waiting for approval, and refused requests creating nothing.
-- `cargo clippy --workspace --all-targets --locked -- -D warnings`, at `d7611d8`: clean.
-- `pnpm --filter @postwhere/web test` and `typecheck`, at `7d7e98e`: pass.
+- `cargo test --workspace --locked --no-fail-fast`: 195 of 196 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan.
+  - `publication_batches.rs`, written first and seen to fail: shared and own text and times, a repeated request, ten requests at once with one key, and refused requests creating nothing, including one from an API key.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
+- `pnpm --filter @postwhere/web test` and `typecheck`: pass.
 
 ### Browser
 
-Checked at `7d7e98e`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
+Checked at `7d7e98e`, except where a line names `9c49dcc`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
 
 - With one channel, there is nothing to tick and no list. Scheduling works as before.
 - With three, none is ticked. "Choose all" ticks them, and each shows its exact text and time.
@@ -33,6 +33,9 @@ Checked at `7d7e98e`. `pnpm dev` ran from a separate copy of the checkout with i
 - When the answer to a create was lost, the composer said so. "Send again" found the same three publications, and the database held three.
 - Cancelling one publication left the others. So did a failure: a channel sent now failed, and the other stayed scheduled.
 - A ticked channel that lost access was named, nothing took its place, and it was ticked again once connected.
+- Written text stayed with its channels at `9c49dcc`. Switching to another team's profile with one channel, or three of four channels losing access, chose nothing for it.
+- At `9c49dcc`, a create was lost before it reached API. The profile then lost one channel, and another lost access. The locked form still showed both, and "Send again" created exactly those two.
+- At `9c49dcc`, the button followed the shared time before a channel was ticked. Undoing a channel's own text or time cleared its message.
 - A channel that had left the organization refused the whole request. Nothing was created, and the text stayed.
 - Changing the profile kept only the ticks both profiles share. Deleting the chosen profile ticked nothing new.
 - At 380 px, the composer fits with a channel's own text and time open.
