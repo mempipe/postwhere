@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { useAuth } from "../../auth-client";
 import { useApi } from "../../api-client";
-import { Channels, type ChannelList } from "../../channels";
+import { Channels, type ChannelList, type Profile } from "../../channels";
 import { OrganizationCard, type Organization } from "../../members";
+import { Profiles } from "../../profiles";
 import { Publications } from "../../publications";
+import { withProfile } from "../../publishing";
 import { isOwner, manages } from "../../roles";
 import { Claims, ErrorText, Shell, useAction } from "../../ui";
 
@@ -100,7 +102,7 @@ export default function OrganizationPage() {
       <Publishing
         key={organization.id}
         organizationId={organization.id}
-        canConnect={manages(me.role)}
+        canManage={manages(me.role)}
       />
       {isOwner(me.role) ? (
         <ApiKeys organizationId={organization.id} />
@@ -114,34 +116,42 @@ export default function OrganizationPage() {
   );
 }
 
-// One list for both cards, so the composer offers an account as soon as it is
+// One list for the three cards, so the composer offers a channel as soon as it is
 // connected. Publications loads it with every refresh, the first included.
-function Publishing({
-  organizationId,
-  canConnect,
-}: {
-  organizationId: string;
-  canConnect: boolean;
-}) {
+function Publishing({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {
   const api = useApi();
   const [list, setList] = useState<ChannelList | null>(null);
+  // Counts the requests and changes, so an answer that a later one has overtaken
+  // is not shown. It could offer a channel just taken out of a profile.
+  const latest = useRef(0);
   const reload = useCallback(async () => {
-    setList(await api<ChannelList>(`/v1/orgs/${organizationId}/channels`));
+    const request = ++latest.current;
+    const loaded = await api<ChannelList>(`/v1/orgs/${organizationId}/channels`);
+    if (request === latest.current) setList(loaded);
   }, [api, organizationId]);
+
+  function showProfile(id: string, saved?: Profile) {
+    latest.current++;
+    setList((list) => list && { ...list, profiles: withProfile(list.profiles, id, saved) });
+  }
 
   return (
     <>
       <Channels
         organizationId={organizationId}
-        canConnect={canConnect}
+        canConnect={canManage}
         list={list}
         reload={reload}
       />
-      <Publications
-        organizationId={organizationId}
-        channels={list?.channels}
-        reloadChannels={reload}
-      />
+      {list && (
+        <Profiles
+          organizationId={organizationId}
+          canManage={canManage}
+          list={list}
+          onChanged={showProfile}
+        />
+      )}
+      <Publications organizationId={organizationId} list={list} reloadChannels={reload} />
     </>
   );
 }

@@ -6,6 +6,7 @@ import {
   approvalTooLate,
   chronological,
   describeState,
+  channelsIn,
   draftChannel,
   formatTime,
   loadThrough,
@@ -14,6 +15,7 @@ import {
   plannedAt,
   problemOf,
   schedulerWarning,
+  withProfile,
   type Page,
   type Publication,
   type Sent,
@@ -429,8 +431,49 @@ describe("draftChannel", () => {
     assert.equal(draftChannel([a, b], "chn_b", "for b"), b);
   });
 
+  test("offers no channel in place of a deleted profile's", () => {
+    assert.equal(draftChannel([a, b], undefined, "", true), undefined);
+    assert.equal(draftChannel([a, b], "chn_b", "", true), b, "a chosen channel stays");
+  });
+
   test("moves no text to another channel when its own can no longer publish", () => {
     assert.equal(draftChannel([b], "chn_a", "for a"), undefined);
     assert.equal(draftChannel([a, b], "chn_a", "for a"), a, "it returns once reconnected");
+  });
+});
+
+describe("channelsIn", () => {
+  const help = { id: "chn_help" };
+  const shared = { id: "chn_shared" };
+  const news = { id: "chn_news" };
+  const all = [help, shared, news];
+  const support = { channel_ids: ["chn_shared", "chn_help"] };
+  const marketing = { channel_ids: ["chn_shared", "chn_news"] };
+
+  test("shows only the chosen profile's channels, and every channel without one", () => {
+    assert.deepEqual(channelsIn(all, support), [help, shared]);
+    assert.deepEqual(channelsIn(all, marketing), [shared, news]);
+    assert.deepEqual(channelsIn(all, { channel_ids: [] }), []);
+    assert.deepEqual(channelsIn(all, undefined), all);
+  });
+
+  test("moves no text to another channel when the profile changes", () => {
+    assert.equal(draftChannel(channelsIn(all, marketing), "chn_help", "for help"), undefined);
+    assert.equal(draftChannel(channelsIn(all, marketing), "chn_shared", "for shared"), shared);
+  });
+});
+
+describe("withProfile", () => {
+  const help = { id: "prof_1", name: "Help" };
+  const news = { id: "prof_2", name: "News" };
+
+  test("shows a created, a renamed and a deleted profile, by name", () => {
+    const events = { id: "prof_3", name: "Events" };
+    const support = { id: "prof_1", name: "Support" };
+    assert.deepEqual(withProfile([help, news], "prof_3", events), [events, help, news]);
+    assert.deepEqual(withProfile([help, news], "prof_1", support), [news, support]);
+    assert.deepEqual(withProfile([help, news], "prof_1", undefined), [news]);
+    const second = { id: "prof_2", name: "Help" };
+    assert.deepEqual(withProfile([help, second], "prof_1", help), [help, second], "one name");
   });
 });

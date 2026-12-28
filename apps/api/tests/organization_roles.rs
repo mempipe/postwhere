@@ -1,5 +1,5 @@
-//! Only an owner or admin connects a channel or changes the organization's
-//! settings, per 00012 D2 and D3.
+//! Only an owner or admin connects a channel, or changes the organization's
+//! profiles or settings, per 00012 D2 and D3 and 00016 D4.
 
 mod support;
 
@@ -35,6 +35,24 @@ fn actions() -> Vec<Action> {
             path: "/channels/threads/token",
             body: json!({ "access_token": " " }),
             allowed: (StatusCode::UNPROCESSABLE_ENTITY, "invalid_body"),
+        },
+        Action {
+            method: Method::POST,
+            path: "/profiles",
+            body: json!({ "name": " ", "channel_ids": [] }),
+            allowed: (StatusCode::UNPROCESSABLE_ENTITY, "invalid_body"),
+        },
+        Action {
+            method: Method::PATCH,
+            path: "/profiles/prof_none",
+            body: json!({ "name": "Support", "channel_ids": [] }),
+            allowed: (StatusCode::NOT_FOUND, "not_found"),
+        },
+        Action {
+            method: Method::DELETE,
+            path: "/profiles/prof_none",
+            body: json!({}),
+            allowed: (StatusCode::NOT_FOUND, "not_found"),
         },
         Action {
             method: Method::PATCH,
@@ -75,7 +93,7 @@ async fn member_id(instance: &Instance, organization_id: &str, user: &User) -> S
 }
 
 #[tokio::test]
-async fn only_an_owner_or_admin_connects_a_channel_or_changes_settings() {
+async fn only_an_owner_or_admin_manages_channels_profiles_and_settings() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;
     let organization_id = instance.create_organization(&owner, "team").await;

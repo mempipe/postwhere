@@ -27,6 +27,7 @@ pub mod credentials;
 pub mod error;
 pub mod ids;
 pub mod mastodon;
+pub mod profiles;
 pub mod publications;
 pub mod runs;
 pub mod scheduler;
@@ -63,7 +64,7 @@ fn cors(web_url: &Url) -> CorsLayer {
         .expect("an origin is a valid header value");
     CorsLayer::new()
         .allow_origin(origin)
-        .allow_methods([Method::GET, Method::POST, Method::PATCH])
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
         .allow_headers([
             AUTHORIZATION,
             CONTENT_TYPE,
@@ -89,6 +90,8 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(threads::authorize))
         .routes(routes!(threads::connect))
         .routes(routes!(threads::connect_with_token))
+        .routes(routes!(profiles::create_profile))
+        .routes(routes!(profiles::update_profile, profiles::delete_profile))
         .routes(routes!(contents::create_content))
         .routes(routes!(contents::get_content, contents::update_content))
         .routes(routes!(
@@ -202,6 +205,8 @@ mod tests {
                 "/v1/orgs/{organization_id}/channels/{channel_id}",
                 "/v1/orgs/{organization_id}/contents",
                 "/v1/orgs/{organization_id}/contents/{content_id}",
+                "/v1/orgs/{organization_id}/profiles",
+                "/v1/orgs/{organization_id}/profiles/{profile_id}",
                 "/v1/orgs/{organization_id}/publications",
                 "/v1/orgs/{organization_id}/publications/{publication_id}",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/approve",

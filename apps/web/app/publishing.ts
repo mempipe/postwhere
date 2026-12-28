@@ -111,14 +111,41 @@ export class Submitter {
 /**
  * The channel a draft goes to, of those that can publish. Text stays with the
  * channel it was written for. When that one can no longer publish, the answer
- * is none, and the person chooses again.
+ * is none, and the person chooses again. The same happens when the profile they
+ * chose is deleted, because the first channel may be another team's.
  */
 export function draftChannel<T extends { id: string }>(
   channels: T[],
   channelId: string | undefined,
   body: string,
+  profileDeleted = false,
 ): T | undefined {
-  return channels.find(({ id }) => id === channelId) ?? (body ? undefined : channels[0]);
+  const first = body || profileDeleted ? undefined : channels[0];
+  return channels.find(({ id }) => id === channelId) ?? first;
+}
+
+/** The channels a profile groups, or every channel when none is chosen. */
+export function channelsIn<T extends { id: string }>(
+  channels: T[],
+  profile: { channel_ids: string[] } | undefined,
+): T[] {
+  return profile ? channels.filter(({ id }) => profile.channel_ids.includes(id)) : channels;
+}
+
+/**
+ * The profiles after API answered a change to one of them, by name as API lists
+ * them, then by id. A deleted profile has no `saved`.
+ */
+export function withProfile<T extends { id: string; name: string }>(
+  profiles: T[],
+  id: string,
+  saved: T | undefined,
+): T[] {
+  const others = profiles.filter((profile) => profile.id !== id);
+  if (!saved) return others;
+  return [...others, saved].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
 }
 
 /** Creates publications in one organization, through `useApi` or `callApi`. */

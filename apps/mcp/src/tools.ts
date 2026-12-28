@@ -24,6 +24,7 @@ export function createServer(env: McpEnv): McpServer {
         "Lists the organization's channels, oldest first.",
         "Only a channel whose `status` is `active` can publish.",
         "`disconnected` and `access_revoked` need a member to connect the account again in Postwhere's web UI.",
+        "`profiles` groups channels under the team or identity that publishes from them. A channel can be in several profiles, or in none.",
       ].join(" "),
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true },

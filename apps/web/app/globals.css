@@ -148,6 +148,7 @@ h2 {
 
 label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   font-size: 13px;
   color: var(--muted);
@@ -312,6 +313,24 @@ h3 {
   gap: 6px;
   font-size: 15px;
   color: var(--text);
+}
+
+.list .grow {
+  flex: 1 1 160px;
+}
+
+.list .grow,
+.compose {
+  overflow-wrap: anywhere;
+}
+
+p.channel {
+  margin: 0;
+}
+
+.channel .error,
+.value .error {
+  margin: 0;
 }
 
 .spread {
