@@ -294,7 +294,14 @@ function Compose({
   }
 
   return (
-    <form onSubmit={submit} onChange={() => setDone(null)} className="compose stack">
+    <form
+      onSubmit={submit}
+      onChange={() => {
+        setDone(null);
+        setProblem(null);
+      }}
+      className="compose stack"
+    >
       {list.profiles.length > 0 && (
         <label>
           Profile
@@ -362,7 +369,10 @@ function Compose({
               <button
                 type="button"
                 className="ghost"
-                onClick={() => setPicked([...held, ...channels.map(({ id }) => id)])}
+                onClick={() => {
+                  setPicked([...held, ...channels.map(({ id }) => id)]);
+                  setProblem(null);
+                }}
               >
                 Choose all {channels.length}
               </button>

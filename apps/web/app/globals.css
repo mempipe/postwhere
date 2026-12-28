@@ -121,6 +121,10 @@ h2 {
   gap: 6px;
 }
 
+.stack.tight > .list {
+  margin: 0;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
