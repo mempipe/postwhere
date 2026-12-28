@@ -16,20 +16,19 @@ Built in one PR, for #96.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `2d8710c`.
+Run on macOS, Darwin 27, at `7c87855`.
 
-- The Rust workspace's tests: 205 of 206 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan.
+- The Rust workspace's tests: 206 of 207 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Under heavy load from other work, five Worker tests timed out calling Restate. They pass with `cargo test -p postwhere-worker -- --test-threads=2`.
   - `drafts.rs`: what a draft keeps, what the list holds and how it pages, refused input saving nothing, who may use drafts, publishing one, acting on an older revision, and ten members publishing one draft at once.
-  - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. It was written first and seen to fail.
+  - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. A batch from before `batch_id` answers as it did, after the migration's own update. Both were written first and seen to fail.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
 - `pnpm --filter @postwhere/web test` and `typecheck`: pass.
-- The migration that marks earlier batches ran on a database holding two batches of two channels, in a transaction that was rolled back. Each batch's publications got the id of its first one.
 
 ### Browser
 
-Checked at `2d8710c`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 45 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
+Checked at `7c87855`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
 
-- **Save.** With no channel connected, a draft was saved. No publication was created. The focus stayed on the button, and text typed during a save still counted as unsaved.
+- **Save.** With no channel connected, a draft was saved. No publication was created. The focus stayed on the button, and text typed during a save still counted as unsaved, and the page said so.
 - **Find.** A second browser session, signed in afresh, found the draft in the list, opened it and changed it.
 - **What returns.** The ticked channels, one channel's own text, another's own time, a shared time not chosen yet, and the text of a channel that was unticked.
 - **The only channel.** It starts ticked, and can be left out of a draft.
