@@ -219,7 +219,7 @@ function Compose({
   const channels = offered.filter(({ status }) => status === "active");
   const [channelId, setChannelId] = useState<string>();
   const [body, setBody] = useState("");
-  const channel = draftChannel(channels, channelId, body);
+  const channel = draftChannel(channels, channelId, body, profileId !== "" && !profile);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [local, setLocal] = useState("");
   const [sending, setSending] = useState(false);

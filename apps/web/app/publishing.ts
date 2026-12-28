@@ -111,14 +111,17 @@ export class Submitter {
 /**
  * The channel a draft goes to, of those that can publish. Text stays with the
  * channel it was written for. When that one can no longer publish, the answer
- * is none, and the person chooses again.
+ * is none, and the person chooses again. The same happens when the profile they
+ * chose is deleted, because the first channel may be another team's.
  */
 export function draftChannel<T extends { id: string }>(
   channels: T[],
   channelId: string | undefined,
   body: string,
+  profileDeleted = false,
 ): T | undefined {
-  return channels.find(({ id }) => id === channelId) ?? (body ? undefined : channels[0]);
+  const first = body || profileDeleted ? undefined : channels[0];
+  return channels.find(({ id }) => id === channelId) ?? first;
 }
 
 /** The channels a profile groups, or every channel when none is chosen. */

@@ -431,6 +431,11 @@ describe("draftChannel", () => {
     assert.equal(draftChannel([a, b], "chn_b", "for b"), b);
   });
 
+  test("offers no channel in place of a deleted profile's", () => {
+    assert.equal(draftChannel([a, b], undefined, "", true), undefined);
+    assert.equal(draftChannel([a, b], "chn_b", "", true), b, "a chosen channel stays");
+  });
+
   test("moves no text to another channel when its own can no longer publish", () => {
     assert.equal(draftChannel([b], "chn_a", "for a"), undefined);
     assert.equal(draftChannel([a, b], "chn_a", "for a"), a, "it returns once reconnected");
