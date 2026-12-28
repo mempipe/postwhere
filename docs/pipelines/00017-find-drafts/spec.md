@@ -18,8 +18,6 @@ What would bring this back: unwanted drafts make the list hard to use.
 
 ### D3 — Drafts have their own endpoints, for members only
 
-Proposed: awaiting operator approval.
-
 | Request                       | Effect                                                        |
 | ----------------------------- | ------------------------------------------------------------- |
 | `GET …/drafts`                | Lists the organization's drafts, newest first, 100 to a page. |
@@ -61,8 +59,6 @@ Two tables hold the plan: `draft` for the shared time, and `draft_channel` for e
 
 ### D4 — A draft is saved and published at one revision
 
-Proposed: awaiting operator approval.
-
 Two members can open the same draft. Without a check, the second save would silently replace the first, and publishing twice would post the same news twice.
 
 A draft carries a `revision`, read from its content's row version as in [00024 D2](../00024-fix-publications/spec.md). Every save changes it. Both ways of using a draft must name the revision they were written for, and answer 409 `state_conflict` when it has changed or when the content already has a publication:
@@ -79,8 +75,6 @@ Publishing also stores the shared text in the content, in the same transaction. 
 **In Web.** When API refuses an open draft, the form stops and the text stays. The writer can open the latest version, or keep their text as new writing. Tolerated: they learn of a colleague's change only when they save or publish. Watching for it would mean loading every draft every few seconds.
 
 ### D5 — The composer saves, opens and publishes drafts
-
-Proposed: awaiting operator approval.
 
 - **Saving.** "Save draft" sits beside the publish button. It needs text and nothing else, so the composer can now be used before any channel is connected. A channel's own text and time are saved even while it is unticked, as [00023 D4](../00023-several-channels/spec.md) keeps them in the composer.
 - **The only channel.** While one channel can publish, it starts ticked, so publishing is as quick as before. It now has a checkbox, so a writer can save a draft for no channel at all.
