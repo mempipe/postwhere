@@ -9,7 +9,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 ## Built
 
 - [Organizations and team roles](pipelines/00012-team-members/spec.md) control access to connected accounts.
-- [Publishing profiles](pipelines/00016-publishing-profiles/spec.md) group an organization's channels, so the composer shows only one team's accounts.
+- [Publishing profiles](pipelines/00016-publishing-profiles/spec.md) group an organization's channels, so the composer shows only one team's channels.
 - Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
 - Agents can submit publications through the API or MCP. A person approves or rejects them. The [activity log](pipelines/00010-agent-access/spec.md) is designed but still missing.
 - The API can save source content, then retrieve and edit it by ID. It cannot list drafts that have no channel.
@@ -36,7 +36,7 @@ Use these names when discussing future work. Profiles are built. The other linke
 
 | Term | Meaning | Example |
 | --- | --- | --- |
-| [Profile](pipelines/00016-publishing-profiles/intent.md) | A publishing identity that groups channels in one organization. | A support team and its connected accounts |
+| [Profile](pipelines/00016-publishing-profiles/intent.md) | A publishing identity that groups channels in one organization. | A support team and its channels |
 | [Tag](pipelines/00021-tags/intent.md) | An optional label for finding related work. Several tags can apply at once. | Tutorial, onboarding |
 | [Campaign](pipelines/00022-campaigns/intent.md) | An optional initiative that coordinates several pieces of content around one goal. | Help new users create their first project |
 | Launch | A future campaign template for introducing a product or feature. | A new project editor |
