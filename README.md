@@ -51,7 +51,7 @@ The addresses here are standalone's. In development, use `http://localhost:4380`
 
 On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app of your own first; see [Connect a Threads account](#connect-a-threads-account).
 
-If you publish for several teams, group their channels into profiles on the same page. A channel is a connected account. Choosing a profile when you write shows only its channels. A channel can be in several profiles, and you can publish without any. A profile gives nobody more access, and changing one never moves a publication to another channel.
+If you publish for several teams, group their channels into profiles on the same page. A channel links one account to your organization. Choosing a profile when you write shows only its channels. A channel can be in several profiles, and you can publish without any. A profile gives nobody more access, and changing one never moves a publication to another channel.
 
 To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 

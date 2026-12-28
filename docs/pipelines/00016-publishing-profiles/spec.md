@@ -71,8 +71,8 @@ With a profile chosen:
 
 - The Channel choice holds only that profile's channels that can publish.
 - Channels in the profile that cannot publish are named below it, each with its status. Without a profile they stay in the Channels card only, as before.
-- Written text stays with the channel it was written for, per the rule 00011 set. When the chosen profile does not hold that channel, the operator chooses the channel again. The same happens when someone regroups the channels while the text is being written.
+- Written text never moves to another channel by itself. When the chosen profile does not hold the channel it was written for, the operator chooses the channel again. The same happens when someone regroups the channels while the text is being written.
 
-Someone may delete the profile while another person has it chosen. The composer then returns to "All channels". A channel the operator picked, or wrote text for, while that profile was chosen stays. Otherwise the composer asks for the channel again, because the first channel of the organization may be another team's.
+Someone may delete the profile while another person has it chosen. The composer then returns to "All channels". A channel the operator picked, or wrote text for, stays if that profile held it. Otherwise the composer asks for the channel again, because the first channel of the organization may be another team's.
 
 The choice lives in the page's memory. Reloading the page returns to "All channels".
