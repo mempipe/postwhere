@@ -20,7 +20,7 @@ Run on macOS, Darwin 27, at `7c87855`.
 
 - The Rust workspace's tests: 206 of 207 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Under heavy load from other work, five Worker tests timed out calling Restate. They pass with `cargo test -p postwhere-worker -- --test-threads=2`.
   - `drafts.rs`: what a draft keeps, what the list holds and how it pages, refused input saving nothing, who may use drafts, publishing one, acting on an older revision, and ten members publishing one draft at once.
-  - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. A batch from before `batch_id` answers as it did, after the migration's own update. Both were written first and seen to fail.
+  - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. It was written first and seen to fail.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
 - `pnpm --filter @postwhere/web test` and `typecheck`: pass.
 

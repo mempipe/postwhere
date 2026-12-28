@@ -277,7 +277,7 @@ function Compose({
   // API refused the open draft, because somebody saved or published it since.
   const [stopped, setStopped] = useState(false);
   // Not among the drafts, it was published.
-  const latest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
+  const newest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
   // The draft as it was last saved, opened or cleared.
   const [kept, setKept] = useState(draft);
   const unsaved =
@@ -617,13 +617,13 @@ function Compose({
         {stopped && (
           <div className="notice" role="alert">
             <p>
-              {latest
+              {newest
                 ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
                 : "A publication was already made from this draft. Check the list below before you publish this text again."}
             </p>
             <div className="row">
-              {latest && (
-                <button type="button" onClick={() => open(latest)}>
+              {newest && (
+                <button type="button" onClick={() => open(newest)}>
                   Replace my text with the latest
                 </button>
               )}
