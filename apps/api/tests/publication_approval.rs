@@ -82,6 +82,7 @@ async fn a_keys_publication_waits_until_a_member_approves_it() {
     let approved = ok_json(approve(&instance, &organization_id, &token, id).await).await;
     let mut expected = from_key.clone();
     expected["state"] = json!("scheduled");
+    expected["revision"] = approved["revision"].clone();
     assert_eq!(approved, expected);
 
     assert_eq!(

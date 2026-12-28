@@ -278,44 +278,108 @@ async fn each_action_is_allowed_only_in_the_states_d3_lists() {
     instance.close().await;
 }
 
+/// The publication changed since the client read it, in a state that still
+/// allows the action, so only the revision can refuse it.
 #[tokio::test]
-async fn an_edit_can_name_the_state_it_was_written_for() {
+async fn an_action_can_name_the_revision_it_was_written_for() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;
     let organization_id = instance.create_organization(&owner, "personal").await;
     let token = instance.session_token(&owner).await;
-    // Each state allows an edit, so only the expected one refuses it.
-    for (state, expected) in [
-        ("scheduled", "awaiting_approval"),
-        ("failed", "scheduled"),
-        ("scheduled", "failed"),
-    ] {
-        let id = insert_publication(&instance.api_db, &organization_id, state).await;
-        let before = read(&instance, &organization_id, &token, &id).await;
-        let edit = async |expected: &str| {
-            instance
-                .patch(
-                    &path(&organization_id, &id),
-                    Some(&token),
-                    json!({ "body": "Edited", "expected_state": expected }),
-                )
-                .await
+    let request = |id: &str, action: &str, key: &str, revision: &Value| {
+        let path = path(&organization_id, id);
+        let (method, path, mut body) = match action {
+            "edit" => (Method::PATCH, path, json!({ "body": "Edited" })),
+            "retry" => (Method::POST, format!("{path}/retry"), json!({})),
+            _ => (
+                Method::POST,
+                format!("{path}/resolve"),
+                json!({ "outcome": "failed" }),
+            ),
         };
+        body["expected_revision"] = revision.clone();
+        instance
+            .request(method, &path, Some(&token))
+            .header("idempotency-key", key)
+            .json(&body)
+            .send()
+    };
+
+    for (action, from) in [
+        ("edit", "awaiting_approval"),
+        ("edit", "scheduled"),
+        ("edit", "failed"),
+        ("retry", "failed"),
+        ("resolve", "outcome_unknown"),
+    ] {
+        let id = insert_publication(&instance.api_db, &organization_id, from).await;
+        let key = new_key();
+        let stale = read(&instance, &organization_id, &token, &id).await["revision"].clone();
+        sqlx::query("UPDATE pipewhere.publication SET body = 'Changed meanwhile' WHERE id = $1")
+            .bind(&id)
+            .execute(&instance.api_db)
+            .await
+            .unwrap();
+        let changed = read(&instance, &organization_id, &token, &id).await;
         assert_eq!(
-            refusal(edit(expected).await).await,
+            refusal(request(&id, action, &key, &stale).await.unwrap()).await,
             conflict(),
-            "{state}, edited as {expected}"
+            "{action} from {from}"
         );
         assert_eq!(
             read(&instance, &organization_id, &token, &id).await,
-            before,
-            "{state}"
+            changed,
+            "{action} from {from} changes nothing"
         );
+
+        let current = &changed["revision"];
+        let done = ok_json(request(&id, action, &key, current).await.unwrap()).await;
+        assert_ne!(&done["revision"], current, "{action} from {from}");
         assert_eq!(
-            ok_json(edit(state).await).await["body"],
-            "Edited",
-            "{state}"
+            read(&instance, &organization_id, &token, &id).await,
+            done,
+            "the answer carries the revision the {action} left"
         );
+        let again = request(&id, action, &key, current).await.unwrap();
+        if action == "retry" {
+            assert_eq!(ok_json(again).await, done, "the key answers a repeat");
+            assert_eq!(
+                refusal(request(&id, action, &key, &stale).await.unwrap()).await,
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "idempotency_key_reused".to_owned()
+                ),
+                "the revision is part of the request"
+            );
+        } else {
+            assert_eq!(refusal(again).await, conflict(), "{action} again");
+        }
+    }
+
+    // A change that commits while the request waits for it counts too.
+    for commit in [true, false] {
+        let id = insert_publication(&instance.api_db, &organization_id, "failed").await;
+        let revision = read(&instance, &organization_id, &token, &id).await["revision"].clone();
+        let mut held = instance.api_db.begin().await.unwrap();
+        sqlx::query("UPDATE pipewhere.publication SET body = 'Changed meanwhile' WHERE id = $1")
+            .bind(&id)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let waiting = tokio::spawn(request(&id, "retry", &new_key(), &revision));
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(!waiting.is_finished(), "the retry waits");
+        if commit {
+            held.commit().await.unwrap();
+            assert_eq!(
+                refusal(waiting.await.unwrap().unwrap()).await,
+                conflict(),
+                "the held transaction commits"
+            );
+        } else {
+            held.rollback().await.unwrap();
+            ok_json(waiting.await.unwrap().unwrap()).await;
+        }
     }
     instance.close().await;
 }
@@ -338,6 +402,7 @@ async fn an_edit_changes_only_this_channels_copy() {
     .await;
     let mut expected = original.clone();
     expected["body"] = json!("Edited");
+    expected["revision"] = edited["revision"].clone();
     assert_eq!(edited, expected, "only the body changes");
     let content_path = format!(
         "/v1/orgs/{organization_id}/contents/{}",
@@ -361,6 +426,7 @@ async fn an_edit_changes_only_this_channels_copy() {
     .await;
     expected["planned_at"] = json!("2027-01-01T00:00:00Z");
     expected["deadline"] = json!("2027-01-01T00:10:00Z");
+    expected["revision"] = retimed["revision"].clone();
     assert_eq!(
         retimed, expected,
         "the planned time and its deadline change"
@@ -383,32 +449,33 @@ async fn an_edit_changes_only_this_channels_copy() {
         .await;
         expected["tolerance_seconds"] = json!(tolerance);
         expected["deadline"] = json!(deadline);
+        expected["revision"] = tolerated["revision"].clone();
         assert_eq!(tolerated, expected, "the tolerance and its deadline change");
     }
+    let untouched = ok_json(
+        instance
+            .patch(
+                &publication_path,
+                Some(&token),
+                json!({ "tolerance_seconds": null }),
+            )
+            .await,
+    )
+    .await;
+    expected["revision"] = untouched["revision"].clone();
     assert_eq!(
-        ok_json(
-            instance
-                .patch(
-                    &publication_path,
-                    Some(&token),
-                    json!({ "tolerance_seconds": null }),
-                )
-                .await,
-        )
-        .await,
-        expected,
+        untouched, expected,
         "a null tolerance keeps the current one"
     );
-    assert_eq!(
-        ok_json(
-            instance
-                .patch(&publication_path, Some(&token), json!({}))
-                .await
-        )
-        .await,
-        expected,
-        "an empty edit changes nothing"
-    );
+    let untouched = ok_json(
+        instance
+            .patch(&publication_path, Some(&token), json!({}))
+            .await,
+    )
+    .await;
+    assert_ne!(untouched["revision"], expected["revision"]);
+    expected["revision"] = untouched["revision"].clone();
+    assert_eq!(untouched, expected, "an empty edit changes no other field");
 
     let raw = async |body: String| {
         let response = instance
@@ -869,6 +936,7 @@ async fn resolving_records_what_a_person_found() {
     expected["state"] = json!("published");
     expected["remote_id"] = json!("109");
     expected["remote_url"] = json!("https://mastodon.example/@me/109");
+    expected["revision"] = published["revision"].clone();
     assert_eq!(published, expected);
 
     // 00002 D2: nothing changes a published publication.
