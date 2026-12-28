@@ -5,16 +5,20 @@ import {
   Submitter,
   approvalTooLate,
   chronological,
+  describeDraft,
   describeState,
   channelsIn,
   draftChannels,
+  draftRequest,
   editRequest,
   fixFor,
   formatTime,
+  loadDrafts,
   loadThrough,
   localTime,
   merged,
   newIdempotencyKey,
+  openDraft,
   plannedAt,
   postAddress,
   problemOf,
@@ -22,10 +26,12 @@ import {
   retryRequest,
   schedulerWarning,
   submitLabel,
+  withDraft,
   withProfile,
   type Draft,
   type Page,
   type Publication,
+  type SavedDraft,
   type Sent,
 } from "./publishing.ts";
 
@@ -678,5 +684,142 @@ describe("postAddress", () => {
     for (const text of ["", "threads.example/@me/post/Ab1", "javascript:alert(1)", "17890"]) {
       assert.ok("problem" in postAddress(text), text);
     }
+  });
+});
+
+function savedDraft(fields: Partial<SavedDraft> = {}): SavedDraft {
+  return {
+    content_id: "cnt_01",
+    body: "News",
+    timing: { when: "now", planned_at: null },
+    channels: [],
+    revision: 1,
+    ...fields,
+  };
+}
+
+describe("draftRequest", () => {
+  const help = { id: "chn_help", name: "@help on Threads" };
+  const news = { id: "chn_news", name: "@news on Mastodon" };
+  const draft: Draft = {
+    picked: ["chn_help", "chn_news"],
+    body: "News",
+    timing: { when: "now", local: "" },
+    bodies: {},
+    timings: {},
+  };
+
+  test("saves text alone", () => {
+    assert.deepEqual(draftRequest({ ...draft, picked: [] }, []), {
+      request: { body: "News", timing: { when: "now", planned_at: null }, channels: [] },
+    });
+  });
+
+  test("keeps what is shared apart from what a channel has of its own", () => {
+    const own: Draft = {
+      ...draft,
+      timing: { when: "later", local: "2026-11-19T09:00" },
+      bodies: { chn_help: "Shorter", chn_unticked: "Left behind" },
+      timings: { chn_news: { when: "now", local: "2026-11-19T09:00" } },
+    };
+    assert.deepEqual(draftRequest(own, [help, news]), {
+      request: {
+        body: "News",
+        timing: { when: "later", planned_at: "2026-11-19T14:00:00.000Z" },
+        channels: [
+          { channel_id: "chn_help", body: "Shorter", timing: null },
+          { channel_id: "chn_news", body: null, timing: { when: "now", planned_at: null } },
+        ],
+      },
+    });
+  });
+
+  test("accepts a time that is not chosen yet, or has passed", () => {
+    const planned = (local: string) => {
+      const read = draftRequest({ ...draft, timing: { when: "later", local } }, []);
+      return "request" in read ? read.request.timing : read.problem;
+    };
+    assert.deepEqual(planned(""), { when: "later", planned_at: null });
+    assert.deepEqual(planned("2020-01-01T09:00"), {
+      when: "later",
+      planned_at: "2020-01-01T14:00:00.000Z",
+    });
+    assert.match(planned("10000-01-01T09:00") as string, /up to 9999/);
+  });
+
+  test("says what is missing, and for which channel", () => {
+    const problem = (changed: Partial<Draft>) => {
+      const read = draftRequest({ ...draft, ...changed }, [help, news]);
+      return "problem" in read ? read.problem : null;
+    };
+    assert.match(problem({ body: " " }) ?? "", /^Write some text to save/);
+    assert.match(problem({ bodies: { chn_news: " " } }) ?? "", /^@news on Mastodon: Write/);
+    const far = { chn_help: { when: "later" as const, local: "10000-01-01T09:00" } };
+    assert.match(problem({ timings: far }) ?? "", /^@help on Threads: Choose a year/);
+  });
+
+  test("comes back the same once opened", () => {
+    const written: Draft = {
+      picked: ["chn_help", "chn_news"],
+      body: "News",
+      timing: { when: "later", local: "" },
+      bodies: { chn_help: "Shorter" },
+      timings: { chn_news: { when: "later", local: "2026-11-19T09:00" } },
+    };
+    const read = draftRequest(written, [help, news]);
+    assert.ok("request" in read);
+    assert.deepEqual(openDraft(savedDraft(read.request)), written);
+  });
+});
+
+describe("describeDraft", () => {
+  const later = (planned_at: string | null) => ({ when: "later" as const, planned_at });
+  const channel = (timing: SavedDraft["timing"] | null = null) => ({
+    channel_id: "chn_01",
+    body: null,
+    timing,
+  });
+  const time = "2026-11-19T14:00:00Z";
+
+  test("names the channels and the time planned", () => {
+    assert.equal(describeDraft(savedDraft(), []), "No channel chosen yet");
+    assert.equal(
+      describeDraft(savedDraft({ timing: later(time), channels: [channel()] }), ["@a", "@b"]),
+      `@a, @b · planned for ${formatTime(time)}`,
+    );
+    assert.equal(
+      describeDraft(savedDraft({ timing: later(null) }), []),
+      "No channel chosen yet · time not chosen yet",
+    );
+  });
+
+  test("goes by the times the channels follow", () => {
+    const own = savedDraft({ channels: [channel(later(time))] });
+    assert.equal(describeDraft(own, ["@a"]), `@a · planned for ${formatTime(time)}`);
+    const both = savedDraft({ channels: [channel(later(time)), channel()] });
+    assert.equal(describeDraft(both, ["@a", "@b"]), "@a, @b · each at its own time");
+  });
+});
+
+describe("the list of drafts", () => {
+  test("loads every page", async () => {
+    const pages: Record<string, { drafts: SavedDraft[]; next_cursor: string | null }> = {
+      "": { drafts: [savedDraft({ content_id: "cnt_03" })], next_cursor: "cnt_03" },
+      cnt_03: { drafts: [savedDraft({ content_id: "cnt_01" })], next_cursor: null },
+    };
+    const loaded = await loadDrafts(async (cursor) => pages[cursor ?? ""]);
+    assert.deepEqual(
+      loaded.map(({ content_id }) => content_id),
+      ["cnt_03", "cnt_01"],
+    );
+  });
+
+  test("shows a saved draft in its place, and drops a published one", () => {
+    const [old, recent] = [savedDraft(), savedDraft({ content_id: "cnt_03" })];
+    const changed = { ...old, body: "Better", revision: 2 };
+    assert.deepEqual(withDraft([recent, old], "cnt_01", changed), [recent, changed]);
+    const added = savedDraft({ content_id: "cnt_05" });
+    assert.deepEqual(withDraft([recent, old], "cnt_05", added), [added, recent, old]);
+    assert.deepEqual(withDraft([recent, old], "cnt_03", undefined), [old]);
   });
 });
