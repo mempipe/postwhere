@@ -10,7 +10,7 @@ Built in one PR, for #95.
 4. MCP: say what `profiles` is in `list_channels`. Done.
 5. README and product page. Done.
 6. Check each part of the outcome in a browser against `pnpm dev`. Done.
-7. The operator approves D2 to D5.
+7. The operator approves D2 to D5. Done.
 
 ## Verification
 

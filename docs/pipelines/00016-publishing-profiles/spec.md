@@ -17,8 +17,6 @@ The cost is that a publication's channel does not always name one profile. A lat
 
 ### D2 — A profile is a name and a set of channels
 
-Proposed: awaiting operator approval.
-
 Two tables hold it:
 
 - `pipewhere.profile` holds the id, with the prefix `prof`, the organization and the name.
@@ -31,11 +29,9 @@ What a profile allows:
 - **Channels outside any profile.** They work as before.
 - **No channels.** A team can be named before its own channels are connected. Web offers profiles once the organization has any channel, so a new organization is not shown a card it cannot use yet.
 - **Several channels at one provider.** Later and Metricool allow one for each platform. A team here may run two Mastodon accounts.
-- **Two profiles with one name.** Tolerated. The Profiles card shows each one's channels, and an owner or admin can rename either.
+- **Two profiles with one name.** The operator chose to allow this. The composer does not tell them apart until one is chosen. The Profiles card shows each one's channels, and an owner or admin can rename either.
 
 ### D3 — `GET …/channels` lists the profiles beside the channels
-
-Proposed: awaiting operator approval.
 
 The answer gains `profiles`, ordered by name. Each has its `id`, `organization_id`, `name` and `channel_ids`. The handle and status stay on the channel, per [00004 D2](../00004-provider-delivery/spec.md).
 
@@ -55,15 +51,11 @@ When two people save one profile at the same time, the last save wins. Tolerated
 
 ### D4 — Owners and admins manage profiles, and every member uses them
 
-Proposed: awaiting operator approval.
-
 This follows [00012 D2](../00012-team-members/spec.md): owners and admins manage the organization, and members publish. A member or an API key gets 403 `forbidden` when creating, changing or deleting a profile. Both can read profiles, as they can read channels.
 
 A profile grants and removes no access. Every member can still publish to every channel.
 
 ### D5 — The composer narrows to one profile, and keeps text on its channel
-
-Proposed: awaiting operator approval.
 
 The composer shows a Profile choice once the organization has a profile. It starts at "All channels". An organization with no profile sees the composer it had before.
 
