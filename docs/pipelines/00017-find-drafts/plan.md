@@ -16,12 +16,12 @@ Built in one PR, for #96.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `4007487`.
+Run on macOS, Darwin 27, at `46de928`.
 
 - The Rust workspace's tests: 206 of 207 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
   - `drafts.rs`: what a draft keeps, what the list holds and how it pages, refused input saving nothing, who may use drafts, publishing one, acting on an older revision, and ten members publishing one draft at once.
   - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. It was written first and seen to fail.
-  - `ids.rs`: no id made at the same moment falls between a batch's ids. It was seen to fail with ids made one at a time.
+  - `ids.rs`: a batch's ids are consecutive numbers, and the next id made comes after them. It was seen to fail with ids made one at a time.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
 - `pnpm --filter @postwhere/web test` and `typecheck`: pass.
 
