@@ -20,7 +20,7 @@ Proposed: awaiting operator approval.
 My view is at `/my-view`, linked from the top of every page. Each refresh reads the person's organizations from Auth, then each organization's publications and channels from API, one organization to a request, per [00002 D6](../00002-publication-contract/spec.md). No request spans organizations, so API's own membership check decides what each person sees.
 
 - **Each organization on its own.** A schedule shows as soon as it loads, so a slow one holds up nothing else.
-- **Lost access.** An organization that Auth no longer lists goes at once, with its name and its work. So does one for which API answers `not_found`.
+- **Lost access.** An organization that Auth no longer lists goes at once, with its name and its work. When access ends in the middle of a refresh, API refuses that organization's schedule. It then counts as not loaded, and goes with the next refresh. Nothing new of it is shown meanwhile.
 - **A schedule that does not load.** My view names the organization and says the view is incomplete. The others still show. What had already loaded for that organization stays, so a brief failure does not close a form someone is typing in.
 - **Refreshing.** As in an organization's list: on opening, on return to the page, on request, and every 10 seconds while anything shown can still change on its own, per [00011 D4](../00011-web-publishing-one-account/spec.md).
 - **The scheduler.** Its warning, per [00003 D20](../00003-scheduling-recovery/spec.md), shows here too, because a person who works from My view may not open an organization's page. Its status belongs to the whole installation, so a refresh asks once. When that fails, My view says it could not check, and the schedules still show.
@@ -34,7 +34,7 @@ Proposed: awaiting operator approval.
 One list, in two parts:
 
 - **Waiting.** Everything not finished, soonest first. An unanswered approval or an unknown outcome is therefore at the top, and stays until a person settles it. The next posts to go out follow.
-- **Finished.** What was published, failed or cancelled, latest first. It starts a week back, so a post that failed over a weekend is still there on Monday. "Show 30 days earlier" goes further back, and the page says the date it starts from.
+- **Finished.** What was published, failed or cancelled, latest first. It starts a week back, so a post that failed over a weekend is still there on Monday. "Show 30 days earlier" goes further back, and the page says the date it starts from. When a person settles something older, the start moves back to it, so they see the result and can send it again.
 
 An organization's own list puts the latest planned time first, per [00011 D3](../00011-web-publishing-one-account/spec.md). Across several organizations with weeks scheduled ahead, that would bury today's posts in the middle.
 

@@ -492,7 +492,7 @@ export function schedulerWarning(scheduler: Scheduler): string | null {
  * person acts, but a list refreshes for it too, so an agent's new publications
  * appear and the late-approval warning stays current.
  */
-export function isWaiting({ state }: Publication): boolean {
+export function canStillGoOut({ state }: Publication): boolean {
   return ["awaiting_approval", "scheduled", "preparing", "publishing"].includes(state);
 }
 

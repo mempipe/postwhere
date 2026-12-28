@@ -9,7 +9,7 @@ import { useAuth } from "../auth-client";
 import type { ChannelList } from "../channels";
 import { PublicationItem, useAutoRefresh } from "../publications";
 import {
-  isWaiting,
+  canStillGoOut,
   loadThrough,
   schedulerWarning,
   type Page,
@@ -51,14 +51,15 @@ function MyView() {
   const [problem, setProblem] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState("");
   const [profileId, setProfileId] = useState("");
-  const days = useRef(7);
+  // Where the finished publications start.
+  const start = useRef(daysBefore(new Date(), 7));
   // Numbers the refreshes and changes, so an older answer never replaces a newer one.
   const latest = useRef(0);
   const seen = useRef(0);
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
-    const from = daysBefore(new Date(), days.current);
+    const from = start.current;
     const organizations = (await client.organization.list().catch(() => null))?.data;
     if (request < seen.current) return;
     seen.current = request;
@@ -91,7 +92,8 @@ function MyView() {
     }
     // One status for the whole installation, so any organization can ask for it.
     if (organizations.length) {
-      setScheduler(await answer(() => api<Scheduler>(`/v1/orgs/${organizations[0].id}/scheduler`)));
+      const sent = await answer(() => api<Scheduler>(`/v1/orgs/${organizations[0].id}/scheduler`));
+      if (request >= seen.current) setScheduler(sent);
     }
   }, [api, client]);
 
@@ -113,7 +115,7 @@ function MyView() {
   useAutoRefresh(
     refresh,
     refresh,
-    parts?.some(({ schedule }) => schedule?.publications.some(isWaiting)) ?? false,
+    parts?.some(({ schedule }) => schedule?.publications.some(canStillGoOut)) ?? false,
   );
 
   function item(publication: Publication) {
@@ -128,6 +130,9 @@ function MyView() {
         onChanged={(publication) => {
           if (publication) {
             const request = ++latest.current;
+            // What was just settled stays in view, however old it is.
+            const planned = daysBefore(new Date(publication.planned_at), 0);
+            if (planned < start.current) start.current = planned;
             setParts((parts) => parts && changed(parts, publication, request));
           }
           refresh();
@@ -229,7 +234,7 @@ function MyView() {
           <button
             className="ghost older"
             onClick={() => {
-              days.current += 30;
+              start.current = daysBefore(start.current, 30);
               refresh();
             }}
           >

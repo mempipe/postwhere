@@ -78,17 +78,12 @@ describe("answered", () => {
     assert.deepEqual(loaded, [waiting[0], b]);
   });
 
-  test("drops an organization in which API no longer finds the person", () => {
-    const lost: Answer<Schedule> = { kind: "refused", status: 404, code: "not_found" };
-    assert.deepEqual(answered([a, b], "org_b", 2, lost), [a]);
-  });
-
   test("marks a schedule that did not load, and keeps what it showed", () => {
     for (const answer of [
       down,
       { kind: "refused", status: 401, code: "unauthorized" } as const,
-      // A proxy's own 404 page has no code from API.
-      { kind: "refused", status: 404, code: "unknown" } as const,
+      // Access lost since Auth listed the organizations. The next list drops it.
+      { kind: "refused", status: 404, code: "not_found" } as const,
     ]) {
       const failed = answered([a, b], "org_b", 2, answer);
       assert.deepEqual(failed, [a, { ...b, failed: true, seen: 2 }]);
@@ -160,4 +155,5 @@ describe("narrowed", () => {
 
 test("daysBefore starts at midnight in the browser's time zone", () => {
   assert.deepEqual(daysBefore(new Date(2027, 0, 3, 15, 30), 7), new Date(2026, 11, 27));
+  assert.deepEqual(daysBefore(new Date(2027, 0, 3, 15, 30), 0), new Date(2027, 0, 3));
 });

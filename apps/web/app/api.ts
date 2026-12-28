@@ -32,7 +32,11 @@ export function tokenSource(authUrl: string): () => Promise<string> {
   let until = 0;
 
   async function issue() {
-    const issued = await fetch(`${authUrl}/api/auth/token`, { credentials: "include" });
+    const issued = await fetch(`${authUrl}/api/auth/token`, {
+      credentials: "include",
+      // Every request waits for this one, so it may not hang.
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!issued.ok) throw new Error(`Auth did not issue a token (${issued.status}).`);
     const { token } = (await issued.json()) as { token: string };
     const { iat, exp } = decodeClaims(token) as { iat: number; exp: number };

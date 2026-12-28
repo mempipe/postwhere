@@ -27,7 +27,7 @@ import {
   editRequest,
   fixFor,
   formatTime,
-  isWaiting,
+  canStillGoOut,
   loadThrough,
   localTime,
   merged,
@@ -154,7 +154,7 @@ export function Publications({
     refreshDrafts();
   }, [refresh, refreshDrafts]);
 
-  useAutoRefresh(refreshAll, refresh, publications?.some(isWaiting) ?? false);
+  useAutoRefresh(refreshAll, refresh, publications?.some(canStillGoOut) ?? false);
 
   async function loadOlder() {
     const cursor = shownThrough.current;

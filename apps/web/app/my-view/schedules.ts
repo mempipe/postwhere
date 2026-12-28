@@ -36,8 +36,7 @@ export function listed(parts: Part[], organizations: Organization[]): Part[] {
 }
 
 /**
- * The parts after one organization's schedule was answered, per 00018 D2. API
- * answers `not_found` once the person has lost access, so that part goes. One
+ * The parts after one organization's schedule was answered, per 00018 D2. One
  * that did not load keeps what it last showed.
  */
 export function answered(
@@ -46,12 +45,11 @@ export function answered(
   request: number,
   answer: Answer<Schedule>,
 ): Part[] {
-  return parts.flatMap((part) => {
-    if (part.organization.id !== id || request < part.seen) return [part];
-    if (answer.kind === "refused" && answer.code === "not_found") return [];
+  return parts.map((part) => {
+    if (part.organization.id !== id || request < part.seen) return part;
     return answer.kind === "answered"
-      ? [{ ...part, schedule: answer.value, failed: false, seen: request }]
-      : [{ ...part, failed: true, seen: request }];
+      ? { ...part, schedule: answer.value, failed: false, seen: request }
+      : { ...part, failed: true, seen: request };
   });
 }
 
@@ -109,6 +107,7 @@ export function byProgress(publications: Publication[]): {
   };
 }
 
-export function daysBefore(now: Date, days: number): Date {
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+/** Midnight, so many days before a time, in the browser's time zone. */
+export function daysBefore(time: Date, days: number): Date {
+  return new Date(time.getFullYear(), time.getMonth(), time.getDate() - days);
 }
