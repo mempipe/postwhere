@@ -27,6 +27,7 @@ pub mod credentials;
 pub mod drafts;
 pub mod error;
 pub mod ids;
+pub mod manual_records;
 pub mod mastodon;
 pub mod profiles;
 pub mod publications;
@@ -97,6 +98,11 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(contents::get_content, contents::update_content))
         .routes(routes!(drafts::list_drafts, drafts::create_draft))
         .routes(routes!(drafts::update_draft))
+        .routes(routes!(
+            manual_records::list_manual_records,
+            manual_records::create_manual_record
+        ))
+        .routes(routes!(manual_records::delete_manual_record))
         .routes(routes!(
             publications::create_publication,
             publications::list_publications
@@ -211,6 +217,8 @@ mod tests {
                 "/v1/orgs/{organization_id}/contents/{content_id}",
                 "/v1/orgs/{organization_id}/drafts",
                 "/v1/orgs/{organization_id}/drafts/{content_id}",
+                "/v1/orgs/{organization_id}/manual-records",
+                "/v1/orgs/{organization_id}/manual-records/{manual_record_id}",
                 "/v1/orgs/{organization_id}/profiles",
                 "/v1/orgs/{organization_id}/profiles/{profile_id}",
                 "/v1/orgs/{organization_id}/publications",

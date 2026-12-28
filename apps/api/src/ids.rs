@@ -5,6 +5,7 @@ use uuid::Uuid;
 pub const PREFIXES: &[(&str, &str)] = &[
     ("channel", "chn"),
     ("content", "cnt"),
+    ("manual_record", "rec"),
     ("mastodon_authorization", "mauth"),
     ("profile", "prof"),
     ("publication", "pub"),
