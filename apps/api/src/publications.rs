@@ -742,6 +742,9 @@ pub struct PublicationEdit {
     /// 300 to 86,400. Omit it to keep the current tolerance. A retry keeps it.
     #[schema(minimum = 300, maximum = 86400)]
     tolerance_seconds: Option<i32>,
+    /// The state the edit was written for. Any other state then answers 409,
+    /// even one that allows an edit, such as a draft approved meanwhile.
+    expected_state: Option<PublicationState>,
 }
 
 #[utoipa::path(
@@ -756,7 +759,7 @@ pub struct PublicationEdit {
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "An API key cannot take this action; only a member can"),
         (status = 404, body = ErrorBody, description = "No such publication in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`, `scheduled`, or `failed`"),
+        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`, `scheduled`, or `failed`, or is not in the `expected_state`"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "The request body is not a valid edit"),
@@ -783,6 +786,7 @@ pub async fn update_publication(
              tolerance_seconds = COALESCE($5, tolerance_seconds)
          WHERE id = $1 AND organization_id = $2
              AND state IN ('awaiting_approval', 'scheduled', 'failed')
+             AND ($6::text IS NULL OR state = $6)
          RETURNING ",
         columns!()
     ))
@@ -791,6 +795,7 @@ pub async fn update_publication(
     .bind(body)
     .bind(planned_at)
     .bind(tolerance_seconds)
+    .bind(input.expected_state)
     .fetch_optional(&state.db)
     .await?;
     match edited {

@@ -279,6 +279,48 @@ async fn each_action_is_allowed_only_in_the_states_d3_lists() {
 }
 
 #[tokio::test]
+async fn an_edit_can_name_the_state_it_was_written_for() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let organization_id = instance.create_organization(&owner, "personal").await;
+    let token = instance.session_token(&owner).await;
+    // Each state allows an edit, so only the expected one refuses it.
+    for (state, expected) in [
+        ("scheduled", "awaiting_approval"),
+        ("failed", "scheduled"),
+        ("scheduled", "failed"),
+    ] {
+        let id = insert_publication(&instance.api_db, &organization_id, state).await;
+        let before = read(&instance, &organization_id, &token, &id).await;
+        let edit = async |expected: &str| {
+            instance
+                .patch(
+                    &path(&organization_id, &id),
+                    Some(&token),
+                    json!({ "body": "Edited", "expected_state": expected }),
+                )
+                .await
+        };
+        assert_eq!(
+            refusal(edit(expected).await).await,
+            conflict(),
+            "{state}, edited as {expected}"
+        );
+        assert_eq!(
+            read(&instance, &organization_id, &token, &id).await,
+            before,
+            "{state}"
+        );
+        assert_eq!(
+            ok_json(edit(state).await).await["body"],
+            "Edited",
+            "{state}"
+        );
+    }
+    instance.close().await;
+}
+
+#[tokio::test]
 async fn an_edit_changes_only_this_channels_copy() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;
