@@ -1281,24 +1281,14 @@ async fn the_overdue_list_shows_what_passed_its_planned_time_without_starting() 
 }
 
 #[tokio::test]
-async fn the_list_from_a_planned_time_leaves_out_what_was_planned_before_it() {
+async fn the_history_filter_leaves_out_only_what_finished_before_it() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;
     let organization_id = instance.create_organization(&owner, "personal").await;
     let token = instance.session_token(&owner).await;
     let channel_id = insert_channel(&instance.api_db, &organization_id).await;
     let content_id = insert_content(&instance.api_db, &organization_id).await;
-
-    // The oldest is planned last, so only the filter can bring it to the first
-    // page. Every other one is planned too early.
-    let ids = newest_first_ids(301);
-    let ahead: Vec<String> = ids.iter().step_by(2).cloned().collect();
-    let before: Vec<String> = ids.iter().skip(1).step_by(2).cloned().collect();
-    for (ids, state, planned_from_now) in [
-        (&before[..], "scheduled", "-2 days"),
-        (&ahead[..100], "published", "-1 hour"),
-        (&ahead[100..], "scheduled", "30 days"),
-    ] {
+    let insert = async |ids: &[String], state: &str, planned_from_now: &str| {
         insert_publications(
             &instance.api_db,
             &organization_id,
@@ -1309,26 +1299,41 @@ async fn the_list_from_a_planned_time_leaves_out_what_was_planned_before_it() {
             planned_from_now,
         )
         .await;
+    };
+
+    // The oldest ids are the unfinished ones, behind more finished ones than a
+    // page holds, so only the filter can bring them to the first page.
+    let ids = newest_first_ids(210);
+    let (finished, rest) = ids.split_at(200);
+    for (ids, state) in finished[..150]
+        .chunks(50)
+        .zip(["published", "failed", "cancelled"])
+    {
+        insert(ids, state, "-2 days").await;
     }
+    insert(&finished[150..], "published", "-1 hour").await;
+    let (unfinished, recent) = rest.split_at(5);
+    for (id, state) in unfinished.iter().zip([
+        "awaiting_approval",
+        "scheduled",
+        "preparing",
+        "publishing",
+        "outcome_unknown",
+    ]) {
+        insert(std::slice::from_ref(id), state, "-2 days").await;
+    }
+    insert(recent, "cancelled", "30 days").await;
 
     let publications = format!("/v1/orgs/{organization_id}/publications");
     let yesterday = (Utc::now() - chrono::Duration::days(1))
         .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
-    let from = format!("{publications}?planned_from={yesterday}");
-    let first = ok_json(instance.get(&from, Some(&token)).await).await;
-    assert_eq!(page_ids(&first), ahead[..100]);
-    let cursor = first["next_cursor"].as_str().unwrap();
-    let second = ok_json(
-        instance
-            .get(&format!("{from}&cursor={cursor}"), Some(&token))
-            .await,
-    )
-    .await;
-    assert_eq!(page_ids(&second), ahead[100..]);
-    assert_eq!(second["next_cursor"], Value::Null);
+    let from = format!("{publications}?history_from={yesterday}");
+    let page = ok_json(instance.get(&from, Some(&token)).await).await;
+    assert_eq!(page_ids(&page), ids[150..]);
+    assert_eq!(page["next_cursor"], Value::Null);
 
     // The time itself is included, in any offset.
-    let planned_at = first["publications"][0]["planned_at"].as_str().unwrap();
+    let planned_at = page["publications"][0]["planned_at"].as_str().unwrap();
     let exact = DateTime::parse_from_rfc3339(planned_at)
         .unwrap()
         .with_timezone(&chrono::FixedOffset::west_opt(5 * 3600).unwrap())
@@ -1336,28 +1341,33 @@ async fn the_list_from_a_planned_time_leaves_out_what_was_planned_before_it() {
     let page = ok_json(
         instance
             .get(
-                &format!("{publications}?planned_from={exact}"),
+                &format!("{publications}?history_from={exact}"),
                 Some(&token),
             )
             .await,
     )
     .await;
-    assert_eq!(page_ids(&page), ahead[..100]);
+    assert_eq!(page_ids(&page), ids[150..]);
 
-    let overdue = format!("{publications}?overdue=true&planned_from={yesterday}");
-    let page = ok_json(instance.get(&overdue, Some(&token)).await).await;
-    assert_eq!(page_ids(&page), Vec::<String>::new());
+    // Over several pages.
+    let long_ago = format!("{publications}?history_from=2020-01-01T00:00:00Z");
+    let first = ok_json(instance.get(&long_ago, Some(&token)).await).await;
+    assert_eq!(page_ids(&first), ids[..100]);
+    let cursor = first["next_cursor"].as_str().unwrap();
+    let next = format!("{long_ago}&cursor={cursor}");
+    let second = ok_json(instance.get(&next, Some(&token)).await).await;
+    assert_eq!(page_ids(&second), ids[100..200]);
 
     for query in [
-        "planned_from=",
-        "planned_from",
-        "planned_from=yesterday",
-        "planned_from=2026-12-29",
-        "planned_from=2026-12-29T00:00:00",
+        "history_from=",
+        "history_from",
+        "history_from=yesterday",
+        "history_from=2026-12-29",
+        "history_from=2026-12-29T00:00:00",
         // An unescaped `+` is a space in a query.
-        "planned_from=2026-12-29T00:00:00+08:00",
-        "planned_from=%00",
-        "planned_from=1&cursor=bad%00cursor",
+        "history_from=2026-12-29T00:00:00+08:00",
+        "history_from=%00",
+        "history_from=1&cursor=bad%00cursor",
     ] {
         assert_eq!(
             refusal(

@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
-import { answer } from "../api";
+import { answer, type Answer } from "../api";
 import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import type { ChannelList } from "../channels";
@@ -10,7 +11,6 @@ import { PublicationItem, useAutoRefresh } from "../publications";
 import {
   isWaiting,
   loadThrough,
-  merged,
   schedulerWarning,
   type Page,
   type Publication,
@@ -18,7 +18,15 @@ import {
 } from "../publishing";
 import { SignIn } from "../sign-in";
 import { ErrorText, Shell, useAnsweredSession } from "../ui";
-import { aroundNow, combined, daysBefore, narrowed, type Schedule } from "./schedules";
+import {
+  answered,
+  byProgress,
+  changed,
+  daysBefore,
+  listed,
+  narrowed,
+  type Part,
+} from "./schedules";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
 
@@ -37,98 +45,91 @@ export default function MyViewPage() {
 function MyView() {
   const api = useApi();
   const { client } = useAuth();
-  const [days, setDays] = useState(7);
-  const [loaded, setLoaded] = useState<{
-    schedules: Schedule[];
-    failed: string[];
-    from: Date;
-  } | null>(null);
+  // Null until Auth first lists the organizations.
+  const [parts, setParts] = useState<Part[] | null>(null);
+  const [scheduler, setScheduler] = useState<Answer<Scheduler> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState("");
   const [profileId, setProfileId] = useState("");
-  // Counts the refreshes and changes, so an answer that a later one has
-  // overtaken is not shown.
+  const days = useRef(7);
+  // Numbers the refreshes and changes, so an older answer never replaces a newer one.
   const latest = useRef(0);
-  const applied = useRef(0);
+  const seen = useRef(0);
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
-    const from = daysBefore(new Date(), days);
-    const listed = await client.organization.list().catch(() => null);
-    const answers =
-      listed?.data &&
-      (await Promise.all(
-        listed.data.map(async ({ id, name }) => {
-          const organization = { id, name };
-          const path = `/v1/orgs/${id}`;
-          return {
-            organization,
-            answer: await answer(async () => {
-              const [{ publications }, list, scheduler] = await Promise.all([
-                loadThrough((cursor) => {
-                  const query = new URLSearchParams({ planned_from: from.toISOString() });
-                  if (cursor) query.set("cursor", cursor);
-                  return api<Page>(`${path}/publications?${query}`);
-                }, null),
-                api<ChannelList>(`${path}/channels`),
-                api<Scheduler>(`${path}/scheduler`),
-              ]);
-              return { organization, publications, list, scheduler };
-            }),
-          };
-        }),
-      ));
-    if (request < applied.current) return;
-    applied.current = request;
-    if (answers) {
-      setLoaded((shown) => ({ ...combined(shown?.schedules ?? [], answers), from }));
-      setProblem(null);
-    } else {
+    const from = daysBefore(new Date(), days.current);
+    const organizations = (await client.organization.list().catch(() => null))?.data;
+    if (request < seen.current) return;
+    seen.current = request;
+    if (!organizations) {
       setProblem(
         "Your organizations could not be loaded, so this may be missing work or out of date.",
       );
+      return;
     }
-  }, [api, client, days]);
-
-  function show(changed: Publication) {
-    applied.current = ++latest.current;
-    setLoaded(
-      (shown) =>
-        shown && {
-          ...shown,
-          schedules: shown.schedules.map((schedule) =>
-            schedule.organization.id === changed.organization_id
-              ? { ...schedule, publications: merged(schedule.publications, [changed]) }
-              : schedule,
-          ),
-        },
+    setProblem(null);
+    setParts((parts) =>
+      listed(
+        parts ?? [],
+        organizations.map(({ id, name }) => ({ id, name })),
+      ),
     );
-  }
+    for (const { id } of organizations) {
+      const path = `/v1/orgs/${id}`;
+      answer(async () => {
+        const [{ publications }, list] = await Promise.all([
+          loadThrough((cursor) => {
+            const query = new URLSearchParams({ history_from: from.toISOString() });
+            if (cursor) query.set("cursor", cursor);
+            return api<Page>(`${path}/publications?${query}`);
+          }, null),
+          api<ChannelList>(`${path}/channels`),
+        ]);
+        return { publications, list, from };
+      }).then((sent) => setParts((parts) => parts && answered(parts, id, request, sent)));
+    }
+    // One status for the whole installation, so any organization can ask for it.
+    if (organizations.length) {
+      setScheduler(await answer(() => api<Scheduler>(`/v1/orgs/${organizations[0].id}/scheduler`)));
+    }
+  }, [api, client]);
 
-  const schedules = loaded?.schedules ?? [];
+  const { chosen, profile, shown, publications } = narrowed(parts ?? [], organizationId, profileId);
+  const { unfinished, finished } = byProgress(publications);
+  const names = (parts: Part[]) => parts.map(({ organization }) => organization.name).join(", ");
+  const failed = shown.filter((part) => part.failed);
+  const loading = shown.filter((part) => !part.schedule && !part.failed);
+  const complete = !failed.length && !loading.length;
+  const from = shown
+    .flatMap(({ schedule }) => schedule?.from ?? [])
+    .reduce<Date | null>((latest, from) => (latest && latest > from ? latest : from), null);
+  const warning =
+    scheduler &&
+    (scheduler.kind === "answered"
+      ? schedulerWarning(scheduler.value)
+      : "Postwhere could not check its scheduler, so it cannot say whether scheduled publications are going out.");
+
   useAutoRefresh(
     refresh,
     refresh,
-    schedules.some(({ publications }) => publications.some(isWaiting)),
+    parts?.some(({ schedule }) => schedule?.publications.some(isWaiting)) ?? false,
   );
 
-  const { chosen, profile, publications } = narrowed(schedules, organizationId, profileId);
-  const { ahead, earlier } = aroundNow(publications);
-  const warning = schedules.map(({ scheduler }) => schedulerWarning(scheduler)).find(Boolean);
-
   function item(publication: Publication) {
-    const owner = schedules.find(
-      ({ organization }) => organization.id === publication.organization_id,
-    );
+    const part = shown.find(({ organization }) => organization.id === publication.organization_id);
     return (
       <PublicationItem
         key={publication.id}
         organizationId={publication.organization_id}
-        organizationName={owner?.organization.name}
+        organizationName={part?.organization.name}
         publication={publication}
-        channel={owner?.list.channels.find(({ id }) => id === publication.channel_id)}
-        onChanged={(changed) => {
-          if (changed) show(changed);
+        channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
+        onChanged={(publication) => {
+          if (publication) {
+            const request = ++latest.current;
+            setParts((parts) => parts && changed(parts, publication, request));
+          }
           refresh();
         }}
       />
@@ -152,20 +153,24 @@ function MyView() {
           <p>{warning}</p>
         </div>
       )}
-      {loaded && loaded.failed.length > 0 && (
+      {failed.length > 0 && (
         <div className="notice" role="alert">
           <p>
-            This view is incomplete. The schedule of {loaded.failed.join(", ")} could not be loaded,
-            so its work may be missing or out of date.
+            This view is incomplete. It may be missing work, or show it out of date, because this
+            could not be loaded: {names(failed)}.
           </p>
         </div>
       )}
       <ErrorText error={problem} />
-      {!loaded ? (
+      {!parts ? (
         !problem && <p className="muted">Loading…</p>
+      ) : !parts.length ? (
+        <p>
+          You have no organizations yet. <Link href="/">Create one</Link> to start publishing.
+        </p>
       ) : (
         <>
-          {schedules.length > 1 && (
+          {parts.length > 1 && (
             <label>
               Organization
               <select
@@ -176,7 +181,7 @@ function MyView() {
                 }}
               >
                 <option value="">All organizations</option>
-                {schedules.map(({ organization }) => (
+                {parts.map(({ organization }) => (
                   <option key={organization.id} value={organization.id}>
                     {organization.name}
                   </option>
@@ -184,7 +189,7 @@ function MyView() {
               </select>
             </label>
           )}
-          {chosen && chosen.list.profiles.length > 0 && (
+          {chosen?.schedule && chosen.schedule.list.profiles.length > 0 && (
             <label>
               Profile
               <select
@@ -192,7 +197,7 @@ function MyView() {
                 onChange={(event) => setProfileId(event.target.value)}
               >
                 <option value="">All channels</option>
-                {chosen.list.profiles.map(({ id, name }) => (
+                {chosen.schedule.list.profiles.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
                   </option>
@@ -200,29 +205,36 @@ function MyView() {
               </select>
             </label>
           )}
+          {loading.length > 0 && <p className="muted">Loading {names(loading)}…</p>}
           {/* One list, so a card keeps its open form when it moves between the two parts. */}
           <ul className="list">
-            <li key="ahead" className="part">
-              <h3>Coming up</h3>
-              {!ahead.length && <p className="muted">Nothing is waiting to go out.</p>}
-            </li>
             {[
-              ...ahead.map(item),
-              <li key="earlier" className="part">
-                <h3>Earlier</h3>
-                {!earlier.length && (
-                  <p className="muted">Nothing since {DAY.format(loaded.from)}.</p>
+              <li key="unfinished" className="part">
+                <h3>Waiting</h3>
+                {complete && !unfinished.length && <p className="muted">Nothing is waiting.</p>}
+              </li>,
+              ...unfinished.map(item),
+              <li key="finished" className="part">
+                <h3>Finished</h3>
+                {from && (
+                  <p className="muted">
+                    {complete && !finished.length ? "Nothing planned" : "Planned"} since{" "}
+                    {DAY.format(from)}.
+                  </p>
                 )}
               </li>,
-              ...earlier.map(item),
+              ...finished.map(item),
             ]}
           </ul>
-          <p className="muted older">
-            From {DAY.format(loaded.from)}.{" "}
-            <button className="ghost" onClick={() => setDays(days + 30)}>
-              Show 30 days earlier
-            </button>
-          </p>
+          <button
+            className="ghost older"
+            onClick={() => {
+              days.current += 30;
+              refresh();
+            }}
+          >
+            Show 30 days earlier
+          </button>
         </>
       )}
     </section>

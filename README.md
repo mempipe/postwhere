@@ -57,7 +57,7 @@ To publish the same news to several channels, write it once and tick each channe
 
 You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under Drafts, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
 
-If you belong to several organizations, **My view**, at the top of every page, shows their schedules together. What is coming up is first, then what already happened. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded.
+If you belong to several organizations, **My view**, at the top of every page, shows their schedules together. What is still waiting is first, including anything that needs you, then what finished in the last week. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded.
 
 Each publication, there and in its organization's list, can be put right from its own card:
 

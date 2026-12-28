@@ -63,7 +63,7 @@ Principles 2 and 3 need new decisions. Today every publication needs a channel f
 
 Use a single-member organization for private work. Teams can share an organization when they need the same access. Otherwise each team needs its own organization. Grouping channels into profiles grants no permissions.
 
-[My view](pipelines/00018-combined-schedule/spec.md), which is built, shows one schedule across the organizations a person can access. Linking to the same public announcement from two organizations leaves each draft private to its organization.
+Linking to the same public announcement from two organizations leaves each draft private to its organization.
 
 ### Webhooks
 
