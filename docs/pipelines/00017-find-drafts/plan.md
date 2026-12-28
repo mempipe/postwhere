@@ -10,7 +10,7 @@ Built in one PR, for #96.
 4. Web: the composer and the list, per D5. Done.
 5. README and product page. Done.
 6. Check each part of the outcome in a browser against `pnpm dev`. Done.
-7. The operator approves D3 to D5.
+7. The operator approves D3 to D5. Done.
 
 ## Verification
 
