@@ -220,9 +220,9 @@ function Compose({
   const [channelId, setChannelId] = useState<string>();
   const [body, setBody] = useState("");
   const channel = draftChannel(channels, channelId, body, profileId !== "" && !profile);
-  // Text waits for the channel it was written for. Without text, a channel that
-  // is no longer offered is forgotten, so it cannot come back unasked.
-  if (!body && channelId && channel?.id !== channelId) setChannelId(undefined);
+  // A channel outside the chosen profile is forgotten, so it cannot come back
+  // unasked. One that only lost access is not, because it may be connected again.
+  if (channelId && !offered.some(({ id }) => id === channelId)) setChannelId(undefined);
   const [when, setWhen] = useState<"now" | "later">("now");
   const [local, setLocal] = useState("");
   const [sending, setSending] = useState(false);
