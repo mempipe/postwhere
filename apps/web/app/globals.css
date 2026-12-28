@@ -320,11 +320,11 @@ h3 {
   overflow-wrap: anywhere;
 }
 
-p.account {
+p.channel {
   margin: 0;
 }
 
-.account .error,
+.channel .error,
 .value .error {
   margin: 0;
 }

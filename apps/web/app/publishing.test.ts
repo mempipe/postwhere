@@ -457,7 +457,7 @@ describe("channelsIn", () => {
     assert.deepEqual(channelsIn(all, undefined), all);
   });
 
-  test("moves no text to another account when the profile changes", () => {
+  test("moves no text to another channel when the profile changes", () => {
     assert.equal(draftChannel(channelsIn(all, marketing), "chn_help", "for help"), undefined);
     assert.equal(draftChannel(channelsIn(all, marketing), "chn_shared", "for shared"), shared);
     assert.equal(draftChannel(channelsIn(all, support), "chn_help", "for help"), help);

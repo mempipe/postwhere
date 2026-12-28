@@ -41,7 +41,7 @@ export function Profiles({
     <section className="card">
       <h2>Profiles</h2>
       <p className="muted">
-        A profile groups the accounts one team publishes from. It is optional, and gives nobody more
+        A profile groups the channels one team publishes from. It is optional, and gives nobody more
         access.
       </p>
       {profiles.length > 0 && (
@@ -54,7 +54,7 @@ export function Profiles({
                 <>
                   <div className="grow">
                     {profile.name}
-                    <Accounts channels={channelsIn(channels, profile)} />
+                    <ProfileChannels channels={channelsIn(channels, profile)} />
                   </div>
                   {canOpen && (
                     <button className="ghost" onClick={() => setEditing(profile.id)}>
@@ -77,10 +77,10 @@ export function Profiles({
   );
 }
 
-function Accounts({ channels }: { channels: Channel[] }) {
-  if (!channels.length) return <p className="account muted">No accounts yet.</p>;
+function ProfileChannels({ channels }: { channels: Channel[] }) {
+  if (!channels.length) return <p className="channel muted">No channels yet.</p>;
   return channels.map((channel) => (
-    <p key={channel.id} className="account muted">
+    <p key={channel.id} className="channel muted">
       {accountOf(channel)}
       {channel.status !== "active" && <span className="error"> {STATUS[channel.status]}</span>}
     </p>
@@ -139,7 +139,7 @@ function ProfileForm({
         />
       </label>
       <fieldset className="stack">
-        <legend className="muted">Accounts</legend>
+        <legend className="muted">Channels</legend>
         {channels.map((channel) => (
           <label key={channel.id} className="value">
             <input
@@ -160,7 +160,7 @@ function ProfileForm({
           </label>
         ))}
       </fieldset>
-      <p className="muted">Changing a profile never moves a publication to another account.</p>
+      <p className="muted">Changing a profile never moves a publication to another channel.</p>
       <div className="row tight">
         <button type="submit" disabled={pending}>
           {profile ? "Save" : "Create profile"}

@@ -298,7 +298,7 @@ function Compose({
             disabled={sending || unconfirmed !== null}
             onChange={(event) => setProfileId(event.target.value)}
           >
-            <option value="">All accounts</option>
+            <option value="">All channels</option>
             {list.profiles.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
@@ -310,7 +310,7 @@ function Compose({
       {!channels.length && (
         <p className="muted">
           {profile
-            ? `No account in ${profile.name} can publish.`
+            ? `No channel in ${profile.name} can publish.`
             : "Connect a Mastodon or Threads account above to write a publication."}
         </p>
       )}
@@ -357,7 +357,7 @@ function Compose({
           offered
             .filter(({ status }) => status !== "active")
             .map((channel) => (
-              <p key={channel.id} className="account error">
+              <p key={channel.id} className="channel error">
                 {accountOf(channel)}: {STATUS[channel.status]}
               </p>
             ))}

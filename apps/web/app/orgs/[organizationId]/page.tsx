@@ -116,13 +116,13 @@ export default function OrganizationPage() {
   );
 }
 
-// One list for the three cards, so the composer offers an account as soon as it is
+// One list for the three cards, so the composer offers a channel as soon as it is
 // connected. Publications loads it with every refresh, the first included.
 function Publishing({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {
   const api = useApi();
   const [list, setList] = useState<ChannelList | null>(null);
   // Counts the requests and changes, so an answer that a later one has overtaken
-  // is not shown. It could offer an account just taken out of a profile.
+  // is not shown. It could offer a channel just taken out of a profile.
   const latest = useRef(0);
   const reload = useCallback(async () => {
     const request = ++latest.current;
