@@ -6,8 +6,6 @@ The intent has no open questions.
 
 ### D1 — One request creates every publication, or none
 
-Proposed: awaiting operator approval.
-
 `POST …/publications/batch` takes the shared text and one entry for each channel:
 
 ```json
@@ -36,13 +34,11 @@ Only a member may call it. An API key gets 403 `forbidden`, because the intent k
 
 ### D2 — The shared text is the content, and a publication may start with its own
 
-Proposed: awaiting operator approval.
-
 The request creates one content, holding the shared text. Every publication carries its `content_id`, so they stay grouped as [00002 D2](../00002-publication-contract/spec.md) describes. An entry's `body` becomes that publication's text. Until now a publication always started as a copy of its content, and could differ only after an edit. An edit is too late for a publication that goes out now.
 
-### D3 — The operator ticks each channel, and none is ticked for them
+This extends 00002 D2 and overturns nothing in it. Each publication still owns its copy of the text, and changing the content still changes no publication.
 
-Proposed: awaiting operator approval.
+### D3 — The operator ticks each channel, and none is ticked for them
 
 The composer lists the channels that can publish, each with a checkbox. "Choose all" ticks every channel on offer. While only one channel can publish and nothing is written, there is nothing to tick, as before.
 
@@ -52,9 +48,9 @@ The rules of [00016 D5](../00016-publishing-profiles/spec.md) hold for each chan
 
 Nothing else unticks a channel. One that loses access, or that someone takes out of the chosen profile, stays ticked with the reason beside it. The composer sends nothing until it can be used again or the operator unticks it. A request therefore always covers every channel the operator chose.
 
-### D4 — A channel follows the shared text and time until it has its own
+The ticks also stay after publications are created, for an operator who posts to the same channels again. The composer still names every channel before the next post goes out.
 
-Proposed: awaiting operator approval.
+### D4 — A channel follows the shared text and time until it has its own
 
 With two or more channels chosen, the composer lists what each one gets: its exact text, and when it goes out. "Change text" and "Change time" give that channel its own, starting from the shared one. "Use the shared text" and "Use the shared time" undo that.
 

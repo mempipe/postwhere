@@ -10,7 +10,7 @@ Built in one PR, for #104.
 4. Web: the composer. Done.
 5. README and product page. Done.
 6. Check each part of the outcome in a browser against `pnpm dev`. Done.
-7. The operator approves D1 to D4.
+7. The operator approves D1 to D4. Done.
 
 ## Verification
 
