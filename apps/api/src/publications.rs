@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::{FromRequestParts, Path, Query, State};
@@ -249,6 +249,75 @@ async fn read_publication(
     .ok_or(ApiError::NotFound)
 }
 
+async fn insert_content(
+    db: &mut PgConnection,
+    organization_id: &str,
+    body: &str,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
+         RETURNING id",
+    )
+    .bind(new_id("content"))
+    .bind(organization_id)
+    .bind(body)
+    .fetch_one(db)
+    .await
+}
+
+/// 00010 D4: API counts every key as an agent.
+fn initial_state(caller: &OrgCaller) -> PublicationState {
+    match caller.actor {
+        Actor::User { .. } => PublicationState::Scheduled,
+        Actor::ApiKey { .. } => PublicationState::AwaitingApproval,
+    }
+}
+
+struct NewPublication<'a> {
+    id: &'a str,
+    channel_id: &'a str,
+    content_id: &'a str,
+    body: &'a str,
+    state: PublicationState,
+    /// The time of the request when missing.
+    planned_at: Option<DateTime<Utc>>,
+    tolerance_seconds: i32,
+}
+
+async fn insert_publication(
+    db: &mut PgConnection,
+    organization_id: &str,
+    new: NewPublication<'_>,
+) -> Result<Publication, ApiError> {
+    if holds_nul(new.channel_id) {
+        return Err(ApiError::ChannelNotFound);
+    }
+    sqlx::query("SELECT 1 FROM pipewhere.channel WHERE id = $1 AND organization_id = $2")
+        .bind(new.channel_id)
+        .bind(organization_id)
+        .fetch_optional(&mut *db)
+        .await?
+        .ok_or(ApiError::ChannelNotFound)?;
+    let publication = sqlx::query_as(concat!(
+        "INSERT INTO pipewhere.publication
+             (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $8)
+         RETURNING ",
+        columns!()
+    ))
+    .bind(new.id)
+    .bind(organization_id)
+    .bind(new.channel_id)
+    .bind(new.content_id)
+    .bind(new.body)
+    .bind(new.state)
+    .bind(new.planned_at)
+    .bind(new.tolerance_seconds)
+    .fetch_one(db)
+    .await?;
+    Ok(publication)
+}
+
 #[utoipa::path(
     post,
     path = "/v1/orgs/{organization_id}/publications",
@@ -284,19 +353,11 @@ pub async fn create_publication(
     };
     let planned_at = checked_planned_at(input.planned_at)?;
     let tolerance_seconds = input.tolerance_seconds.map(checked_tolerance).transpose()?;
-    if holds_nul(&input.channel_id) {
-        return Err(ApiError::ChannelNotFound);
-    }
     if matches!(&source, Source::Content(content_id) if holds_nul(content_id)) {
         return Err(ApiError::ContentNotFound);
     }
     let organization_id = &caller.organization_id;
     let id = new_id("publication");
-    // 00010 D4: API counts every key as an agent.
-    let initial_state = match caller.actor {
-        Actor::User { .. } => PublicationState::Scheduled,
-        Actor::ApiKey { .. } => PublicationState::AwaitingApproval,
-    };
 
     let mut tx = state.db.begin().await?;
     if let Some(stored) = claim_key(&mut tx, organization_id, &key, &request_hash, &id).await? {
@@ -304,24 +365,8 @@ pub async fn create_publication(
         return Ok((StatusCode::CREATED, Json(publication)));
     }
 
-    sqlx::query("SELECT 1 FROM pipewhere.channel WHERE id = $1 AND organization_id = $2")
-        .bind(&input.channel_id)
-        .bind(organization_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(ApiError::ChannelNotFound)?;
     let (content_id, body): (String, String) = match source {
-        Source::Body(body) => {
-            sqlx::query_as(
-                "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
-                 RETURNING id, body",
-            )
-            .bind(new_id("content"))
-            .bind(organization_id)
-            .bind(body)
-            .fetch_one(&mut *tx)
-            .await?
-        }
+        Source::Body(body) => (insert_content(&mut tx, organization_id, &body).await?, body),
         Source::Content(content_id) => sqlx::query_as(
             "SELECT id, body FROM pipewhere.content WHERE id = $1 AND organization_id = $2",
         )
@@ -335,25 +380,163 @@ pub async fn create_publication(
         Some(tolerance_seconds) => tolerance_seconds,
         None => default_tolerance(&mut *tx, organization_id).await?,
     };
-    let publication = sqlx::query_as(concat!(
-        "INSERT INTO pipewhere.publication
-             (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds)
-         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $8)
-         RETURNING ",
-        columns!()
-    ))
-    .bind(&id)
-    .bind(organization_id)
-    .bind(&input.channel_id)
-    .bind(&content_id)
-    .bind(&body)
-    .bind(initial_state)
-    .bind(planned_at)
-    .bind(tolerance_seconds)
-    .fetch_one(&mut *tx)
+    let publication = insert_publication(
+        &mut tx,
+        organization_id,
+        NewPublication {
+            id: &id,
+            channel_id: &input.channel_id,
+            content_id: &content_id,
+            body: &body,
+            state: initial_state(&caller),
+            planned_at,
+            tolerance_seconds,
+        },
+    )
     .await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(publication)))
+}
+
+/// One writing for several channels, per 00023 D1.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchInput {
+    /// Text for new content, which every publication without its own `body`
+    /// copies. It must hold a character other than whitespace, and no NUL
+    /// character.
+    body: String,
+    /// At least one, and each channel once.
+    #[schema(min_items = 1)]
+    publications: Vec<BatchItem>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchItem {
+    channel_id: String,
+    /// This channel's own text, under the same rules. The content does not
+    /// change.
+    body: Option<String>,
+    /// When to publish, in a year from 0000 to 9999 in UTC. Defaults to the
+    /// time of the request.
+    #[serde(default, deserialize_with = "rfc3339")]
+    planned_at: Option<DateTime<Utc>>,
+}
+
+impl BatchInput {
+    fn request_hash(&self) -> Vec<u8> {
+        let items: Vec<_> = self
+            .publications
+            .iter()
+            .map(|item| (&item.channel_id, &item.body, item.planned_at))
+            .collect();
+        let request = ("create_batch", &self.body, items);
+        Sha256::digest(serde_json::to_vec(&request).expect("the request serializes")).to_vec()
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Batch {
+    /// In the request's order.
+    publications: Vec<Publication>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/orgs/{organization_id}/publications/batch",
+    params(
+        ("organization_id" = String, Path),
+        ("Idempotency-Key" = String, Header, description = "At least 128 random bits, such as 16 random bytes in base64url: 22 to 255 visible ASCII characters. Sending the same request with the same key returns the publications the first one created, as they are now."),
+    ),
+    request_body = BatchInput,
+    security(("bearer" = [])),
+    responses(
+        (status = 201, body = Batch, description = "Every publication was created, or the key's first request created them"),
+        (status = 400, body = ErrorBody, description = "The request body is not JSON, or the Idempotency-Key is missing or not 22 to 255 visible ASCII characters"),
+        (status = 401, body = ErrorBody, description = "No valid access token"),
+        (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
+        (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
+        (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
+        (status = 422, body = ErrorBody, description = "Nothing was created. The request body is not a valid batch, names a channel twice or one not in the organization, or the key was used for a different request"),
+        (status = 500, body = ErrorBody, description = "A database query failed"),
+        (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
+    )
+)]
+pub async fn create_batch(
+    State(state): State<AppState>,
+    caller: OrgCaller,
+    IdempotencyKey(key): IdempotencyKey,
+    JsonBody(input): JsonBody<BatchInput>,
+) -> Result<(StatusCode, Json<Batch>), ApiError> {
+    let request_hash = input.request_hash();
+    let organization_id = &caller.organization_id;
+    let shared = checked_body(input.body)?;
+    let mut channels = HashSet::new();
+    let mut items = Vec::new();
+    for item in input.publications {
+        if !channels.insert(item.channel_id.clone()) {
+            return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
+        }
+        items.push(BatchItem {
+            body: item.body.map(checked_body).transpose()?,
+            planned_at: checked_planned_at(item.planned_at)?,
+            ..item
+        });
+    }
+    if items.is_empty() {
+        return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
+    }
+
+    let ids: Vec<String> = items.iter().map(|_| new_id("publication")).collect();
+    let mut tx = state.db.begin().await?;
+    if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, &ids[0]).await? {
+        let publications = read_batch(&mut tx, organization_id, &first, &items).await?;
+        return Ok((StatusCode::CREATED, Json(Batch { publications })));
+    }
+    let content_id = insert_content(&mut tx, organization_id, &shared).await?;
+    let tolerance_seconds = default_tolerance(&mut *tx, organization_id).await?;
+    let mut publications = Vec::new();
+    for (id, item) in ids.iter().zip(&items) {
+        let new = NewPublication {
+            id,
+            channel_id: &item.channel_id,
+            content_id: &content_id,
+            body: item.body.as_ref().unwrap_or(&shared),
+            state: initial_state(&caller),
+            planned_at: item.planned_at,
+            tolerance_seconds,
+        };
+        publications.push(insert_publication(&mut tx, organization_id, new).await?);
+    }
+    tx.commit().await?;
+    Ok((StatusCode::CREATED, Json(Batch { publications })))
+}
+
+/// The publications a batch created, found from its first one and the channels
+/// its request names. Its content is new, so for each channel the oldest
+/// publication made from that content is the batch's own.
+async fn read_batch(
+    db: &mut PgConnection,
+    organization_id: &str,
+    first: &str,
+    items: &[BatchItem],
+) -> Result<Vec<Publication>, ApiError> {
+    let channels: Vec<&str> = items.iter().map(|item| item.channel_id.as_str()).collect();
+    let publications = sqlx::query_as(concat!(
+        "SELECT DISTINCT ON (array_position($3, channel_id)) ",
+        columns!(),
+        " FROM pipewhere.publication
+         WHERE organization_id = $1 AND channel_id = ANY($3)
+             AND content_id = (SELECT content_id FROM pipewhere.publication WHERE id = $2)
+         ORDER BY array_position($3, channel_id), id"
+    ))
+    .bind(organization_id)
+    .bind(first)
+    .bind(channels)
+    .fetch_all(db)
+    .await?;
+    Ok(publications)
 }
 
 #[utoipa::path(
