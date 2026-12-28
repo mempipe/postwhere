@@ -410,6 +410,11 @@ p.channel {
   color: var(--muted);
 }
 
+.state.reported {
+  color: var(--text);
+  border-style: dashed;
+}
+
 .reason {
   display: grid;
   gap: 2px;
@@ -425,6 +430,10 @@ p.channel {
 
 .drafts {
   margin-bottom: 24px;
+}
+
+.record {
+  margin: 12px 0 16px;
 }
 
 .publication .body.clamped {

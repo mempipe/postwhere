@@ -133,8 +133,8 @@ function MyView() {
         </button>
       </div>
       <p className="muted">
-        What is planned in every organization you belong to. Times are in your browser&apos;s time
-        zone.
+        What is planned in every organization you belong to. Posts recorded by hand are only on the
+        organization&apos;s own page. Times are in your browser&apos;s time zone.
       </p>
       {warning && (
         <div className="notice" role="alert">

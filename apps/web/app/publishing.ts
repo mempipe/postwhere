@@ -287,20 +287,65 @@ export function describeDraft({ timing, channels }: DraftRequest, names: string[
   return [names.join(", ") || "No channel chosen yet", time].filter(Boolean).join(" · ");
 }
 
-/** Every draft, newest first. None is left out, so a missing one was published. */
-export async function loadDrafts(
-  fetchPage: (
-    cursor: string | null,
-  ) => Promise<{ drafts: SavedDraft[]; next_cursor: string | null }>,
-): Promise<SavedDraft[]> {
-  const drafts: SavedDraft[] = [];
+/** Every page of a list, in API's order. None is left out, so a missing draft was published. */
+export async function loadAll<T>(
+  fetchPage: (cursor: string | null) => Promise<{ items: T[]; next_cursor: string | null }>,
+): Promise<T[]> {
+  const loaded: T[] = [];
   let cursor: string | null = null;
   do {
     const page = await fetchPage(cursor);
-    drafts.push(...page.drafts);
+    loaded.push(...page.items);
     cursor = page.next_cursor;
   } while (cursor);
-  return drafts;
+  return loaded;
+}
+
+/** A member's report of a post made outside Postwhere, per 00019 D1. */
+export interface ManualRecord {
+  id: string;
+  network: string;
+  account: string;
+  body: string;
+  published_at: string;
+  remote_url: string;
+  /** The reporter's user id. */
+  reported_by: string;
+}
+
+/** What the record form holds. `local` is a `datetime-local` value. */
+export interface RecordDraft {
+  network: string;
+  account: string;
+  body: string;
+  local: string;
+  link: string;
+}
+
+/** The request that records a post, or why it cannot be recorded. */
+export function recordRequest(
+  { network, account, body, local, link }: RecordDraft,
+  now: Date,
+): { request: Omit<ManualRecord, "id" | "reported_by"> } | { problem: string } {
+  if (!network.trim()) return { problem: "Say which network the post is on." };
+  if (!account.trim()) return { problem: "Say which account posted it." };
+  if (!body.trim()) return { problem: "Write what was published." };
+  const read = readLocal(local);
+  if ("problem" in read) return { problem: "Choose when the post went live." };
+  if (read.time > now) {
+    return { problem: "That time has not come yet. Record a post once it is live." };
+  }
+  const address = postAddress(link);
+  if ("problem" in address) return address;
+  return {
+    request: {
+      network,
+      account,
+      body,
+      published_at: read.time.toISOString(),
+      remote_url: address.url,
+    },
+  };
 }
 
 /** The request that publishes a draft to the channels, or why it cannot be sent. */
@@ -496,13 +541,14 @@ export function canStillGoOut({ state }: Publication): boolean {
   return ["awaiting_approval", "scheduled", "preparing", "publishing"].includes(state);
 }
 
-/** Latest planned time first, per 00011 D3. Of two at one time, the newer. */
-export function chronological(publications: Publication[]): Publication[] {
-  return publications.toSorted(
-    (a, b) =>
-      Date.parse(b.planned_at) - Date.parse(a.planned_at) ||
-      (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-  );
+/**
+ * Latest time first, per 00011 D3: the planned one, or when a recorded post
+ * went live. Of two at one time, the newer.
+ */
+export function chronological<T extends Publication | ManualRecord>(entries: T[]): T[] {
+  const time = (entry: T) =>
+    Date.parse("published_at" in entry ? entry.published_at : entry.planned_at);
+  return entries.toSorted((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
 /**

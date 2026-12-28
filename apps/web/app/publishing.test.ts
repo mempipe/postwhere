@@ -13,7 +13,7 @@ import {
   editRequest,
   fixFor,
   formatTime,
-  loadDrafts,
+  loadAll,
   loadThrough,
   localTime,
   merged,
@@ -23,11 +23,13 @@ import {
   postAddress,
   problemOf,
   publicationRequest,
+  recordRequest,
   retryRequest,
   schedulerWarning,
   submitLabel,
   withProfile,
   type Draft,
+  type ManualRecord,
   type Page,
   type Publication,
   type SavedDraft,
@@ -205,6 +207,27 @@ describe("chronological", () => {
     assert.deepEqual(
       list.map((item) => item.id),
       ["pub_03", "pub_02", "pub_01", "pub_04"],
+    );
+  });
+
+  test("places a recorded post by when it went live", () => {
+    const record: ManualRecord = {
+      id: "rec_01",
+      network: "Reddit",
+      account: "u/acme",
+      body: "Hello",
+      published_at: "2026-11-19T10:00:00Z",
+      remote_url: "https://www.reddit.com/r/acme/comments/1",
+      reported_by: "usr_01",
+    };
+    const list = chronological([
+      record,
+      publication({ id: "pub_01", planned_at: "2026-11-18T10:00:00Z" }),
+      publication({ id: "pub_02", planned_at: "2026-11-20T10:00:00Z" }),
+    ]);
+    assert.deepEqual(
+      list.map((item) => item.id),
+      ["pub_02", "rec_01", "pub_01"],
     );
   });
 });
@@ -680,6 +703,43 @@ describe("postAddress", () => {
   });
 });
 
+describe("recordRequest", () => {
+  const form = {
+    network: "Reddit",
+    account: "u/acme",
+    body: "We are live!",
+    local: "2026-11-20T09:30",
+    link: " https://www.reddit.com/r/acme/comments/1 ",
+  };
+  const now = new Date("2026-11-20T14:30:00Z");
+
+  test("reads the time in the browser's zone, up to the present minute", () => {
+    assert.deepEqual(recordRequest(form, now), {
+      request: {
+        network: "Reddit",
+        account: "u/acme",
+        body: "We are live!",
+        published_at: "2026-11-20T14:30:00.000Z",
+        remote_url: "https://www.reddit.com/r/acme/comments/1",
+      },
+    });
+  });
+
+  test("says what is missing, and refuses a time still to come", () => {
+    for (const [change, problem] of [
+      [{ network: " " }, /network/],
+      [{ account: "" }, /account/],
+      [{ body: "\n" }, /what was published/],
+      [{ local: "" }, /when the post went live/],
+      [{ local: "2026-11-20T09:31" }, /not come yet/],
+      [{ link: "reddit.com/r/acme" }, /link/],
+    ] as const) {
+      const read = recordRequest({ ...form, ...change }, now);
+      assert.match("problem" in read ? read.problem : "", problem);
+    }
+  });
+});
+
 function savedDraft(fields: Partial<SavedDraft> = {}): SavedDraft {
   return {
     content_id: "cnt_01",
@@ -842,16 +902,12 @@ describe("describeDraft", () => {
   });
 });
 
-describe("the list of drafts", () => {
+describe("loadAll", () => {
   test("loads every page", async () => {
-    const pages: Record<string, { drafts: SavedDraft[]; next_cursor: string | null }> = {
-      "": { drafts: [savedDraft({ content_id: "cnt_03" })], next_cursor: "cnt_03" },
-      cnt_03: { drafts: [savedDraft({ content_id: "cnt_01" })], next_cursor: null },
+    const pages: Record<string, { items: string[]; next_cursor: string | null }> = {
+      "": { items: ["cnt_03"], next_cursor: "cnt_03" },
+      cnt_03: { items: ["cnt_01"], next_cursor: null },
     };
-    const loaded = await loadDrafts(async (cursor) => pages[cursor ?? ""]);
-    assert.deepEqual(
-      loaded.map(({ content_id }) => content_id),
-      ["cnt_03", "cnt_01"],
-    );
+    assert.deepEqual(await loadAll(async (cursor) => pages[cursor ?? ""]), ["cnt_03", "cnt_01"]);
   });
 });

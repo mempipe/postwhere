@@ -14,7 +14,8 @@ import {
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
-import { DraftList, useDrafts } from "./drafts";
+import { DraftList } from "./drafts";
+import type { Member } from "./members";
 import {
   Submitter,
   TOO_LATE,
@@ -39,6 +40,7 @@ import {
   publicationRequest,
   type Draft,
   type Fix,
+  type ManualRecord,
   type Page,
   type Publication,
   type PublicationAttempt,
@@ -51,6 +53,8 @@ import {
   sendCreate,
   submitLabel,
 } from "./publishing";
+import { RecordItem, RecordPost } from "./records";
+import { useWholeList, type WholeList } from "./whole-list";
 
 // Worker looks for due work every 5 seconds, so a publication sent now shows
 // its outcome within one or two refreshes.
@@ -92,10 +96,12 @@ function cannotPublish(channel: Channel) {
 
 export function Publications({
   organizationId,
+  members,
   list,
   reloadChannels,
 }: {
   organizationId: string;
+  members: Member[];
   list: ChannelList | null;
   reloadChannels: () => Promise<void>;
 }) {
@@ -110,8 +116,14 @@ export function Publications({
   const changes = useRef(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
-  const drafts = useDrafts(organizationId);
+  const drafts = useWholeList<SavedDraft>(`/v1/orgs/${organizationId}/drafts`, "drafts", "Drafts");
+  const records = useWholeList<ManualRecord>(
+    `/v1/orgs/${organizationId}/manual-records`,
+    "manual_records",
+    "Posts recorded by hand",
+  );
   const refreshDrafts = drafts.refresh;
+  const refreshRecords = records.refresh;
 
   const fetchPage = useCallback(
     (cursor: string | null) =>
@@ -148,11 +160,13 @@ export function Publications({
     }
   }, [api, fetchPage, organizationId, reloadChannels]);
 
-  // The timer leaves drafts out: API refuses an open one that changed, per 00017 D4.
+  // The timer leaves drafts out: API refuses an open one that changed, per
+  // 00017 D4. It leaves records out too: none changes on its own.
   const refreshAll = useCallback(() => {
     refresh();
     refreshDrafts();
-  }, [refresh, refreshDrafts]);
+    refreshRecords();
+  }, [refresh, refreshDrafts, refreshRecords]);
 
   useAutoRefresh(refreshAll, refresh, publications?.some(canStillGoOut) ?? false);
 
@@ -179,6 +193,7 @@ export function Publications({
 
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
+  const entries = chronological([...(publications ?? []), ...(records.loaded ?? [])]);
 
   return (
     <section className="card">
@@ -204,25 +219,37 @@ export function Publications({
         />
       )}
       <h3>Chronological list</h3>
-      <p className="muted">Latest planned time first. Times are in your browser's time zone.</p>
+      <p className="muted">Latest time first. Times are in your browser's time zone.</p>
+      <RecordPost organizationId={organizationId} refresh={refreshRecords} />
       <ErrorLine problem={problem} />
-      {publications?.length ? (
+      <ErrorLine problem={records.problem} />
+      {entries.length ? (
         <ul className="list">
-          {chronological(publications).map((publication) => (
-            <PublicationItem
-              key={publication.id}
-              organizationId={organizationId}
-              publication={publication}
-              channel={handles.get(publication.channel_id)}
-              onChanged={(changed) => {
-                if (changed) show([changed]);
-                refresh();
-              }}
-            />
-          ))}
+          {entries.map((entry) =>
+            "published_at" in entry ? (
+              <RecordItem
+                key={entry.id}
+                organizationId={organizationId}
+                record={entry}
+                reporter={members.find(({ userId }) => userId === entry.reported_by)?.user.name}
+                refresh={refreshRecords}
+              />
+            ) : (
+              <PublicationItem
+                key={entry.id}
+                organizationId={organizationId}
+                publication={entry}
+                channel={handles.get(entry.channel_id)}
+                onChanged={(changed) => {
+                  if (changed) show([changed]);
+                  refresh();
+                }}
+              />
+            ),
+          )}
         </ul>
       ) : (
-        publications && <p>No publications yet.</p>
+        publications && records.loaded && <p>No publications yet.</p>
       )}
       {older && (
         <button className="ghost older" onClick={loadOlder}>
@@ -258,7 +285,7 @@ function Compose({
 }: {
   organizationId: string;
   list: ChannelList;
-  drafts: ReturnType<typeof useDrafts>;
+  drafts: WholeList<SavedDraft>;
   onCreated: (publications: Publication[]) => void;
   refresh: () => void;
 }) {
