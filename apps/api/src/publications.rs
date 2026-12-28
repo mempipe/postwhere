@@ -33,7 +33,7 @@ macro_rules! columns {
         concat!(
             "id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds, ",
             deadline!(),
-            " AS deadline, remote_id, remote_url"
+            " AS deadline, remote_id, remote_url, xmin::text::bigint AS revision"
         )
     };
 }
@@ -73,13 +73,19 @@ pub struct Publication {
     /// commit has not started by then fails without publishing.
     deadline: DateTime<Utc>,
     /// The provider's id for the post. Set only when `published`, and never
-    /// changed after.
+    /// changed after. Null when a person settled the outcome by the post's
+    /// address alone.
     #[schema(required = true)]
     remote_id: Option<String>,
     /// The post's address, when known. Set only when `published`, and never
     /// changed after.
     #[schema(required = true)]
     remote_url: Option<String>,
+    /// Differs after every edit and every change of state, even an edit that
+    /// leaves the fields as they were. Send it back as `expected_revision` to
+    /// act only on what this answer shows. Its order means nothing.
+    // PostgreSQL's own row version: the transaction that last wrote the row.
+    revision: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -741,6 +747,9 @@ pub struct PublicationEdit {
     /// 300 to 86,400. Omit it to keep the current tolerance. A retry keeps it.
     #[schema(minimum = 300, maximum = 86400)]
     tolerance_seconds: Option<i32>,
+    /// The `revision` the edit was written for. If the publication has changed
+    /// since, the answer is 409 and nothing is edited.
+    expected_revision: Option<i64>,
 }
 
 #[utoipa::path(
@@ -755,7 +764,7 @@ pub struct PublicationEdit {
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "An API key cannot take this action; only a member can"),
         (status = 404, body = ErrorBody, description = "No such publication in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`, `scheduled`, or `failed`"),
+        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`, `scheduled`, or `failed`, or is not at the `expected_revision`"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "The request body is not a valid edit"),
@@ -782,6 +791,7 @@ pub async fn update_publication(
              tolerance_seconds = COALESCE($5, tolerance_seconds)
          WHERE id = $1 AND organization_id = $2
              AND state IN ('awaiting_approval', 'scheduled', 'failed')
+             AND ($6::bigint IS NULL OR xmin::text::bigint = $6)
          RETURNING ",
         columns!()
     ))
@@ -790,6 +800,7 @@ pub async fn update_publication(
     .bind(body)
     .bind(planned_at)
     .bind(tolerance_seconds)
+    .bind(input.expected_revision)
     .fetch_optional(&state.db)
     .await?;
     match edited {
@@ -859,17 +870,30 @@ pub async fn cancel_publication(
     }
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Approval {
+    /// The `revision` that was reviewed. If the publication has changed since,
+    /// the answer is 409 and nothing is approved.
+    expected_revision: Option<i64>,
+}
+
 #[utoipa::path(
     post,
     path = "/v1/orgs/{organization_id}/publications/{publication_id}/approve",
     params(("organization_id" = String, Path), ("publication_id" = String, Path)),
+    request_body = Approval,
     security(("bearer" = [])),
     responses(
         (status = 200, body = Publication, description = "The publication is `scheduled`, for the time it already holds"),
+        (status = 400, body = ErrorBody, description = "The request body is not JSON"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "An API key cannot approve; only a member can"),
         (status = 404, body = ErrorBody, description = "No such publication in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`"),
+        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`, or is not at the `expected_revision`"),
+        (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
+        (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
+        (status = 422, body = ErrorBody, description = "The request body is not a valid approval"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
@@ -878,6 +902,7 @@ pub async fn approve_publication(
     State(state): State<AppState>,
     caller: OrgCaller,
     Path((_, publication_id)): Path<(String, String)>,
+    JsonBody(input): JsonBody<Approval>,
 ) -> Result<Json<Publication>, ApiError> {
     caller.require_member()?;
     if holds_nul(&publication_id) {
@@ -887,11 +912,13 @@ pub async fn approve_publication(
     let approved = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = 'scheduled'
          WHERE id = $1 AND organization_id = $2 AND state = 'awaiting_approval'
+             AND ($3::bigint IS NULL OR xmin::text::bigint = $3)
          RETURNING ",
         columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
+    .bind(input.expected_revision)
     .fetch_optional(&state.db)
     .await?;
     match approved {
@@ -907,6 +934,9 @@ pub struct RetryInput {
     /// time of the request, whatever time the publication held before.
     #[serde(default, deserialize_with = "rfc3339")]
     planned_at: Option<DateTime<Utc>>,
+    /// The `revision` to send again. If the publication has changed since, the
+    /// answer is 409 and nothing is sent.
+    expected_revision: Option<i64>,
 }
 
 impl RetryInput {
@@ -914,7 +944,13 @@ impl RetryInput {
     // publications.
     fn request_hash(&self, publication_id: &str) -> Vec<u8> {
         let request = ("retry_publication", publication_id, self.planned_at);
-        Sha256::digest(serde_json::to_vec(&request).expect("the request serializes")).to_vec()
+        // A request without a revision hashes as it did before revisions
+        // existed, so keys stored then still match it, per 00002 D5.
+        let request = match self.expected_revision {
+            None => serde_json::to_vec(&request),
+            Some(revision) => serde_json::to_vec(&(request, revision)),
+        };
+        Sha256::digest(request.expect("the request serializes")).to_vec()
     }
 }
 
@@ -934,7 +970,7 @@ impl RetryInput {
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "An API key cannot take this action; only a member can"),
         (status = 404, body = ErrorBody, description = "No such publication in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The publication is not `failed`"),
+        (status = 409, body = ErrorBody, description = "The publication is not `failed`, or is not at the `expected_revision`"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "The request body is not a valid retry, or the key was used for a different request"),
@@ -975,12 +1011,14 @@ pub async fn retry_publication(
     let retried = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = 'scheduled', planned_at = COALESCE($3, now())
          WHERE id = $1 AND organization_id = $2 AND state = 'failed'
+             AND ($4::bigint IS NULL OR xmin::text::bigint = $4)
          RETURNING ",
         columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
     .bind(planned_at)
+    .bind(input.expected_revision)
     .fetch_optional(&mut *tx)
     .await?;
     match retried {
@@ -998,7 +1036,7 @@ pub async fn retry_publication(
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ResolutionOutcome {
-    /// A post exists. Send its `remote_id`.
+    /// A post exists. Send its `remote_url`, its `remote_id`, or both.
     Published,
     /// Nothing was posted.
     Failed,
@@ -1008,12 +1046,15 @@ pub enum ResolutionOutcome {
 #[serde(deny_unknown_fields)]
 pub struct Resolution {
     outcome: ResolutionOutcome,
-    /// The provider's id for the post. Required when `outcome` is
-    /// `published`, and refused otherwise.
+    /// The provider's id for the post. Allowed only when `outcome` is
+    /// `published`.
     remote_id: Option<String>,
     /// The post's http or https address. Allowed only when `outcome` is
-    /// `published`.
+    /// `published`, and required there without a `remote_id`.
     remote_url: Option<String>,
+    /// The `revision` whose outcome was found. If the publication has changed
+    /// since, the answer is 409 and nothing is settled.
+    expected_revision: Option<i64>,
 }
 
 #[utoipa::path(
@@ -1028,7 +1069,7 @@ pub struct Resolution {
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "An API key cannot take this action; only a member can"),
         (status = 404, body = ErrorBody, description = "No such publication in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The publication is not `outcome_unknown`"),
+        (status = 409, body = ErrorBody, description = "The publication is not `outcome_unknown`, or is not at the `expected_revision`"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "The request body is not a valid resolution"),
@@ -1046,10 +1087,18 @@ pub async fn resolve_publication(
     let invalid = ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY);
     let (outcome, remote_id, remote_url) = match (input.outcome, input.remote_id, input.remote_url)
     {
-        // PostgreSQL text cannot hold U+0000.
-        (ResolutionOutcome::Published, Some(remote_id), remote_url)
-            if !remote_id.trim().is_empty() && !remote_id.contains('\0') =>
-        {
+        (ResolutionOutcome::Failed, None, None) => (PublicationState::Failed, None, None),
+        (ResolutionOutcome::Failed, ..) | (ResolutionOutcome::Published, None, None) => {
+            return Err(invalid);
+        }
+        (ResolutionOutcome::Published, remote_id, remote_url) => {
+            // PostgreSQL text cannot hold U+0000.
+            if remote_id
+                .as_ref()
+                .is_some_and(|id| id.trim().is_empty() || id.contains('\0'))
+            {
+                return Err(invalid);
+            }
             // A client shows the address as a link, so a `javascript:` one
             // would run in it. A parsed URL never holds U+0000.
             let remote_url = match remote_url {
@@ -1059,10 +1108,8 @@ pub async fn resolve_publication(
                 },
                 None => None,
             };
-            (PublicationState::Published, Some(remote_id), remote_url)
+            (PublicationState::Published, remote_id, remote_url)
         }
-        (ResolutionOutcome::Failed, None, None) => (PublicationState::Failed, None, None),
-        _ => return Err(invalid),
     };
     if holds_nul(&publication_id) {
         return Err(ApiError::NotFound);
@@ -1071,6 +1118,7 @@ pub async fn resolve_publication(
     let resolved = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = $3, remote_id = $4, remote_url = $5
          WHERE id = $1 AND organization_id = $2 AND state = 'outcome_unknown'
+             AND ($6::bigint IS NULL OR xmin::text::bigint = $6)
          RETURNING ",
         columns!()
     ))
@@ -1079,6 +1127,7 @@ pub async fn resolve_publication(
     .bind(outcome)
     .bind(remote_id)
     .bind(remote_url)
+    .bind(input.expected_revision)
     .fetch_optional(&state.db)
     .await?;
     match resolved {

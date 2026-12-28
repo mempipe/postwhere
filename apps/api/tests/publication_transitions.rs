@@ -157,7 +157,9 @@ fn action_request(
             .request(Method::PATCH, &path, Some(token))
             .json(&json!({ "tolerance_seconds": 300 })),
         "cancel" => instance.request(Method::POST, &format!("{path}/cancel"), Some(token)),
-        "approve" => instance.request(Method::POST, &format!("{path}/approve"), Some(token)),
+        "approve" => instance
+            .request(Method::POST, &format!("{path}/approve"), Some(token))
+            .json(&json!({})),
         "retry" => retry_request(
             instance,
             organization_id,
@@ -278,6 +280,113 @@ async fn each_action_is_allowed_only_in_the_states_d3_lists() {
     instance.close().await;
 }
 
+/// The publication changed since the client read it, in a state that still
+/// allows the action, so only the revision can refuse it.
+#[tokio::test]
+async fn an_action_can_name_the_revision_it_was_written_for() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let organization_id = instance.create_organization(&owner, "personal").await;
+    let token = instance.session_token(&owner).await;
+    let request = |id: &str, action: &str, key: &str, revision: &Value| {
+        let path = path(&organization_id, id);
+        let (method, path, mut body) = match action {
+            "edit" => (Method::PATCH, path, json!({ "body": "Edited" })),
+            "approve" | "retry" => (Method::POST, format!("{path}/{action}"), json!({})),
+            _ => (
+                Method::POST,
+                format!("{path}/resolve"),
+                json!({ "outcome": "failed" }),
+            ),
+        };
+        body["expected_revision"] = revision.clone();
+        instance
+            .request(method, &path, Some(&token))
+            .header("idempotency-key", key)
+            .json(&body)
+            .send()
+    };
+
+    for (action, from) in [
+        ("edit", "awaiting_approval"),
+        ("edit", "scheduled"),
+        ("edit", "failed"),
+        ("approve", "awaiting_approval"),
+        ("retry", "failed"),
+        ("resolve", "outcome_unknown"),
+    ] {
+        let id = insert_publication(&instance.api_db, &organization_id, from).await;
+        let key = new_key();
+        let stale = read(&instance, &organization_id, &token, &id).await["revision"].clone();
+        sqlx::query("UPDATE pipewhere.publication SET body = 'Changed meanwhile' WHERE id = $1")
+            .bind(&id)
+            .execute(&instance.api_db)
+            .await
+            .unwrap();
+        let changed = read(&instance, &organization_id, &token, &id).await;
+        assert_eq!(
+            refusal(request(&id, action, &key, &stale).await.unwrap()).await,
+            conflict(),
+            "{action} from {from}"
+        );
+        assert_eq!(
+            read(&instance, &organization_id, &token, &id).await,
+            changed,
+            "{action} from {from} changes nothing"
+        );
+
+        let current = &changed["revision"];
+        let done = ok_json(request(&id, action, &key, current).await.unwrap()).await;
+        assert_ne!(&done["revision"], current, "{action} from {from}");
+        assert_eq!(
+            read(&instance, &organization_id, &token, &id).await,
+            done,
+            "the answer carries the revision the {action} left"
+        );
+        let again = request(&id, action, &key, current).await.unwrap();
+        if action == "retry" {
+            assert_eq!(ok_json(again).await, done, "the key answers a repeat");
+            assert_eq!(
+                refusal(request(&id, action, &key, &stale).await.unwrap()).await,
+                (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "idempotency_key_reused".to_owned()
+                ),
+                "the revision is part of the request"
+            );
+        } else {
+            assert_eq!(refusal(again).await, conflict(), "{action} again");
+        }
+    }
+
+    // A change that commits while the request waits for it counts too.
+    for commit in [true, false] {
+        let id = insert_publication(&instance.api_db, &organization_id, "failed").await;
+        let revision = read(&instance, &organization_id, &token, &id).await["revision"].clone();
+        let mut held = instance.api_db.begin().await.unwrap();
+        sqlx::query("UPDATE pipewhere.publication SET body = 'Changed meanwhile' WHERE id = $1")
+            .bind(&id)
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let waiting = tokio::spawn(request(&id, "retry", &new_key(), &revision));
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(!waiting.is_finished(), "the retry waits");
+        if commit {
+            held.commit().await.unwrap();
+            assert_eq!(
+                refusal(waiting.await.unwrap().unwrap()).await,
+                conflict(),
+                "the held transaction commits"
+            );
+        } else {
+            held.rollback().await.unwrap();
+            ok_json(waiting.await.unwrap().unwrap()).await;
+        }
+    }
+    instance.close().await;
+}
+
 #[tokio::test]
 async fn an_edit_changes_only_this_channels_copy() {
     let instance = Instance::start().await;
@@ -296,6 +405,7 @@ async fn an_edit_changes_only_this_channels_copy() {
     .await;
     let mut expected = original.clone();
     expected["body"] = json!("Edited");
+    expected["revision"] = edited["revision"].clone();
     assert_eq!(edited, expected, "only the body changes");
     let content_path = format!(
         "/v1/orgs/{organization_id}/contents/{}",
@@ -319,6 +429,7 @@ async fn an_edit_changes_only_this_channels_copy() {
     .await;
     expected["planned_at"] = json!("2027-01-01T00:00:00Z");
     expected["deadline"] = json!("2027-01-01T00:10:00Z");
+    expected["revision"] = retimed["revision"].clone();
     assert_eq!(
         retimed, expected,
         "the planned time and its deadline change"
@@ -341,32 +452,33 @@ async fn an_edit_changes_only_this_channels_copy() {
         .await;
         expected["tolerance_seconds"] = json!(tolerance);
         expected["deadline"] = json!(deadline);
+        expected["revision"] = tolerated["revision"].clone();
         assert_eq!(tolerated, expected, "the tolerance and its deadline change");
     }
+    let untouched = ok_json(
+        instance
+            .patch(
+                &publication_path,
+                Some(&token),
+                json!({ "tolerance_seconds": null }),
+            )
+            .await,
+    )
+    .await;
+    expected["revision"] = untouched["revision"].clone();
     assert_eq!(
-        ok_json(
-            instance
-                .patch(
-                    &publication_path,
-                    Some(&token),
-                    json!({ "tolerance_seconds": null }),
-                )
-                .await,
-        )
-        .await,
-        expected,
+        untouched, expected,
         "a null tolerance keeps the current one"
     );
-    assert_eq!(
-        ok_json(
-            instance
-                .patch(&publication_path, Some(&token), json!({}))
-                .await
-        )
-        .await,
-        expected,
-        "an empty edit changes nothing"
-    );
+    let untouched = ok_json(
+        instance
+            .patch(&publication_path, Some(&token), json!({}))
+            .await,
+    )
+    .await;
+    assert_ne!(untouched["revision"], expected["revision"]);
+    expected["revision"] = untouched["revision"].clone();
+    assert_eq!(untouched, expected, "an empty edit changes no other field");
 
     let raw = async |body: String| {
         let response = instance
@@ -765,8 +877,12 @@ async fn resolving_records_what_a_person_found() {
             json!({ "outcome": "posted", "remote_id": "109" }),
         ),
         (
-            "published without a remote id",
+            "published without a remote id or an address",
             json!({ "outcome": "published" }),
+        ),
+        (
+            "only an address a link would run",
+            json!({ "outcome": "published", "remote_url": "javascript:alert(1)" }),
         ),
         (
             "a remote id that is only whitespace",
@@ -823,6 +939,7 @@ async fn resolving_records_what_a_person_found() {
     expected["state"] = json!("published");
     expected["remote_id"] = json!("109");
     expected["remote_url"] = json!("https://mastodon.example/@me/109");
+    expected["revision"] = published["revision"].clone();
     assert_eq!(published, expected);
 
     // 00002 D2: nothing changes a published publication.
@@ -853,6 +970,27 @@ async fn resolving_records_what_a_person_found() {
     .await;
     assert_eq!(published["remote_id"], "110");
     assert_eq!(published["remote_url"], Value::Null);
+
+    // 00024 D1: a person who found the post can see its address, not its id.
+    let by_address =
+        insert_publication(&instance.api_db, &organization_id, "outcome_unknown").await;
+    let published = ok_json(
+        resolve(
+            &instance,
+            &organization_id,
+            &token,
+            &by_address,
+            json!({ "outcome": "published", "remote_url": "https://threads.example/@me/post/Ab1" }),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(published["state"], "published");
+    assert_eq!(published["remote_id"], Value::Null);
+    assert_eq!(
+        published["remote_url"],
+        "https://threads.example/@me/post/Ab1"
+    );
 
     // A person who confirms nothing was posted can retry it.
     let missed = insert_publication(&instance.api_db, &organization_id, "outcome_unknown").await;
@@ -1161,29 +1299,35 @@ async fn a_published_publication_names_its_post() {
     let owner = instance.sign_up("owner@example.com").await;
     let organization_id = instance.create_organization(&owner, "personal").await;
     let id = insert_publication(&instance.api_db, &organization_id, "scheduled").await;
-    let constraint = async |state: &str, remote_id: Option<&str>| {
-        sqlx::query("UPDATE pipewhere.publication SET state = $2, remote_id = $3 WHERE id = $1")
-            .bind(&id)
-            .bind(state)
-            .bind(remote_id)
-            .execute(&instance.api_db)
-            .await
-            .unwrap_err()
-            .into_database_error()
-            .unwrap()
-            .constraint()
-            .map(str::to_owned)
+    let constraint = async |state: &str, remote_id: Option<&str>, remote_url: Option<&str>| {
+        sqlx::query(
+            "UPDATE pipewhere.publication SET state = $2, remote_id = $3, remote_url = $4
+             WHERE id = $1",
+        )
+        .bind(&id)
+        .bind(state)
+        .bind(remote_id)
+        .bind(remote_url)
+        .execute(&instance.api_db)
+        .await
+        .unwrap_err()
+        .into_database_error()
+        .unwrap()
+        .constraint()
+        .map(str::to_owned)
     };
-    let check = Some("publication_remote_id_check".to_owned());
-    assert_eq!(
-        constraint("published", None).await,
-        check,
-        "published without a remote id"
-    );
-    assert_eq!(
-        constraint("failed", Some("109")).await,
-        check,
-        "a remote id before published"
-    );
+    let check = Some("publication_remote_check".to_owned());
+    let address = Some("https://mastodon.example/@me/109");
+    for (case, state, remote_id, remote_url) in [
+        ("published without a reference", "published", None, None),
+        ("a remote id before published", "failed", Some("109"), None),
+        ("an address before published", "failed", None, address),
+    ] {
+        assert_eq!(
+            constraint(state, remote_id, remote_url).await,
+            check,
+            "{case}"
+        );
+    }
     instance.close().await;
 }

@@ -23,6 +23,8 @@ export interface Publication {
   deadline: string;
   remote_id: string | null;
   remote_url: string | null;
+  /** Differs after every edit and every change of state, per 00024 D2. */
+  revision: number;
 }
 
 /** One page of the publication list, newest first, per 00002 D14. */
@@ -251,6 +253,73 @@ export function plannedAt(local: string, now: Date): { plannedAt: string } | { p
   return { plannedAt: time.toISOString() };
 }
 
+/** A stored time as a `datetime-local` value, in the browser's time zone. */
+export function localTime(iso: string): string {
+  const time = new Date(iso);
+  const two = (part: number) => String(part).padStart(2, "0");
+  const date = [
+    String(time.getFullYear()).padStart(4, "0"),
+    two(time.getMonth() + 1),
+    two(time.getDate()),
+  ].join("-");
+  return `${date}T${two(time.getHours())}:${two(time.getMinutes())}`;
+}
+
+/** How a member can put a publication right in its state, per 00024 D2 and D3. */
+export type Fix = "change" | "retry" | "settle";
+
+export function fixFor(state: PublicationState): Fix | null {
+  switch (state) {
+    case "awaiting_approval":
+    case "scheduled":
+      return "change";
+    case "failed":
+      return "retry";
+    case "outcome_unknown":
+      return "settle";
+    default:
+      return null;
+  }
+}
+
+/**
+ * What to change in a publication, or why it cannot be saved. It holds only
+ * the fields the member touched: the time field drops seconds, and a clock can
+ * repeat an hour, so an untouched time may not read back as the stored one.
+ * Null when they touched nothing.
+ */
+export function editRequest(
+  { body, local }: { body?: string; local?: string },
+  now: Date,
+): { edit: { body?: string; planned_at?: string } | null } | { problem: string } {
+  if (body !== undefined && !body.trim()) return { problem: "Write some text to publish." };
+  const time = local === undefined ? null : plannedAt(local, now);
+  if (time && "problem" in time) return time;
+  const edit = {
+    ...(body !== undefined && { body }),
+    ...(time && { planned_at: time.plannedAt }),
+  };
+  return { edit: Object.keys(edit).length ? edit : null };
+}
+
+/** When a failed publication goes out again. Without a time, API uses its own clock. */
+export function retryRequest(
+  { when, local }: Timing,
+  now: Date,
+): { retry: { planned_at?: string } } | { problem: string } {
+  if (when === "now") return { retry: {} };
+  const time = plannedAt(local, now);
+  return "problem" in time ? time : { retry: { planned_at: time.plannedAt } };
+}
+
+/** The address of a post a member found, under API's rules for it. */
+export function postAddress(text: string): { url: string } | { problem: string } {
+  const url = URL.parse(text.trim());
+  return url && ["http:", "https:"].includes(url.protocol)
+    ? { url: url.href }
+    : { problem: "Paste the post's whole link, starting with https://." };
+}
+
 const TIME = new Intl.DateTimeFormat(undefined, {
   weekday: "short",
   day: "numeric",
@@ -315,7 +384,7 @@ export function merged(loaded: Publication[], fresh: Publication[]): Publication
 }
 
 export const TOO_LATE =
-  "Its time has passed, so it can no longer be approved. Cancel it, and ask the agent for it again with a new time.";
+  "Its time has passed, so it can no longer be approved. Change its time first, or cancel it.";
 
 /** Worker fails a publication approved at or after its deadline, per 00003 D1. */
 export function approvalTooLate(publication: Publication, now: Date): boolean {
@@ -394,7 +463,7 @@ function describe(
       return {
         label: "Outcome unknown",
         tone: "unknown",
-        detail: `The post may be on ${account}. Postwhere will not send it again on its own, so check that account before posting this text again.`,
+        detail: `The post may be on ${account}. Postwhere will not send it again on its own. Check that account, then say here what you found.`,
         cancellable: false,
       };
     case "cancelled":
@@ -409,8 +478,7 @@ const REFUSED: Record<string, string> = {
     "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
   channel_not_found:
     "A chosen channel is no longer in this organization, so nothing was created. Reload the page.",
-  state_conflict:
-    "It had already moved on, so that could no longer be done. The list shows where it is now.",
+  state_conflict: "It changed before that could be done. The list shows it as it is now.",
 };
 
 /** What to tell the operator about a request API refused or did not confirm. */
