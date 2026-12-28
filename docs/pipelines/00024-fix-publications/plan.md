@@ -4,7 +4,7 @@ Built in one PR, for #105.
 
 ## Steps
 
-1. API: `resolve` takes the post's address without its id, per D1, with a migration of the table's check. An edit can name the state it was written for, per D2. Done.
+1. API: `resolve` takes the post's address without its id, per D1, with a migration of the table's check. Edit, retry and resolve can name the revision they were written for, per D2. Done.
 2. Web: the forms' rules in `publishing.ts`, per D2 and D3, with tests. Done.
 3. Web: the forms on each card. Done.
 4. README and product page. Done.

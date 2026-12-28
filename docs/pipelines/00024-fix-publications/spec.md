@@ -23,15 +23,20 @@ The rest of 00002 D18 stays. The link must be http or https, and API does not ch
 
 A client that expects every published publication to have a `remote_id` must now accept null.
 
-### D2 — A form sends what the member touched, and only in the state it was opened for
+### D2 — A form sends what the member touched, and only for what it shows
 
 Proposed: awaiting operator approval.
 
-"Change" opens a form on the publication's card. A field the member has not touched keeps showing the publication as it is now, and is not sent. A colleague's change to it therefore stays. A field they touched is always sent, so putting the old text back after a lost answer works. If two members change the same field, the last save wins. Tolerated: the card then shows the result, and either can change it again.
+"Change" opens a form on the publication's card. A field the member has not touched keeps showing the publication as it is now, and is not sent. A field they touched is always sent, so putting the old text back after a lost answer works.
 
-**Moving on.** The intent asks that nothing is changed once a publication moved on, and the state API finds may still allow an edit. A draft can be approved, or a scheduled publication can fail, while the form is open. `PATCH` therefore takes an optional `expected_state`, and answers 409 `state_conflict` when the publication is in any other state. It is a condition, not the writable `state` that [00002 D15](../00002-publication-contract/spec.md) rejected.
+**Moving on.** The intent asks that nothing is changed once a publication moved on. Web can only compare what it last loaded, so API has to check. Every publication now carries a `revision`, which differs after every edit and every change of state. Edit, retry and resolve each take an optional `expected_revision`, and answer 409 `state_conflict` when the publication has changed since. The check is part of the conditional update of [00002 D16](../00002-publication-contract/spec.md), so nothing can change in between. API reads the revision from PostgreSQL's own row version, `xmin`, so nothing new is stored.
 
-The form then says that the publication moved on, and cannot be saved. What was typed stays until the member closes it.
+The state alone is not enough. A publication that failed, was sent again and failed again reads the same as before.
+
+After a refusal, the card shows the publication as it is now, and what was typed stays:
+
+- If it left the state the form was opened for, or failed again, the form says that it moved on, and cannot be saved.
+- Otherwise the member can look at the change and save again. Two members who change one publication therefore see each other's work before either replaces it.
 
 Tolerated: a member can approve a draft that a colleague changed since the list's last refresh, up to 10 seconds before. Both may change and approve it, per [00010 D4](../00010-agent-access/spec.md).
 
@@ -41,14 +46,16 @@ An agent's draft past its deadline cannot be approved. The card used to say to a
 
 Proposed: awaiting operator approval.
 
-"Send again" opens a form with the failed publication's text, and a choice of now or a later time. It always saves the text it shows, and then retries, because a retry sends whatever text is stored. [00002 D15](../00002-publication-contract/spec.md) keeps them as two requests. If the second one fails, the text is kept and the publication is still failed. Pressing the button again finishes the work.
+"Send again" opens a form with the failed publication's text, and a choice of now or a later time. It saves the text it shows, and then retries, because a retry sends whatever text is stored. [00002 D15](../00002-publication-contract/spec.md) keeps them as two requests. If the second one fails, the text is kept and the publication is still failed. Pressing the button again finishes the work.
 
-The form makes one `Idempotency-Key`, and uses it again until the member chooses another time, per [00002 D5 and D17](../00002-publication-contract/spec.md). A repeated click or a lost answer therefore retries once.
+Each request names the revision it was written for, per D2, and the retry names the one the save left. The text that goes out is therefore always the text the member submitted. The save is sent even when the text was not touched. That stops a second press after an earlier one took effect unseen, and stops an earlier retry that is still on its way.
 
-The form belongs to one failure. A retry that took effect may fail again before the member knows. Its planned time then differs, and the form stops there and says the publication moved on. The member reads the new reason and opens the form again.
+The form makes one `Idempotency-Key`, and uses it again until the member chooses another time, per [00002 D5 and D17](../00002-publication-contract/spec.md). The key's request hash takes the revision only when the request sends one, as [00003 D13](../00003-scheduling-recovery/spec.md) did for the tolerance.
+
+Rejected: letting a retry carry the text, so that one request does both. It would change [00002 D17](../00002-publication-contract/spec.md), which has a retry keep the text, and the revision is needed without it.
 
 ### D4 — Settling starts with looking for the post
 
 Proposed: awaiting operator approval.
 
-"Say what happened" names the account to look at, and offers "The post is there" and "Nothing was posted". Neither is chosen in advance. The second one warns that sending the text again posts it twice if the post was there after all. The publication then becomes failed, and can be sent again from the same card. The card says that a member confirmed it, in place of the attempt's reason, which still says that a post may exist.
+"Say what happened" names the account to look at, and offers "The post is there" and "Nothing was posted". Neither is chosen in advance. The second one warns that sending the text again posts it twice if the post was there after all. The publication then becomes failed, and can be sent again from the same card. The answer holds only for the attempt the member looked into: if the publication was settled and sent again meanwhile, D2 refuses it. The card says that a member confirmed it, in place of the attempt's reason, which still says that a post may exist.
