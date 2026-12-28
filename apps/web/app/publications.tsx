@@ -927,6 +927,7 @@ function SettleForm({
       <div className="choices" role="radiogroup" aria-label="What you found">
         <label>
           <input
+            autoFocus
             type="radio"
             name={name}
             checked={found === true}
