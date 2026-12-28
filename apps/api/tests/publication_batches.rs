@@ -227,6 +227,38 @@ async fn a_repeated_batch_returns_what_the_first_created() {
     instance.close().await;
 }
 
+// Another request can take its id before the batch and commit after it, or take
+// it on a server whose clock is behind.
+#[tokio::test]
+async fn a_repeated_batch_leaves_out_a_publication_with_an_older_id() {
+    let instance = Instance::start().await;
+    let org = organization(&instance).await;
+    let older = new_id("publication");
+    let key = new_key();
+    let batch = json!({
+        "body": "Mine",
+        "publications": org.channels.iter().rev().map(|id| json!({ "channel_id": id })).collect::<Vec<_>>(),
+    });
+    let original = created(send(&instance, &org, &key, &batch).await).await;
+    sqlx::query(
+        "INSERT INTO pipewhere.publication
+             (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds)
+         SELECT $1, organization_id, channel_id, content_id, 'Theirs', state, planned_at, tolerance_seconds
+         FROM pipewhere.publication WHERE id = $2",
+    )
+    .bind(&older)
+    .bind(original[0]["id"].as_str().unwrap())
+    .execute(&instance.api_db)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        created(send(&instance, &org, &key, &batch).await).await,
+        original
+    );
+    instance.close().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_use_of_one_key_creates_one_batch() {
     let instance = Instance::start().await;

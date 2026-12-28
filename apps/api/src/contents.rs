@@ -2,6 +2,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -36,6 +37,22 @@ pub fn checked_body(body: String) -> Result<String, ApiError> {
     Ok(body)
 }
 
+pub(crate) async fn insert_content(
+    db: &mut PgConnection,
+    organization_id: &str,
+    body: &str,
+) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar(
+        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
+         RETURNING id",
+    )
+    .bind(new_id("content"))
+    .bind(organization_id)
+    .bind(body)
+    .fetch_one(db)
+    .await
+}
+
 #[utoipa::path(
     post,
     path = "/v1/orgs/{organization_id}/contents",
@@ -59,16 +76,17 @@ pub async fn create_content(
     caller: OrgCaller,
     JsonBody(input): JsonBody<ContentInput>,
 ) -> Result<(StatusCode, Json<Content>), ApiError> {
-    let content = sqlx::query_as(
-        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
-         RETURNING id, organization_id, body",
-    )
-    .bind(new_id("content"))
-    .bind(&caller.organization_id)
-    .bind(checked_body(input.body)?)
-    .fetch_one(&state.db)
-    .await?;
-    Ok((StatusCode::CREATED, Json(content)))
+    let body = checked_body(input.body)?;
+    let mut db = state.db.acquire().await?;
+    let id = insert_content(&mut db, &caller.organization_id, &body).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(Content {
+            id,
+            organization_id: caller.organization_id,
+            body,
+        }),
+    ))
 }
 
 #[utoipa::path(

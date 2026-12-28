@@ -50,6 +50,8 @@ export interface PublicationAttempt {
 export interface PublicationRequest {
   body: string;
   publications: { channel_id: string; body?: string; planned_at?: string }[];
+  /** The draft it publishes, at the revision shown, per 00017 D4. */
+  draft?: { content_id: string; expected_revision: number };
 }
 
 /** How API answered a create request, with `unconfirmed` as in `answer`. */
@@ -115,23 +117,24 @@ export class Submitter {
 
 /**
  * The channels a draft can use, those to show, and those it goes to, per 00023
- * D3. The operator picks them, unless there is only one and nothing is written
- * yet. A picked channel stays, even once it cannot be used, so none is added or
+ * D3. Until the operator picks, the only channel there is stands picked. A
+ * picked channel stays, even once it cannot be used, so none is added or
  * dropped without the operator.
  */
 export function draftChannels<T extends { id: string; status: string }>(
   channels: T[],
   profile: { channel_ids: string[] } | undefined,
-  { picked, body }: Pick<Draft, "picked" | "body">,
+  picked: Draft["picked"],
 ): { usable: T[]; shown: T[]; targets: T[] } {
   const usable = channelsIn(channels, profile).filter(({ status }) => status === "active");
   const shown = channels.filter(
-    (channel) => usable.includes(channel) || picked.includes(channel.id),
+    (channel) => usable.includes(channel) || picked?.includes(channel.id),
   );
-  const targets =
-    !picked.length && !body && usable.length === 1
+  const targets = picked
+    ? shown.filter(({ id }) => picked.includes(id))
+    : usable.length === 1
       ? usable
-      : shown.filter(({ id }) => picked.includes(id));
+      : [];
   return { usable, shown, targets };
 }
 
@@ -163,6 +166,11 @@ export function withProfile<T extends { id: string; name: string }>(
 export interface Timing {
   when: "now" | "later";
   local: string;
+  /**
+   * The saved time that `local` shows, until the operator changes it. A clock
+   * can repeat an hour, so `local` alone may read back as another time.
+   */
+  exact?: string;
 }
 
 /**
@@ -170,11 +178,129 @@ export interface Timing {
  * has its own, kept by channel id, per 00023 D4.
  */
 export interface Draft {
-  picked: string[];
+  /** Null until the operator picks a channel or starts writing. */
+  picked: string[] | null;
   body: string;
   timing: Timing;
   bodies: Record<string, string>;
   timings: Record<string, Timing>;
+}
+
+/** A time planned for a draft. Null under "later" until one is chosen. */
+export interface SavedTiming {
+  when: Timing["when"];
+  planned_at: string | null;
+}
+
+/**
+ * What a draft holds. A null `body` or `timing` follows the shared one. A
+ * channel not `chosen` only keeps what was written for it, per 00017 D3.
+ */
+export interface DraftRequest {
+  body: string;
+  timing: SavedTiming;
+  channels: {
+    channel_id: string;
+    chosen: boolean;
+    body: string | null;
+    timing: SavedTiming | null;
+  }[];
+}
+
+/** Content with no publication yet, and what is planned for it. */
+export interface SavedDraft extends DraftRequest {
+  content_id: string;
+  /** Differs after every save, per 00017 D4. */
+  revision: number;
+}
+
+/**
+ * The request that saves a draft for the channels, or why it cannot be saved.
+ * A time may be missing or have passed: only publishing needs one ahead.
+ */
+export function draftRequest(
+  draft: Draft,
+  channels: { id: string; name: string }[],
+): { request: DraftRequest } | { problem: string } {
+  if (!draft.body.trim()) return { problem: "Write some text to save." };
+  const shared = savedTiming(draft.timing);
+  if ("problem" in shared) return shared;
+  const saved: DraftRequest["channels"] = [];
+  for (const { id, name } of channels) {
+    const body = draft.bodies[id] ?? null;
+    if (body !== null && !body.trim()) {
+      return { problem: `${name}: Write some text, or use the shared text.` };
+    }
+    const own = draft.timings[id] ? savedTiming(draft.timings[id]) : null;
+    if (own && "problem" in own) return { problem: `${name}: ${own.problem}` };
+    saved.push({ channel_id: id, chosen: true, body, timing: own });
+  }
+  // What is left out is not on screen, so nothing about it stops the save.
+  const chosen = new Set(channels.map(({ id }) => id));
+  for (const id of new Set([...Object.keys(draft.bodies), ...Object.keys(draft.timings)])) {
+    if (chosen.has(id)) continue;
+    const body = draft.bodies[id]?.trim() ? draft.bodies[id] : null;
+    const own = draft.timings[id] ? savedTiming(draft.timings[id]) : null;
+    const timing = own && "problem" in own ? null : own;
+    if (body !== null || timing) saved.push({ channel_id: id, chosen: false, body, timing });
+  }
+  return { request: { body: draft.body, timing: shared, channels: saved } };
+}
+
+function savedTiming({ when, local, exact }: Timing): SavedTiming | { problem: string } {
+  if (when === "now" || !local) return { when, planned_at: null };
+  if (exact) return { when, planned_at: exact };
+  const read = readLocal(local);
+  return "problem" in read ? read : { when, planned_at: read.time.toISOString() };
+}
+
+/** A saved draft as the composer holds it. */
+export function openDraft({ body, timing, channels }: DraftRequest): Draft {
+  const local = ({ when, planned_at }: SavedTiming): Timing =>
+    planned_at ? { when, local: localTime(planned_at), exact: planned_at } : { when, local: "" };
+  const bodies: Draft["bodies"] = {};
+  const timings: Draft["timings"] = {};
+  for (const channel of channels) {
+    if (channel.body !== null) bodies[channel.channel_id] = channel.body;
+    if (channel.timing) timings[channel.channel_id] = local(channel.timing);
+  }
+  return {
+    picked: channels.filter(({ chosen }) => chosen).map(({ channel_id }) => channel_id),
+    body,
+    timing: local(timing),
+    bodies,
+    timings,
+  };
+}
+
+/** Where and when a saved draft is meant to go, in one line. */
+export function describeDraft({ timing, channels }: DraftRequest, names: string[]): string {
+  const chosen = channels.filter((channel) => channel.chosen);
+  const timings = chosen.length ? chosen.map((channel) => channel.timing ?? timing) : [timing];
+  const times = new Set(
+    timings.map(({ when, planned_at }) => {
+      if (when === "now") return "";
+      return planned_at ? `planned for ${formatTime(planned_at)}` : "time not chosen yet";
+    }),
+  );
+  const time = times.size > 1 ? "each at its own time" : [...times][0];
+  return [names.join(", ") || "No channel chosen yet", time].filter(Boolean).join(" · ");
+}
+
+/** Every draft, newest first. None is left out, so a missing one was published. */
+export async function loadDrafts(
+  fetchPage: (
+    cursor: string | null,
+  ) => Promise<{ drafts: SavedDraft[]; next_cursor: string | null }>,
+): Promise<SavedDraft[]> {
+  const drafts: SavedDraft[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await fetchPage(cursor);
+    drafts.push(...page.drafts);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return drafts;
 }
 
 /** The request that publishes a draft to the channels, or why it cannot be sent. */
@@ -192,8 +318,8 @@ export function publicationRequest(
       return { problem: `${name}: Write some text to publish.` };
     }
     const own = draft.timings[id];
-    const { when, local } = own ?? draft.timing;
-    const time = when === "later" ? plannedAt(local, now) : null;
+    const { when, local, exact } = own ?? draft.timing;
+    const time = when === "later" ? plannedAt(local, now, exact) : null;
     if (time && "problem" in time) {
       return { problem: own ? `${name}: ${time.problem}` : time.problem };
     }
@@ -238,9 +364,23 @@ const LOCAL_TIME = /^(\d{4,})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/;
 
 /**
  * Reads a `datetime-local` value in the browser's time zone, per 00011 D2.
- * Answers the time in UTC, or why it cannot be scheduled.
+ * Answers the time in UTC, or why it cannot be scheduled. `exact` is as in
+ * `Timing`.
  */
-export function plannedAt(local: string, now: Date): { plannedAt: string } | { problem: string } {
+export function plannedAt(
+  local: string,
+  now: Date,
+  exact?: string,
+): { plannedAt: string } | { problem: string } {
+  const read = exact ? { time: new Date(exact) } : readLocal(local);
+  if ("problem" in read) return read;
+  if (read.time <= now) {
+    return { problem: "That time has passed. Choose a later time, or publish now." };
+  }
+  return { plannedAt: read.time.toISOString() };
+}
+
+function readLocal(local: string): { time: Date } | { problem: string } {
   const parts = LOCAL_TIME.exec(local);
   if (!parts) return { problem: "Choose a date and time to publish." };
   const [year, month, day, hour, minute, second] = parts.slice(1).map((part) => Number(part ?? 0));
@@ -249,8 +389,7 @@ export function plannedAt(local: string, now: Date): { plannedAt: string } | { p
   // skips moves forward, and one it repeats takes its first occurrence.
   const time = new Date(year, month - 1, day, hour, minute, second);
   if (Number.isNaN(time.getTime())) return { problem: "Choose a date and time to publish." };
-  if (time <= now) return { problem: "That time has passed. Choose a later time, or publish now." };
-  return { plannedAt: time.toISOString() };
+  return { time };
 }
 
 /** A stored time as a `datetime-local` value, in the browser's time zone. */

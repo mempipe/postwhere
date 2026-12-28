@@ -12,12 +12,13 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::access::{Actor, OrgCaller};
-use crate::contents::checked_body;
+use crate::contents::{checked_body, insert_content};
+use crate::drafts::claim_draft;
 use crate::error::{ApiError, ErrorBody, JsonBody};
-use crate::ids::new_id;
+use crate::ids::{new_id, new_ids};
 use crate::settings::{checked_tolerance, default_tolerance};
 
-const PAGE_SIZE: usize = 100;
+pub(crate) const PAGE_SIZE: usize = 100;
 
 // `concat!` takes only literals, and sqlx takes only static query text. The
 // deadline is computed rather than stored, per 00003 D11.
@@ -121,7 +122,9 @@ pub struct PublicationInput {
 
 // chrono's own deserializer also accepts forms RFC 3339 does not, such as
 // `+0800` or single-digit fields.
-fn rfc3339<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error> {
+pub(crate) fn rfc3339<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<DateTime<Utc>>, D::Error> {
     Option::<String>::deserialize(deserializer)?
         .map(|text| {
             DateTime::parse_from_rfc3339(&text)
@@ -132,7 +135,7 @@ fn rfc3339<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<DateTime
 }
 
 /// Refuses a planned time outside the years 00002 D12 allows.
-fn checked_planned_at(
+pub(crate) fn checked_planned_at(
     planned_at: Option<DateTime<Utc>>,
 ) -> Result<Option<DateTime<Utc>>, ApiError> {
     // RFC 3339 has four-digit years, and the schema publishes `date-time`.
@@ -168,7 +171,7 @@ impl PublicationInput {
 
 // PostgreSQL text cannot hold U+0000, so no id holds one, and a lookup with
 // one fails as a server error.
-fn holds_nul(id: &str) -> bool {
+pub(crate) fn holds_nul(id: &str) -> bool {
     id.contains('\0')
 }
 
@@ -253,22 +256,6 @@ async fn read_publication(
     .fetch_optional(db)
     .await?
     .ok_or(ApiError::NotFound)
-}
-
-async fn insert_content(
-    db: &mut PgConnection,
-    organization_id: &str,
-    body: &str,
-) -> Result<String, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
-         RETURNING id",
-    )
-    .bind(new_id("content"))
-    .bind(organization_id)
-    .bind(body)
-    .fetch_one(db)
-    .await
 }
 
 struct NewPublication<'a> {
@@ -405,13 +392,25 @@ pub async fn create_publication(
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BatchInput {
-    /// Text for new content, which every publication without its own `body`
+    /// Text for the content, which every publication without its own `body`
     /// copies. It must hold a character other than whitespace, and no NUL
     /// character.
     body: String,
     /// At least one, and each channel once.
     #[schema(min_items = 1)]
     publications: Vec<BatchItem>,
+    /// Publishes this draft, storing `body` in its content instead of in new
+    /// content.
+    draft: Option<OpenDraft>,
+}
+
+/// The draft a member had open, per 00017 D4.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OpenDraft {
+    content_id: String,
+    /// The draft's `revision` when it was opened or last saved.
+    expected_revision: i64,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -435,7 +434,15 @@ impl BatchInput {
             .map(|item| (&item.channel_id, &item.body, item.planned_at))
             .collect();
         let request = ("create_batch", &self.body, items);
-        Sha256::digest(serde_json::to_vec(&request).expect("the request serializes")).to_vec()
+        // A request without a draft hashes as it did before drafts existed, so
+        // keys stored then still match it, per 00002 D5.
+        let request = match &self.draft {
+            None => serde_json::to_vec(&request),
+            Some(draft) => {
+                serde_json::to_vec(&(request, &draft.content_id, draft.expected_revision))
+            }
+        };
+        Sha256::digest(request.expect("the request serializes")).to_vec()
     }
 }
 
@@ -462,7 +469,8 @@ pub struct Batch {
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
-        (status = 422, body = ErrorBody, description = "Nothing was created. The request body is not a valid batch, names a channel twice or one not in the organization, or the key was used for a different request"),
+        (status = 409, body = ErrorBody, description = "Nothing was created. The draft is not at its `expected_revision`, or a publication was already made from it"),
+        (status = 422, body = ErrorBody, description = "Nothing was created. The request body is not a valid batch, names a channel twice, names a channel or draft not in the organization, or the key was used for a different request"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
@@ -493,13 +501,33 @@ pub async fn create_batch(
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
 
-    let ids: Vec<String> = items.iter().map(|_| new_id("publication")).collect();
+    let ids = new_ids("publication", items.len());
     let mut tx = state.db.begin().await?;
     if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, &ids[0]).await? {
         let publications = read_batch(&mut tx, organization_id, &first, &items).await?;
         return Ok((StatusCode::CREATED, Json(Batch { publications })));
     }
-    let content_id = insert_content(&mut tx, organization_id, &shared).await?;
+    let content_id = match input.draft {
+        None => insert_content(&mut tx, organization_id, &shared).await?,
+        Some(OpenDraft {
+            content_id,
+            expected_revision,
+        }) => {
+            claim_draft(
+                &mut tx,
+                organization_id,
+                &content_id,
+                expected_revision,
+                &shared,
+            )
+            .await
+            .map_err(|error| match error {
+                ApiError::NotFound => ApiError::ContentNotFound,
+                error => error,
+            })?;
+            content_id
+        }
+    };
     let tolerance_seconds = default_tolerance(&mut *tx, organization_id).await?;
     let mut publications = Vec::new();
     for (id, item) in ids.iter().zip(&items) {
@@ -519,8 +547,9 @@ pub async fn create_batch(
 }
 
 /// The publications a batch created, found from its first one and the channels
-/// its request names. Its content is new, so for each channel the oldest
-/// publication made from that content is the batch's own.
+/// its request names. For each channel, its own is the oldest from that content
+/// that is not older than the first: no other id falls between a batch's ids. An
+/// older one can come from a request that ran at the same time.
 async fn read_batch(
     db: &mut PgConnection,
     organization_id: &str,
@@ -532,7 +561,7 @@ async fn read_batch(
         "SELECT DISTINCT ON (array_position($3, channel_id)) ",
         columns!(),
         " FROM pipewhere.publication
-         WHERE organization_id = $1 AND channel_id = ANY($3)
+         WHERE organization_id = $1 AND channel_id = ANY($3) AND id >= $2
              AND content_id = (SELECT content_id FROM pipewhere.publication WHERE id = $2)
          ORDER BY array_position($3, channel_id), id"
     ))

@@ -15,12 +15,23 @@ pub const PREFIXES: &[(&str, &str)] = &[
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
 pub fn new_id(table: &str) -> String {
+    new_ids(table, 1).remove(0)
+}
+
+/// Ids in order, for rows created together. They are consecutive numbers, so no
+/// other id falls between them: each UUIDv7 takes its own counter value, above
+/// 32 random bits.
+pub fn new_ids(table: &str, count: usize) -> Vec<String> {
     let Some((_, prefix)) = PREFIXES.iter().find(|(name, _)| *name == table) else {
         panic!(
             "No id prefix is listed for table {table:?}. Add one to PREFIXES in apps/api/src/ids.rs."
         );
     };
-    format!("{prefix}_{}", suffix(Uuid::now_v7()))
+    let first = Uuid::now_v7().as_u128();
+    (first..)
+        .take(count)
+        .map(|bits| format!("{prefix}_{}", suffix(Uuid::from_u128(bits))))
+        .collect()
 }
 
 // 26 base32 characters hold 130 bits, so the first character carries only the
@@ -78,5 +89,21 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(2));
         let second = new_id("channel");
         assert!(first < second, "{first} < {second}");
+    }
+
+    #[test]
+    fn no_other_id_falls_between_ids_made_together() {
+        let number = |id: &String| {
+            id.bytes().skip("pub_".len()).fold(0, |number: u128, byte| {
+                number << 5 | CROCKFORD.iter().position(|c| *c == byte).unwrap() as u128
+            })
+        };
+        let together: Vec<u128> = new_ids("publication", 5).iter().map(number).collect();
+        let next = number(&new_id("publication"));
+        assert!(
+            together.windows(2).all(|pair| pair[1] == pair[0] + 1),
+            "{together:?}"
+        );
+        assert!(together[4] < next, "{together:?} {next}");
     }
 }

@@ -24,6 +24,7 @@ pub mod access;
 pub mod channels;
 pub mod contents;
 pub mod credentials;
+pub mod drafts;
 pub mod error;
 pub mod ids;
 pub mod mastodon;
@@ -94,6 +95,8 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(profiles::update_profile, profiles::delete_profile))
         .routes(routes!(contents::create_content))
         .routes(routes!(contents::get_content, contents::update_content))
+        .routes(routes!(drafts::list_drafts, drafts::create_draft))
+        .routes(routes!(drafts::update_draft))
         .routes(routes!(
             publications::create_publication,
             publications::list_publications
@@ -206,6 +209,8 @@ mod tests {
                 "/v1/orgs/{organization_id}/channels/{channel_id}",
                 "/v1/orgs/{organization_id}/contents",
                 "/v1/orgs/{organization_id}/contents/{content_id}",
+                "/v1/orgs/{organization_id}/drafts",
+                "/v1/orgs/{organization_id}/drafts/{content_id}",
                 "/v1/orgs/{organization_id}/profiles",
                 "/v1/orgs/{organization_id}/profiles/{profile_id}",
                 "/v1/orgs/{organization_id}/publications",

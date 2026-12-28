@@ -5,16 +5,20 @@ import {
   Submitter,
   approvalTooLate,
   chronological,
+  describeDraft,
   describeState,
   channelsIn,
   draftChannels,
+  draftRequest,
   editRequest,
   fixFor,
   formatTime,
+  loadDrafts,
   loadThrough,
   localTime,
   merged,
   newIdempotencyKey,
+  openDraft,
   plannedAt,
   postAddress,
   problemOf,
@@ -26,6 +30,7 @@ import {
   type Draft,
   type Page,
   type Publication,
+  type SavedDraft,
   type Sent,
 } from "./publishing.ts";
 
@@ -431,41 +436,35 @@ describe("draftChannels", () => {
   const b = { id: "chn_b", status: "active" };
   const lost = { ...a, status: "access_revoked" };
   const onlyB = { channel_ids: ["chn_b"] };
-  const written = (...picked: string[]) => ({ picked, body: "News" });
-  const empty = { picked: [], body: "" };
 
-  test("needs no choice while one channel can publish and nothing is written", () => {
-    assert.deepEqual(draftChannels([a], undefined, empty).targets, [a]);
-    assert.deepEqual(draftChannels([lost, b], undefined, empty).targets, [b]);
-    assert.deepEqual(draftChannels([a, b], onlyB, empty).targets, [b]);
-    assert.deepEqual(draftChannels([], undefined, empty).targets, []);
+  test("picks the only channel there is, until the operator picks", () => {
+    assert.deepEqual(draftChannels([a], undefined, null).targets, [a]);
+    assert.deepEqual(draftChannels([lost, b], undefined, null).targets, [b]);
+    assert.deepEqual(draftChannels([a, b], onlyB, null).targets, [b]);
+    assert.deepEqual(draftChannels([], undefined, null).targets, []);
+    assert.deepEqual(draftChannels([a], undefined, []).targets, [], "unticked, it stays so");
   });
 
   test("chooses none of several for the operator", () => {
-    assert.deepEqual(draftChannels([a, b], undefined, empty).targets, []);
-    assert.deepEqual(draftChannels([a, b], undefined, written("chn_b")).targets, [b]);
+    assert.deepEqual(draftChannels([a, b], undefined, null).targets, []);
+    assert.deepEqual(draftChannels([a, b], undefined, ["chn_b"]).targets, [b]);
     assert.deepEqual(
-      draftChannels([a, b], undefined, written("chn_b", "chn_a")).targets,
+      draftChannels([a, b], undefined, ["chn_b", "chn_a"]).targets,
       [a, b],
       "in the list's order",
     );
   });
 
-  test("moves no text to the only channel left", () => {
-    assert.deepEqual(draftChannels([a, b], onlyB, written()).targets, []);
-    assert.deepEqual(draftChannels([lost, b], undefined, written()).targets, []);
-  });
-
   test("offers the channels that can publish, from the chosen profile", () => {
-    assert.deepEqual(draftChannels([lost, b], undefined, empty).shown, [b]);
-    assert.deepEqual(draftChannels([a, b], onlyB, empty).shown, [b]);
+    assert.deepEqual(draftChannels([lost, b], undefined, null).shown, [b]);
+    assert.deepEqual(draftChannels([a, b], onlyB, null).shown, [b]);
   });
 
   test("keeps a chosen channel that can no longer be used", () => {
-    const revoked = draftChannels([lost, b], undefined, written("chn_a", "chn_b"));
+    const revoked = draftChannels([lost, b], undefined, ["chn_a", "chn_b"]);
     assert.deepEqual(revoked.targets, [lost, b]);
     assert.deepEqual(revoked.usable, [b]);
-    const regrouped = draftChannels([a, b], onlyB, written("chn_a", "chn_b"));
+    const regrouped = draftChannels([a, b], onlyB, ["chn_a", "chn_b"]);
     assert.deepEqual(regrouped.shown, [a, b]);
     assert.deepEqual(regrouped.targets, [a, b]);
     assert.deepEqual(regrouped.usable, [b]);
@@ -678,5 +677,181 @@ describe("postAddress", () => {
     for (const text of ["", "threads.example/@me/post/Ab1", "javascript:alert(1)", "17890"]) {
       assert.ok("problem" in postAddress(text), text);
     }
+  });
+});
+
+function savedDraft(fields: Partial<SavedDraft> = {}): SavedDraft {
+  return {
+    content_id: "cnt_01",
+    body: "News",
+    timing: { when: "now", planned_at: null },
+    channels: [],
+    revision: 1,
+    ...fields,
+  };
+}
+
+describe("draftRequest", () => {
+  const help = { id: "chn_help", name: "@help on Threads" };
+  const news = { id: "chn_news", name: "@news on Mastodon" };
+  const draft: Draft = {
+    picked: ["chn_help", "chn_news"],
+    body: "News",
+    timing: { when: "now", local: "" },
+    bodies: {},
+    timings: {},
+  };
+
+  test("saves text alone", () => {
+    assert.deepEqual(draftRequest({ ...draft, picked: [] }, []), {
+      request: { body: "News", timing: { when: "now", planned_at: null }, channels: [] },
+    });
+  });
+
+  test("keeps what is shared apart from what a channel has of its own", () => {
+    const own: Draft = {
+      ...draft,
+      timing: { when: "later", local: "2026-11-19T09:00" },
+      bodies: { chn_help: "Shorter" },
+      timings: { chn_news: { when: "now", local: "2026-11-19T09:00" } },
+    };
+    assert.deepEqual(draftRequest(own, [help, news]), {
+      request: {
+        body: "News",
+        timing: { when: "later", planned_at: "2026-11-19T14:00:00.000Z" },
+        channels: [
+          { channel_id: "chn_help", chosen: true, body: "Shorter", timing: null },
+          {
+            channel_id: "chn_news",
+            chosen: true,
+            body: null,
+            timing: { when: "now", planned_at: null },
+          },
+        ],
+      },
+    });
+  });
+
+  test("keeps what was written for a channel that is left out", () => {
+    const left: Draft = {
+      ...draft,
+      picked: ["chn_help"],
+      bodies: { chn_news: "Its own", chn_blank: " " },
+      timings: { chn_blank: { when: "later", local: "10000-01-01T09:00" } },
+    };
+    const read = draftRequest(left, [help]);
+    assert.ok("request" in read);
+    assert.deepEqual(read.request.channels, [
+      { channel_id: "chn_help", chosen: true, body: null, timing: null },
+      { channel_id: "chn_news", chosen: false, body: "Its own", timing: null },
+    ]);
+    const opened = openDraft(read.request);
+    assert.deepEqual(opened.picked, ["chn_help"]);
+    assert.deepEqual(opened.bodies, { chn_news: "Its own" });
+  });
+
+  test("accepts a time that is not chosen yet, or has passed", () => {
+    const planned = (local: string) => {
+      const read = draftRequest({ ...draft, timing: { when: "later", local } }, []);
+      return "request" in read ? read.request.timing : read.problem;
+    };
+    assert.deepEqual(planned(""), { when: "later", planned_at: null });
+    assert.deepEqual(planned("2020-01-01T09:00"), {
+      when: "later",
+      planned_at: "2020-01-01T14:00:00.000Z",
+    });
+    assert.match(planned("10000-01-01T09:00") as string, /up to 9999/);
+  });
+
+  test("says what is missing, and for which channel", () => {
+    const problem = (changed: Partial<Draft>) => {
+      const read = draftRequest({ ...draft, ...changed }, [help, news]);
+      return "problem" in read ? read.problem : null;
+    };
+    assert.match(problem({ body: " " }) ?? "", /^Write some text to save/);
+    assert.match(problem({ bodies: { chn_news: " " } }) ?? "", /^@news on Mastodon: Write/);
+    const far = { chn_help: { when: "later" as const, local: "10000-01-01T09:00" } };
+    assert.match(problem({ timings: far }) ?? "", /^@help on Threads: Choose a year/);
+  });
+
+  test("comes back the same once opened", () => {
+    const written: Draft = {
+      picked: ["chn_help", "chn_news"],
+      body: "News",
+      timing: { when: "later", local: "" },
+      bodies: { chn_help: "Shorter" },
+      timings: { chn_news: { when: "later", local: "2026-11-19T09:00" } },
+    };
+    const read = draftRequest(written, [help, news]);
+    assert.ok("request" in read);
+    const planned_at = "2026-11-19T14:00:00.000Z";
+    assert.deepEqual(openDraft(read.request), {
+      ...written,
+      timings: { chn_news: { when: "later", local: "2026-11-19T09:00", exact: planned_at } },
+    });
+  });
+
+  // New York's clock repeats 01:30 that night, and the field shows no difference.
+  test("keeps the saved time until the writer changes it", () => {
+    const planned_at = "2027-11-07T06:30:00Z";
+    const timing = { when: "later" as const, planned_at };
+    const channels = [{ channel_id: "chn_help", chosen: true, body: null, timing }];
+    const opened = openDraft({ body: "News", timing, channels });
+    assert.equal(opened.timing.local, "2027-11-07T01:30");
+
+    const read = draftRequest(opened, [help]);
+    assert.ok("request" in read);
+    assert.deepEqual(read.request, { body: "News", timing, channels });
+    const sent = publicationRequest(opened, [help, news], new Date("2026-11-18T12:00:00Z"));
+    assert.ok("request" in sent);
+    for (const publication of sent.request.publications) {
+      assert.equal(Date.parse(publication.planned_at ?? ""), Date.parse(planned_at));
+    }
+  });
+});
+
+describe("describeDraft", () => {
+  const later = (planned_at: string | null) => ({ when: "later" as const, planned_at });
+  const channel = (timing: SavedDraft["timing"] | null = null) => ({
+    channel_id: "chn_01",
+    chosen: true,
+    body: null,
+    timing,
+  });
+  const time = "2026-11-19T14:00:00Z";
+
+  test("names the channels and the time planned", () => {
+    assert.equal(describeDraft(savedDraft(), []), "No channel chosen yet");
+    assert.equal(
+      describeDraft(savedDraft({ timing: later(time), channels: [channel()] }), ["@a", "@b"]),
+      `@a, @b · planned for ${formatTime(time)}`,
+    );
+    assert.equal(
+      describeDraft(savedDraft({ timing: later(null) }), []),
+      "No channel chosen yet · time not chosen yet",
+    );
+  });
+
+  test("goes by the times the channels follow", () => {
+    const own = savedDraft({ channels: [channel(later(time))] });
+    assert.equal(describeDraft(own, ["@a"]), `@a · planned for ${formatTime(time)}`);
+    const both = savedDraft({ channels: [channel(later(time)), channel()] });
+    assert.equal(describeDraft(both, ["@a", "@b"]), "@a, @b · each at its own time");
+    const left = savedDraft({ channels: [{ ...channel(later(time)), chosen: false }] });
+    assert.equal(describeDraft(left, []), "No channel chosen yet");
+  });
+});
+
+describe("the list of drafts", () => {
+  test("loads every page", async () => {
+    const pages: Record<string, { drafts: SavedDraft[]; next_cursor: string | null }> = {
+      "": { drafts: [savedDraft({ content_id: "cnt_03" })], next_cursor: "cnt_03" },
+      cnt_03: { drafts: [savedDraft({ content_id: "cnt_01" })], next_cursor: null },
+    };
+    const loaded = await loadDrafts(async (cursor) => pages[cursor ?? ""]);
+    assert.deepEqual(
+      loaded.map(({ content_id }) => content_id),
+      ["cnt_03", "cnt_01"],
+    );
   });
 });
