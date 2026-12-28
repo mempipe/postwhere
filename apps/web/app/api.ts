@@ -16,23 +16,61 @@ export interface ApiRequest {
   headers?: Record<string, string>;
 }
 
+export function decodeClaims(token: string): Record<string, unknown> {
+  const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(atob(payload));
+}
+
 /**
- * Calls API as the signed-in user, with a fresh token from Auth. A successful
+ * Gives the signed-in user's access token, asking Auth for another a minute
+ * before it ends. Auth limits token requests, and counts everyone behind one
+ * address together, so a page that refreshes cannot ask for one each time. A
+ * token kept this long gives no more access: API checks membership itself.
+ */
+export function tokenSource(authUrl: string): () => Promise<string> {
+  let token: Promise<string> | null = null;
+  let until = 0;
+
+  async function issue() {
+    const issued = await fetch(`${authUrl}/api/auth/token`, {
+      credentials: "include",
+      // Every request waits for this one, so it may not hang.
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!issued.ok) throw new Error(`Auth did not issue a token (${issued.status}).`);
+    const { token } = (await issued.json()) as { token: string };
+    const { iat, exp } = decodeClaims(token) as { iat: number; exp: number };
+    // The token's own length, because this clock can differ from Auth's.
+    until = Date.now() + (exp - iat - 60) * 1000;
+    return token;
+  }
+
+  return () => {
+    if (!token || Date.now() >= until) {
+      until = Infinity;
+      token = issue().catch((error) => {
+        until = 0;
+        throw error;
+      });
+    }
+    return token;
+  };
+}
+
+/**
+ * Calls API as the signed-in user, with a token from `tokenSource`. A successful
  * status whose body is not a JSON object throws a plain error, because the
  * request may still have taken effect.
  */
 export async function callApi<T>(
-  authUrl: string,
+  token: () => Promise<string>,
   apiUrl: string,
   path: string,
   request: ApiRequest = {},
 ): Promise<T> {
-  const issued = await fetch(`${authUrl}/api/auth/token`, { credentials: "include" });
-  if (!issued.ok) throw new Error(`Auth did not issue a token (${issued.status}).`);
-  const { token } = (await issued.json()) as { token: string };
   const headers: Record<string, string> = {
     ...request.headers,
-    authorization: `Bearer ${token}`,
+    authorization: `Bearer ${await token()}`,
   };
   if (request.body !== undefined) headers["content-type"] = "application/json";
   const response = await fetch(`${apiUrl}${path}`, {

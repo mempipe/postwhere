@@ -487,6 +487,15 @@ export function schedulerWarning(scheduler: Scheduler): string | null {
   return `Postwhere's scheduler has not finished a check for due work ${since}. Scheduled publications may not go out. Check that Worker and Restate are running, and look in Worker's logs for "a poller tick failed".`;
 }
 
+/**
+ * Whether it can still go out. One awaiting approval changes only when a
+ * person acts, but a list refreshes for it too, so an agent's new publications
+ * appear and the late-approval warning stays current.
+ */
+export function canStillGoOut({ state }: Publication): boolean {
+  return ["awaiting_approval", "scheduled", "preparing", "publishing"].includes(state);
+}
+
 /** Latest planned time first, per 00011 D3. Of two at one time, the newer. */
 export function chronological(publications: Publication[]): Publication[] {
   return publications.toSorted(

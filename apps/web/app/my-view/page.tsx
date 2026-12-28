@@ -1,0 +1,230 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useRef, useState } from "react";
+
+import { answer, type Answer } from "../api";
+import { useApi } from "../api-client";
+import { useAuth } from "../auth-client";
+import { PublicationItem, useAutoRefresh } from "../publications";
+import { canStillGoOut, schedulerWarning, type Publication, type Scheduler } from "../publishing";
+import { SignIn } from "../sign-in";
+import { ErrorText, Shell, useAnsweredSession } from "../ui";
+import {
+  answered,
+  byProgress,
+  changed,
+  daysBefore,
+  listed,
+  loadSchedule,
+  narrowed,
+  type Part,
+} from "./schedules";
+
+const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+export default function MyViewPage() {
+  const { session, answered } = useAnsweredSession();
+  if (!answered) {
+    return (
+      <Shell>
+        <p className="muted">Loading…</p>
+      </Shell>
+    );
+  }
+  return <Shell>{session.data ? <MyView key={session.data.user.id} /> : <SignIn />}</Shell>;
+}
+
+function MyView() {
+  const api = useApi();
+  const { client } = useAuth();
+  // Null until Auth first lists the organizations.
+  const [parts, setParts] = useState<Part[] | null>(null);
+  const [scheduler, setScheduler] = useState<Answer<Scheduler> | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [organizationId, setOrganizationId] = useState("");
+  const [profileId, setProfileId] = useState("");
+  // Where the finished publications start.
+  const start = useRef(daysBefore(new Date(), 7));
+  const waited = useRef(new Map<string, string>());
+  // Numbers the refreshes and changes, so an older answer never replaces a newer one.
+  const latest = useRef(0);
+  const seen = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const request = ++latest.current;
+    const from = start.current;
+    const organizations = (await client.organization.list().catch(() => null))?.data;
+    if (request < seen.current) return;
+    seen.current = request;
+    if (!organizations) {
+      setProblem(
+        "Your organizations could not be loaded, so this may be missing work or out of date.",
+      );
+      return;
+    }
+    setProblem(null);
+    setParts((parts) =>
+      listed(
+        parts ?? [],
+        organizations.map(({ id, name }) => ({ id, name })),
+      ),
+    );
+    for (const { id } of organizations) {
+      answer(() => loadSchedule(api, id, from, waited.current)).then((sent) =>
+        setParts((parts) => parts && answered(parts, id, request, sent)),
+      );
+    }
+    // One status for the whole installation, so any organization can ask for it.
+    if (organizations.length) {
+      const sent = await answer(() => api<Scheduler>(`/v1/orgs/${organizations[0].id}/scheduler`));
+      if (request >= seen.current) setScheduler(sent);
+    }
+  }, [api, client]);
+
+  const { chosen, profile, shown, publications } = narrowed(parts ?? [], organizationId, profileId);
+  const { unfinished, finished } = byProgress(publications);
+  const names = (parts: Part[]) => parts.map(({ organization }) => organization.name).join(", ");
+  const failed = shown.filter((part) => part.failed);
+  const loading = shown.filter((part) => !part.schedule && !part.failed);
+  const complete = !failed.length && !loading.length;
+  const from = shown
+    .flatMap(({ schedule }) => schedule?.from ?? [])
+    .reduce<Date | null>((latest, from) => (latest && latest > from ? latest : from), null);
+  const warning =
+    !!parts?.length &&
+    scheduler &&
+    (scheduler.kind === "answered"
+      ? schedulerWarning(scheduler.value)
+      : "Postwhere could not check its scheduler, so it cannot say whether scheduled publications are going out.");
+
+  useAutoRefresh(
+    refresh,
+    refresh,
+    parts?.some(({ schedule }) => schedule?.publications.some(canStillGoOut)) ?? false,
+  );
+
+  function item(publication: Publication) {
+    const part = shown.find(({ organization }) => organization.id === publication.organization_id);
+    return (
+      <PublicationItem
+        key={publication.id}
+        organizationId={publication.organization_id}
+        organizationName={part?.organization.name}
+        publication={publication}
+        channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
+        onChanged={(result) => {
+          if (result) {
+            const request = ++latest.current;
+            setParts((parts) => parts && changed(parts, result, request));
+          }
+          refresh();
+        }}
+      />
+    );
+  }
+
+  return (
+    <section className="card">
+      <div className="heading">
+        <h2>My view</h2>
+        <button className="ghost" onClick={refresh}>
+          Refresh
+        </button>
+      </div>
+      <p className="muted">
+        What is planned in every organization you belong to. Times are in your browser&apos;s time
+        zone.
+      </p>
+      {warning && (
+        <div className="notice" role="alert">
+          <p>{warning}</p>
+        </div>
+      )}
+      {failed.length > 0 && (
+        <div className="notice" role="alert">
+          <p>
+            This view is incomplete. It may be missing work, or show it out of date, because this
+            could not be loaded: {names(failed)}.
+          </p>
+        </div>
+      )}
+      <ErrorText error={problem} />
+      {!parts ? (
+        !problem && <p className="muted">Loading…</p>
+      ) : !parts.length ? (
+        <p>
+          You have no organizations yet. <Link href="/">Create one</Link> to start publishing.
+        </p>
+      ) : (
+        <>
+          {parts.length > 1 && (
+            <label>
+              Organization
+              <select
+                value={chosen?.organization.id ?? ""}
+                onChange={(event) => {
+                  setOrganizationId(event.target.value);
+                  setProfileId("");
+                }}
+              >
+                <option value="">All organizations</option>
+                {parts.map(({ organization }) => (
+                  <option key={organization.id} value={organization.id}>
+                    {organization.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {chosen?.schedule && chosen.schedule.list.profiles.length > 0 && (
+            <label>
+              Profile
+              <select
+                value={profile?.id ?? ""}
+                onChange={(event) => setProfileId(event.target.value)}
+              >
+                <option value="">All channels</option>
+                {chosen.schedule.list.profiles.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {loading.length > 0 && <p className="muted">Loading {names(loading)}…</p>}
+          {/* One list, so a card keeps its open form when it moves between the two parts. */}
+          <ul className="list">
+            {[
+              <li key="unfinished" className="part">
+                <h3>Waiting</h3>
+                {complete && !unfinished.length && <p className="muted">Nothing is waiting.</p>}
+              </li>,
+              ...unfinished.map(item),
+              <li key="finished" className="part">
+                <h3>Finished</h3>
+                {from && (
+                  <p className="muted">
+                    {complete && !finished.length ? "Nothing planned" : "Planned"} since{" "}
+                    {DAY.format(from)}.
+                  </p>
+                )}
+              </li>,
+              ...finished.map(item),
+            ]}
+          </ul>
+          <button
+            className="ghost older"
+            onClick={() => {
+              start.current = daysBefore(start.current, 30);
+              refresh();
+            }}
+          >
+            Show 30 days earlier
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

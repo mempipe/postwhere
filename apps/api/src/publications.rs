@@ -578,15 +578,16 @@ async fn read_batch(
     path = "/v1/orgs/{organization_id}/publications",
     params(
         ("organization_id" = String, Path),
-        ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same `overdue` with it, because the cursor does not carry the filter."),
+        ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same filters with it, because the cursor does not carry them."),
         ("overdue" = Option<bool>, Query, description = "`true` lists only `scheduled` publications whose planned time has passed. A publication appears as soon as that time passes, so work about to start is listed too. `false`, or leaving this out, lists every publication. Any other value answers 422 `invalid_query`."),
+        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
     ),
     security(("bearer" = [])),
     responses(
         (status = 200, body = Publications, description = "The organization's publications, newest first, 100 to a page"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
-        (status = 422, body = ErrorBody, description = "`overdue` is neither `true` nor `false`"),
+        (status = 422, body = ErrorBody, description = "API cannot read `overdue` or `history_from`"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
@@ -604,6 +605,11 @@ pub async fn list_publications(
         Some("true") => true,
         Some(_) => return Err(ApiError::InvalidQuery),
     };
+    let history_from = query
+        .get("history_from")
+        .map(|time| DateTime::parse_from_rfc3339(time))
+        .transpose()
+        .map_err(|_| ApiError::InvalidQuery)?;
     if cursor.is_some_and(|cursor| holds_nul(cursor)) {
         return Ok(Json(Publications {
             publications: Vec::new(),
@@ -615,11 +621,14 @@ pub async fn list_publications(
         columns!(),
         " FROM pipewhere.publication WHERE organization_id = $1 AND ($2::text IS NULL OR id < $2)
          AND (NOT $3 OR (state = 'scheduled' AND planned_at < now()))
-         ORDER BY id DESC LIMIT $4"
+         AND ($4::timestamptz IS NULL OR planned_at >= $4
+              OR state NOT IN ('published', 'failed', 'cancelled'))
+         ORDER BY id DESC LIMIT $5"
     ))
     .bind(&caller.organization_id)
     .bind(cursor)
     .bind(overdue)
+    .bind(history_from)
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&state.db)
     .await?;
