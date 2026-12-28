@@ -70,6 +70,9 @@ impl Timing {
 #[serde(deny_unknown_fields)]
 pub struct DraftChannel {
     channel_id: String,
+    /// Whether the draft is meant for this channel. One that is not keeps its
+    /// own text and time, for a writer who chooses it again.
+    chosen: bool,
     /// This channel's own text. Null follows the draft's.
     #[schema(required = true)]
     body: Option<String>,
@@ -203,13 +206,15 @@ async fn store_plan(
             return Err(ApiError::ChannelNotFound);
         }
         let added = sqlx::query(
-            "INSERT INTO pipewhere.draft_channel (content_id, channel_id, body, later, planned_at)
-             SELECT $1, id, $4, $5, $6 FROM pipewhere.channel
+            "INSERT INTO pipewhere.draft_channel
+                 (content_id, channel_id, chosen, body, later, planned_at)
+             SELECT $1, id, $4, $5, $6, $7 FROM pipewhere.channel
              WHERE id = $2 AND organization_id = $3",
         )
         .bind(&content_id)
         .bind(&channel.channel_id)
         .bind(&organization_id)
+        .bind(channel.chosen)
         .bind(&channel.body)
         .bind(channel.timing.map(|timing| timing.when == When::Later))
         .bind(channel.timing.and_then(|timing| timing.planned_at))
@@ -248,6 +253,7 @@ struct DraftRow {
 struct ChannelRow {
     content_id: String,
     channel_id: String,
+    chosen: bool,
     body: Option<String>,
     later: Option<bool>,
     planned_at: Option<DateTime<Utc>>,
@@ -285,6 +291,11 @@ pub async fn list_drafts(
             next_cursor: None,
         }));
     }
+    // One snapshot, so a plan is never listed under another version's revision.
+    let mut tx = state
+        .db
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .await?;
     let mut rows: Vec<DraftRow> = sqlx::query_as(
         "SELECT content.id AS content_id, content.body, COALESCE(draft.later, false) AS later,
              draft.planned_at, content.xmin::text::bigint AS revision
@@ -296,21 +307,19 @@ pub async fn list_drafts(
     .bind(&caller.organization_id)
     .bind(cursor)
     .bind(PAGE_SIZE as i64 + 1)
-    .fetch_all(&state.db)
+    .fetch_all(&mut *tx)
     .await?;
     let next_cursor = (rows.len() > PAGE_SIZE).then(|| {
         rows.truncate(PAGE_SIZE);
         rows[PAGE_SIZE - 1].content_id.clone()
     });
-    // Read after the revisions, so a plan that changed in between comes with a
-    // revision that is already refused.
     let ids: Vec<&str> = rows.iter().map(|row| row.content_id.as_str()).collect();
     let planned: Vec<ChannelRow> = sqlx::query_as(
-        "SELECT content_id, channel_id, body, later, planned_at FROM pipewhere.draft_channel
+        "SELECT content_id, channel_id, chosen, body, later, planned_at FROM pipewhere.draft_channel
          WHERE content_id = ANY($1) ORDER BY channel_id",
     )
     .bind(ids)
-    .fetch_all(&state.db)
+    .fetch_all(&mut *tx)
     .await?;
     let mut channels: HashMap<String, Vec<DraftChannel>> = HashMap::new();
     for row in planned {
@@ -319,6 +328,7 @@ pub async fn list_drafts(
             .or_default()
             .push(DraftChannel {
                 channel_id: row.channel_id,
+                chosen: row.chosen,
                 body: row.body,
                 timing: row.later.map(|later| Timing::stored(later, row.planned_at)),
             });

@@ -260,6 +260,8 @@ async fn read_publication(
 
 struct NewPublication<'a> {
     id: &'a str,
+    /// The first publication of the batch that creates this one.
+    batch_id: Option<&'a str>,
     channel_id: &'a str,
     content_id: &'a str,
     body: &'a str,
@@ -285,8 +287,8 @@ async fn insert_publication(
         .ok_or(ApiError::ChannelNotFound)?;
     let publication = sqlx::query_as(concat!(
         "INSERT INTO pipewhere.publication
-             (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds)
-         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $8)
+             (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds, batch_id)
+         VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $8, $9)
          RETURNING ",
         columns!()
     ))
@@ -298,6 +300,7 @@ async fn insert_publication(
     .bind(new.state)
     .bind(new.planned_at)
     .bind(new.tolerance_seconds)
+    .bind(new.batch_id)
     .fetch_one(db)
     .await?;
     Ok(publication)
@@ -375,6 +378,7 @@ pub async fn create_publication(
         organization_id,
         NewPublication {
             id: &id,
+            batch_id: None,
             channel_id: &input.channel_id,
             content_id: &content_id,
             body: &body,
@@ -504,7 +508,7 @@ pub async fn create_batch(
     let ids: Vec<String> = items.iter().map(|_| new_id("publication")).collect();
     let mut tx = state.db.begin().await?;
     if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, &ids[0]).await? {
-        let publications = read_batch(&mut tx, organization_id, &first, &items).await?;
+        let publications = read_batch(&mut tx, &first).await?;
         return Ok((StatusCode::CREATED, Json(Batch { publications })));
     }
     let content_id = match input.draft {
@@ -533,6 +537,7 @@ pub async fn create_batch(
     for (id, item) in ids.iter().zip(&items) {
         let new = NewPublication {
             id,
+            batch_id: Some(&ids[0]),
             channel_id: &item.channel_id,
             content_id: &content_id,
             body: item.body.as_ref().unwrap_or(&shared),
@@ -546,30 +551,17 @@ pub async fn create_batch(
     Ok((StatusCode::CREATED, Json(Batch { publications })))
 }
 
-/// The publications a batch created, found from its first one and the channels
-/// its request names. Its content had no publication before, so for each channel
-/// the oldest one made from that content is the batch's own.
-async fn read_batch(
-    db: &mut PgConnection,
-    organization_id: &str,
-    first: &str,
-    items: &[BatchItem],
-) -> Result<Vec<Publication>, ApiError> {
-    let channels: Vec<&str> = items.iter().map(|item| item.channel_id.as_str()).collect();
-    let publications = sqlx::query_as(concat!(
-        "SELECT DISTINCT ON (array_position($3, channel_id)) ",
+/// The publications a batch created, in its request's order. Their ids were
+/// made in that order.
+async fn read_batch(db: &mut PgConnection, first: &str) -> Result<Vec<Publication>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT ",
         columns!(),
-        " FROM pipewhere.publication
-         WHERE organization_id = $1 AND channel_id = ANY($3)
-             AND content_id = (SELECT content_id FROM pipewhere.publication WHERE id = $2)
-         ORDER BY array_position($3, channel_id), id"
+        " FROM pipewhere.publication WHERE batch_id = $1 ORDER BY id"
     ))
-    .bind(organization_id)
     .bind(first)
-    .bind(channels)
     .fetch_all(db)
-    .await?;
-    Ok(publications)
+    .await
 }
 
 #[utoipa::path(

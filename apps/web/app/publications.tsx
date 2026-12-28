@@ -13,7 +13,7 @@ import {
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
-import { DraftList } from "./drafts";
+import { DraftList, useDrafts } from "./drafts";
 import {
   Submitter,
   TOO_LATE,
@@ -26,7 +26,6 @@ import {
   editRequest,
   fixFor,
   formatTime,
-  loadDrafts,
   loadThrough,
   localTime,
   merged,
@@ -49,7 +48,6 @@ import {
   schedulerWarning,
   sendCreate,
   submitLabel,
-  withDraft,
 } from "./publishing";
 
 // Worker looks for due work every 5 seconds, so a publication sent now shows
@@ -82,7 +80,6 @@ export function Publications({
 }) {
   const api = useApi();
   const [publications, setPublications] = useState<Publication[] | null>(null);
-  const [drafts, setDrafts] = useState<SavedDraft[] | null>(null);
   // The cursor after the oldest page shown: undefined until the first page
   // loads, and null once every page is shown. The ref lets a refresh read it
   // without being remade.
@@ -104,26 +101,20 @@ export function Publications({
   const refresh = useCallback(async () => {
     const seen = changes.current;
     try {
-      const [loaded, loadedDrafts, health] = await Promise.all([
+      const [loaded, health] = await Promise.all([
         loadThrough(fetchPage, shownThrough.current),
-        loadDrafts((cursor) =>
-          api(
-            `/v1/orgs/${organizationId}/drafts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-          ),
-        ),
         api<Scheduler>(`/v1/orgs/${organizationId}/scheduler`),
         reloadChannels(),
       ]);
-      // A create, a cancel, a saved draft, or "Show older" was answered while
-      // this refresh ran. Its answer may predate that change, and replacing the
-      // list with it would undo the change, so load again.
+      // A create, a cancel, or "Show older" was answered while this refresh
+      // ran. Its answer may predate that change, and replacing the list with it
+      // would undo the change, so load again.
       if (changes.current !== seen) {
         await refresh();
         return;
       }
       setScheduler(health);
       setPublications(loaded.publications);
-      setDrafts(loadedDrafts);
       shownThrough.current = loaded.older;
       setOlder(loaded.older);
       setProblem(null);
@@ -178,11 +169,6 @@ export function Publications({
     setPublications((loaded) => merged(loaded ?? [], created));
   }
 
-  function showDraft(contentId: string, saved?: SavedDraft) {
-    changes.current++;
-    setDrafts((loaded) => loaded && withDraft(loaded, contentId, saved));
-  }
-
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
 
@@ -196,14 +182,7 @@ export function Publications({
       )}
       {/* Kept mounted when no channel can publish, so writing and an unconfirmed submission survive a refresh. */}
       {list && (
-        <Compose
-          organizationId={organizationId}
-          list={list}
-          drafts={drafts}
-          onCreated={show}
-          onDraft={showDraft}
-          refresh={refresh}
-        />
+        <Compose organizationId={organizationId} list={list} onCreated={show} refresh={refresh} />
       )}
       <div className="row spread">
         <h3>Chronological list</h3>
@@ -249,7 +228,7 @@ function ErrorLine({ problem }: { problem: string | null }) {
 }
 
 const BLANK: Draft = {
-  picked: [],
+  picked: null,
   body: "",
   timing: { when: "now", local: "" },
   bodies: {},
@@ -259,16 +238,12 @@ const BLANK: Draft = {
 function Compose({
   organizationId,
   list: latest,
-  drafts,
   onCreated,
-  onDraft,
   refresh,
 }: {
   organizationId: string;
   list: ChannelList;
-  drafts: SavedDraft[] | null;
   onCreated: (publications: Publication[]) => void;
-  onDraft: (contentId: string, saved?: SavedDraft) => void;
   refresh: () => void;
 }) {
   const api = useApi();
@@ -281,23 +256,20 @@ function Compose({
   const profile = list.profiles.find(({ id }) => id === profileId);
   const [draft, setDraft] = useState<Draft>(BLANK);
   const text = useRef<HTMLTextAreaElement>(null);
+  const drafts = useDrafts(organizationId);
   // The saved draft being written, as it was opened or last saved.
   const [opened, setOpened] = useState<SavedDraft | null>(null);
-  const [touched, setTouched] = useState(false);
+  // API refused the open draft, because somebody saved or published it since.
+  // Without `latest`, it was published.
+  const [stopped, setStopped] = useState<{ latest?: SavedDraft } | null>(null);
+  // The draft as it was last saved, opened or cleared.
+  const [kept, setKept] = useState(draft);
+  const unsaved =
+    draft !== kept && [draft.body, ...Object.values(draft.bodies)].some((body) => body.trim());
   const [closing, setClosing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const unsaved =
-    touched && [draft.body, ...Object.values(draft.bodies)].some((body) => body.trim());
-  const current = opened && drafts?.find(({ content_id }) => content_id === opened.content_id);
-  // Somebody saved or published the draft since. A refresh can show this
-  // member's own save or publish before its answer arrives.
-  const stopped =
-    opened !== null &&
-    drafts !== null &&
-    !saving &&
-    !submitted &&
-    current?.revision !== opened.revision;
-  const { usable, shown, targets } = draftChannels(list.channels, profile, draft);
+  const { usable, shown, targets } = draftChannels(list.channels, profile, draft.picked);
+  const picked = targets.map(({ id }) => id);
   const named = targets.map((channel) => ({ id: channel.id, name: accountOf(channel) }));
   const stuck = targets.some((channel) => !usable.includes(channel));
   const blocked = profile
@@ -311,7 +283,6 @@ function Compose({
 
   function change(changed: Partial<Draft>) {
     setDraft((draft) => ({ ...draft, ...changed }));
-    setTouched(true);
     setClosing(false);
     setProblem(null);
     setDone(null);
@@ -319,15 +290,27 @@ function Compose({
 
   /** Puts a saved draft in the form, or clears the form. */
   function open(saved: SavedDraft | null) {
+    const next = saved ? openDraft(saved) : BLANK;
+    change({});
+    setDraft(next);
+    setKept(next);
     setOpened(saved);
-    change(saved ? openDraft(saved) : BLANK);
-    setTouched(false);
+    setStopped(null);
     // A chosen profile would mark the draft's other channels as outside it.
     setProfileId("");
     text.current?.focus();
   }
 
+  /** After a refusal, loads what changed, and stops the form if its draft did. */
+  async function checkDraft(code: string) {
+    const loaded = await drafts.refresh();
+    if (!loaded || !opened || code !== "state_conflict") return;
+    setStopped({ latest: loaded.find(({ content_id }) => content_id === opened.content_id) });
+    refresh();
+  }
+
   async function save() {
+    if (saving) return;
     const read = draftRequest(draft, named);
     if ("problem" in read) return setProblem(read.problem);
     setSaving(true);
@@ -344,20 +327,20 @@ function Compose({
             body: read.request,
           }),
     );
-    setSaving(false);
     if (sent.kind === "answered") {
       setOpened(sent.value);
-      setTouched(false);
+      setKept(draft);
       setDone("Draft saved. Nothing goes out until you publish it.");
-      onDraft(sent.value.content_id, sent.value);
-      return;
+      drafts.refresh();
+    } else {
+      setProblem(
+        sent.kind === "unconfirmed" && !opened
+          ? `Postwhere did not confirm that the draft was saved. Look for it under Drafts before you save or publish this text again. (${sent.reason})`
+          : problemOf(sent),
+      );
+      await checkDraft(sent.kind === "refused" ? sent.code : "");
     }
-    setProblem(
-      sent.kind === "unconfirmed" && !opened
-        ? `Postwhere did not confirm that the draft was saved: ${sent.reason} Look for it under Drafts before you save it again.`
-        : problemOf(sent),
-    );
-    refresh();
+    setSaving(false);
   }
 
   function settle() {
@@ -373,14 +356,18 @@ function Compose({
     const sent = await submitter.submit(request);
     // An earlier submission is still unanswered, and its own call settles the form.
     if (!sent) return;
-    setSending(false);
     if (sent.kind === "created") {
       settle();
-      change({ body: "", timing: { ...draft.timing, local: "" }, bodies: {}, timings: {} });
-      setTouched(false);
-      if (request.draft) {
+      const next = {
+        ...BLANK,
+        picked: draft.picked,
+        timing: { when: draft.timing.when, local: "" },
+      };
+      setDraft(next);
+      setKept(next);
+      if (opened) {
         setOpened(null);
-        onDraft(request.draft.content_id);
+        drafts.refresh();
       }
       const [first, ...others] = sent.publications;
       setDone(
@@ -394,11 +381,14 @@ function Compose({
     } else if (sent.kind === "unconfirmed") {
       setUnconfirmed(sent.reason);
     } else {
-      // A refused resend leaves the first send unconfirmed, and its notice stays.
-      if (!submitter.unconfirmed) settle();
       setProblem(problemOf(sent));
-      if (request.draft) refresh();
+      // A refused resend leaves the first send unconfirmed, and its notice stays.
+      if (!submitter.unconfirmed) {
+        if (opened) await checkDraft(sent.code);
+        settle();
+      }
     }
+    setSending(false);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -421,7 +411,6 @@ function Compose({
   function discard() {
     submitter.discard();
     settle();
-    if (opened) refresh();
   }
 
   return (
@@ -468,9 +457,11 @@ function Compose({
               onChange={(event) => {
                 const id = event.target.value;
                 const chosen = list.profiles.find((profile) => profile.id === id);
-                const kept = channelsIn(list.channels, chosen).map(({ id }) => id);
+                const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
+                const picked = draft.picked?.filter((id) => inside.includes(id));
                 setProfileId(id);
-                change({ picked: draft.picked.filter((id) => kept.includes(id)) });
+                // With nothing written, a profile's only channel stands picked again.
+                change({ picked: picked?.length || draft.body ? picked : null });
               }}
             >
               <option value="">All channels</option>
@@ -489,7 +480,7 @@ function Compose({
               : "Connect a Mastodon or Threads account above to publish. You can already write, and save a draft."}
           </p>
         )}
-        <fieldset disabled={busy} className="stack">
+        <fieldset disabled={submitted !== null} className="stack">
           <label>
             Text
             <textarea
@@ -501,7 +492,7 @@ function Compose({
                 change({
                   body: event.target.value,
                   // The text now belongs to the channel shown, even if nobody picked it.
-                  picked: draft.picked.length ? draft.picked : targets.map(({ id }) => id),
+                  picked,
                 })
               }
             />
@@ -510,19 +501,17 @@ function Compose({
             <legend>Channels</legend>
             {!shown.length ? (
               <span className="value">None can publish</span>
-            ) : shown.length === 1 && targets.length === 1 && !stuck ? (
-              <span className="value">{accountOf(targets[0])}</span>
             ) : (
               shown.map((channel) => (
                 <label key={channel.id} className="value">
                   <input
                     type="checkbox"
-                    checked={draft.picked.includes(channel.id)}
+                    checked={picked.includes(channel.id)}
                     onChange={(event) =>
                       change({
                         picked: event.target.checked
-                          ? [...draft.picked, channel.id]
-                          : draft.picked.filter((id) => id !== channel.id),
+                          ? [...picked, channel.id]
+                          : picked.filter((id) => id !== channel.id),
                       })
                     }
                   />
@@ -574,10 +563,10 @@ function Compose({
             </fieldset>
           )}
           <div className="row tight">
-            <button type="submit" disabled={stuck || stopped || !usable.length}>
+            <button type="submit" disabled={stuck || saving || !!stopped || !usable.length}>
               {submitLabel(draft, targets)}
             </button>
-            <button type="button" className="ghost" onClick={save} disabled={stopped}>
+            <button type="button" className="ghost" onClick={save} disabled={!!stopped}>
               Save draft
             </button>
           </div>
@@ -612,13 +601,13 @@ function Compose({
         {stopped && (
           <div className="notice" role="alert">
             <p>
-              {current
+              {stopped.latest
                 ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
                 : "A publication was already made from this draft. Check the list below before you publish this text again."}
             </p>
             <div className="row">
-              {current && (
-                <button type="button" onClick={() => open(current)}>
+              {stopped.latest && (
+                <button type="button" onClick={() => open(stopped.latest ?? null)}>
                   Replace my text with the latest
                 </button>
               )}
@@ -627,6 +616,8 @@ function Compose({
                 className="ghost"
                 onClick={() => {
                   setOpened(null);
+                  setStopped(null);
+                  setKept(BLANK);
                   change({});
                 }}
               >
@@ -638,16 +629,14 @@ function Compose({
         <ErrorLine problem={stopped ? null : problem} />
         {done && <p className="muted">{done}</p>}
       </form>
-      {drafts && (
-        <DraftList
-          drafts={drafts}
-          list={latest}
-          openId={opened?.content_id}
-          unsaved={unsaved}
-          busy={busy}
-          onOpen={open}
-        />
-      )}
+      <DraftList
+        drafts={drafts}
+        list={latest}
+        openId={opened?.content_id}
+        unsaved={unsaved}
+        busy={busy}
+        onOpen={open}
+      />
     </>
   );
 }
@@ -687,8 +676,9 @@ function TimingFields({
       {timing.when === "later" && (
         <TimeField
           local={timing.local}
+          exact={timing.exact}
           now={now}
-          onChange={(local) => onChange({ ...timing, local })}
+          onChange={(local) => onChange({ when: timing.when, local })}
         />
       )}
     </>
@@ -697,16 +687,18 @@ function TimingFields({
 
 function TimeField({
   local,
+  exact,
   now,
   onChange,
 }: {
   local: string;
+  exact?: string;
   /** Left out for a time that is not being chosen, so none is worked out. */
   now?: Date;
   onChange: (local: string) => void;
 }) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const chosen = local && now ? plannedAt(local, now) : null;
+  const chosen = local && now ? plannedAt(local, now, exact) : null;
   return (
     <label>
       Date and time, in {zone}
@@ -736,7 +728,8 @@ function ChannelDraft({
   const name = accountOf(channel);
   const { [id]: body, ...otherBodies } = draft.bodies;
   const { [id]: timing, ...otherTimings } = draft.timings;
-  const time = draft.timing.when === "later" ? plannedAt(draft.timing.local, now) : null;
+  const { when, local, exact } = draft.timing;
+  const time = when === "later" ? plannedAt(local, now, exact) : null;
   return (
     <li className="publication">
       <strong>{name}</strong>

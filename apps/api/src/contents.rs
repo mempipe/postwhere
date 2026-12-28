@@ -76,16 +76,17 @@ pub async fn create_content(
     caller: OrgCaller,
     JsonBody(input): JsonBody<ContentInput>,
 ) -> Result<(StatusCode, Json<Content>), ApiError> {
-    let content = sqlx::query_as(
-        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
-         RETURNING id, organization_id, body",
-    )
-    .bind(new_id("content"))
-    .bind(&caller.organization_id)
-    .bind(checked_body(input.body)?)
-    .fetch_one(&state.db)
-    .await?;
-    Ok((StatusCode::CREATED, Json(content)))
+    let body = checked_body(input.body)?;
+    let mut db = state.db.acquire().await?;
+    let id = insert_content(&mut db, &caller.organization_id, &body).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(Content {
+            id,
+            organization_id: caller.organization_id,
+            body,
+        }),
+    ))
 }
 
 #[utoipa::path(

@@ -135,8 +135,8 @@ async fn a_draft_keeps_its_channels_texts_and_times() {
             "body": "News",
             "timing": { "when": "later", "planned_at": "2099-01-01T17:00:00+08:00" },
             "channels": [
-                { "channel_id": second, "body": "Shorter", "timing": { "when": "now" } },
-                { "channel_id": first, "timing": { "when": "later" } },
+                { "channel_id": second, "chosen": false, "body": "Shorter", "timing": { "when": "now" } },
+                { "channel_id": first, "chosen": true, "timing": { "when": "later" } },
             ],
         }))
         .await;
@@ -145,11 +145,11 @@ async fn a_draft_keeps_its_channels_texts_and_times() {
         (
             &json!({ "when": "later", "planned_at": "2099-01-01T09:00:00Z" }),
             &json!([
-                { "channel_id": first, "body": null, "timing": { "when": "later", "planned_at": null } },
-                { "channel_id": second, "body": "Shorter", "timing": now },
+                { "channel_id": first, "chosen": true, "body": null, "timing": { "when": "later", "planned_at": null } },
+                { "channel_id": second, "chosen": false, "body": "Shorter", "timing": now },
             ])
         ),
-        "oldest channel first, and a time not chosen yet stays so"
+        "oldest channel first, with what an unticked one had, and a time not chosen yet"
     );
     assert_eq!(team.drafts().await, [planned.clone(), idea.clone()]);
 
@@ -160,7 +160,7 @@ async fn a_draft_keeps_its_channels_texts_and_times() {
             json!({
                 "body": "Better news",
                 "timing": { "when": "later", "planned_at": "2020-01-01T09:00:00Z" },
-                "channels": [{ "channel_id": second }],
+                "channels": [{ "channel_id": second, "chosen": true }],
                 "expected_revision": planned["revision"],
             }),
         )
@@ -170,7 +170,7 @@ async fn a_draft_keeps_its_channels_texts_and_times() {
     assert_eq!(changed["timing"]["planned_at"], "2020-01-01T09:00:00Z");
     assert_eq!(
         changed["channels"],
-        json!([{ "channel_id": second, "body": null, "timing": null }]),
+        json!([{ "channel_id": second, "chosen": true, "body": null, "timing": null }]),
         "the whole plan is replaced"
     );
     assert_ne!(changed["revision"], planned["revision"]);
@@ -210,7 +210,7 @@ async fn the_list_holds_only_the_organizations_unpublished_content() {
             &content["id"],
             json!({
                 "body": "Finished by a member",
-                "channels": [{ "channel_id": channel }],
+                "channels": [{ "channel_id": channel, "chosen": true }],
                 "expected_revision": drafts[0]["revision"],
             }),
         )
@@ -288,19 +288,24 @@ async fn a_refused_draft_saves_nothing() {
     let channel = team.channel().await;
     let others_channel = other.channel().await;
     let draft = team
-        .saved(json!({ "body": "Kept", "channels": [{ "channel_id": channel }] }))
+        .saved(json!({ "body": "Kept", "channels": [{ "channel_id": channel, "chosen": true }] }))
         .await;
 
     for (case, body, code) in [
         ("blank text", json!({ "body": " " }), "invalid_body"),
         (
             "blank text for a channel",
-            json!({ "body": "News", "channels": [{ "channel_id": channel, "body": " " }] }),
+            json!({ "body": "News", "channels": [{ "channel_id": channel, "chosen": true, "body": " " }] }),
             "invalid_body",
         ),
         (
             "one channel twice",
-            json!({ "body": "News", "channels": [{ "channel_id": channel }, { "channel_id": channel }] }),
+            json!({ "body": "News", "channels": [{ "channel_id": channel, "chosen": true }, { "channel_id": channel, "chosen": true }] }),
+            "invalid_body",
+        ),
+        (
+            "a channel neither chosen nor left out",
+            json!({ "body": "News", "channels": [{ "channel_id": channel }] }),
             "invalid_body",
         ),
         (
@@ -320,17 +325,17 @@ async fn a_refused_draft_saves_nothing() {
         ),
         (
             "an unknown channel",
-            json!({ "body": "News", "channels": [{ "channel_id": new_id("channel") }] }),
+            json!({ "body": "News", "channels": [{ "channel_id": new_id("channel"), "chosen": true }] }),
             "channel_not_found",
         ),
         (
             "another organization's channel",
-            json!({ "body": "News", "channels": [{ "channel_id": others_channel }] }),
+            json!({ "body": "News", "channels": [{ "channel_id": others_channel, "chosen": true }] }),
             "channel_not_found",
         ),
         (
             "an id holding NUL",
-            json!({ "body": "News", "channels": [{ "channel_id": "bad\u{0}channel" }] }),
+            json!({ "body": "News", "channels": [{ "channel_id": "bad\u{0}channel", "chosen": true }] }),
             "channel_not_found",
         ),
     ] {
@@ -428,7 +433,7 @@ async fn publishing_a_draft_uses_its_content_and_takes_it_off_the_list() {
     let team = Team::new(&instance, &owner, "team").await;
     let (first, second) = (team.channel().await, team.channel().await);
     let draft = team
-        .saved(json!({ "body": "Saved", "channels": [{ "channel_id": first }] }))
+        .saved(json!({ "body": "Saved", "channels": [{ "channel_id": first, "chosen": true }] }))
         .await;
     let batch = json!({
         "body": "Changed since the last save",

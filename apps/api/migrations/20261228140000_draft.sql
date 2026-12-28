@@ -13,6 +13,8 @@ CREATE TABLE pipewhere.draft (
 CREATE TABLE pipewhere.draft_channel (
     content_id text NOT NULL REFERENCES pipewhere.draft (content_id),
     channel_id text NOT NULL REFERENCES pipewhere.channel (id),
+    -- False for a channel the writer left out, but had written something for.
+    chosen boolean NOT NULL,
     body text,
     later boolean,
     planned_at timestamptz,
