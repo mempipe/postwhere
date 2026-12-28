@@ -22,12 +22,12 @@ Run on macOS, Darwin 27. API and Worker have not changed since `f9051b9`.
   - `profiles.rs`: a shared channel under two profiles, a change replacing the whole set, a scheduled publication unchanged after its profile is changed and deleted, refused input saving nothing, and another organization's profile not found.
   - `organization_roles.rs`: a member and a key get 403 on creating, changing and deleting a profile.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`, at `f9051b9`: clean.
-- `pnpm --filter @postwhere/web test` and `typecheck`, at `d3dd692`: pass.
+- `pnpm --filter @postwhere/web test` and `typecheck`, at `5746d4e`: pass.
 - `pnpm --filter @postwhere/mcp test` and `typecheck`, at `f9051b9`: pass.
 
 ### Browser
 
-Checked at `d3dd692`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome. The channels were rows inserted into the database, so nothing was sent to Threads or Mastodon.
+Checked at `5746d4e`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome. The channels were rows inserted into the database, so nothing was sent to Threads or Mastodon.
 
 - With one account and no profile, the composer has no Profile choice, and scheduling works.
 - An account in two profiles is listed under both.
@@ -35,7 +35,11 @@ Checked at `d3dd692`. `pnpm dev` ran from a separate copy of the checkout with i
 - Changing the profile keeps the text and asks for the account again.
 - Regrouping leaves a scheduled publication on its account, in the list and in the database.
 - A profile with no accounts says so, and the operator can choose another.
-- Deleting the chosen profile returns the composer to "All accounts".
+- Deleting the chosen profile returns the composer to "All accounts". An empty draft then asks for the account.
+- An answer from before a save, or from the older of two refreshes, does not replace the newer list.
+- When the accounts cannot be loaded after a profile is created or deleted, the card still shows the change.
+- At 380 px, a 55-character profile name fits the page.
+- Chrome names the Channel choice "Channel", without the account that cannot publish.
 - A member can choose a profile and reach every account, but sees no way to change a profile.
 
 ### Not verified

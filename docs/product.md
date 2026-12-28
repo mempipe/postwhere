@@ -32,7 +32,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 ### Vocabulary for future work
 
-Use these names when discussing future work. The linked intents describe proposals. The terms do not add API entities or change publication states.
+Use these names when discussing future work. Profiles are built. The other linked intents describe proposals, and their terms do not add API entities or change publication states.
 
 | Term | Meaning | Example |
 | --- | --- | --- |

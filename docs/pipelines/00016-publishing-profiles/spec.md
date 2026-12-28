@@ -29,7 +29,7 @@ A publication stores its own `channel_id` and never names a profile. Changing or
 What a profile allows:
 
 - **Channels outside any profile.** They work as before.
-- **No channels.** A team can be named before its accounts are connected.
+- **No channels.** A team can be named before its own accounts are connected. Web offers profiles once the organization has any channel, so a new organization is not shown a card it cannot use yet.
 - **Several accounts at one provider.** Later and Metricool allow one for each platform. A team here may run two Mastodon accounts.
 - **Two profiles with one name.** Tolerated. The Profiles card shows each one's accounts, and an owner or admin can rename either.
 
@@ -72,5 +72,7 @@ With a profile chosen:
 - The Channel choice holds only that profile's accounts that can publish.
 - Accounts in the profile that cannot publish are named below it, each with its status. Without a profile they stay in the Channels card only, as before.
 - Written text stays with the account it was written for, per the rule 00011 set. When the chosen profile does not hold that account, the operator chooses the account again. The same happens when someone regroups the channels while the text is being written.
+
+Someone may delete the profile while another person has it chosen. The composer then returns to "All accounts" and asks for the account again, because the first account of the organization may be another team's. An account already picked stays.
 
 The choice lives in the page's memory. Reloading the page returns to "All accounts".
