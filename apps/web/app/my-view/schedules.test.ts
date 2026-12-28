@@ -155,5 +155,4 @@ describe("narrowed", () => {
 
 test("daysBefore starts at midnight in the browser's time zone", () => {
   assert.deepEqual(daysBefore(new Date(2027, 0, 3, 15, 30), 7), new Date(2026, 11, 27));
-  assert.deepEqual(daysBefore(new Date(2027, 0, 3, 15, 30), 0), new Date(2027, 0, 3));
 });

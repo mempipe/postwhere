@@ -53,6 +53,9 @@ function MyView() {
   const [profileId, setProfileId] = useState("");
   // Where the finished publications start.
   const start = useRef(daysBefore(new Date(), 7));
+  // What the person acted on here, by id, with its organization. It stays in
+  // view even when it finished and was planned before the start.
+  const acted = useRef(new Map<string, string>());
   // Numbers the refreshes and changes, so an older answer never replaces a newer one.
   const latest = useRef(0);
   const seen = useRef(0);
@@ -87,7 +90,13 @@ function MyView() {
           }, null),
           api<ChannelList>(`${path}/channels`),
         ]);
-        return { publications, list, from };
+        const ids = new Set(publications.map(({ id }) => id));
+        const kept = await Promise.all(
+          [...acted.current]
+            .filter(([publicationId, owner]) => owner === id && !ids.has(publicationId))
+            .map(([publicationId]) => api<Publication>(`${path}/publications/${publicationId}`)),
+        );
+        return { publications: [...publications, ...kept], list, from };
       }).then((sent) => setParts((parts) => parts && answered(parts, id, request, sent)));
     }
     // One status for the whole installation, so any organization can ask for it.
@@ -107,6 +116,7 @@ function MyView() {
     .flatMap(({ schedule }) => schedule?.from ?? [])
     .reduce<Date | null>((latest, from) => (latest && latest > from ? latest : from), null);
   const warning =
+    !!parts?.length &&
     scheduler &&
     (scheduler.kind === "answered"
       ? schedulerWarning(scheduler.value)
@@ -127,13 +137,11 @@ function MyView() {
         organizationName={part?.organization.name}
         publication={publication}
         channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
-        onChanged={(publication) => {
-          if (publication) {
+        onChanged={(result) => {
+          acted.current.set(publication.id, publication.organization_id);
+          if (result) {
             const request = ++latest.current;
-            // What was just settled stays in view, however old it is.
-            const planned = daysBefore(new Date(publication.planned_at), 0);
-            if (planned < start.current) start.current = planned;
-            setParts((parts) => parts && changed(parts, publication, request));
+            setParts((parts) => parts && changed(parts, result, request));
           }
           refresh();
         }}

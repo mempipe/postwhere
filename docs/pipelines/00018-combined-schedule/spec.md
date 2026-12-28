@@ -34,7 +34,7 @@ Proposed: awaiting operator approval.
 One list, in two parts:
 
 - **Waiting.** Everything not finished, soonest first. An unanswered approval or an unknown outcome is therefore at the top, and stays until a person settles it. The next posts to go out follow.
-- **Finished.** What was published, failed or cancelled, latest first. It starts a week back, so a post that failed over a weekend is still there on Monday. "Show 30 days earlier" goes further back, and the page says the date it starts from. When a person settles something older, the start moves back to it, so they see the result and can send it again.
+- **Finished.** What was published, failed or cancelled, latest first. It starts a week back, so a post that failed over a weekend is still there on Monday. "Show 30 days earlier" goes further back, and the page says the date it starts from. What a person acts on stays in view until they leave the page, however old it is, so they see the result and can send it again. When a refresh leaves it out, Web asks API for it by its id.
 
 An organization's own list puts the latest planned time first, per [00011 D3](../00011-web-publishing-one-account/spec.md). Across several organizations with weeks scheduled ahead, that would bury today's posts in the middle.
 
