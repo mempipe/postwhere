@@ -275,8 +275,9 @@ function Compose({
   // The saved draft being written, as it was opened or last saved.
   const [opened, setOpened] = useState<SavedDraft | null>(null);
   // API refused the open draft, because somebody saved or published it since.
-  // Without `latest`, it was published.
-  const [stopped, setStopped] = useState<{ latest?: SavedDraft } | null>(null);
+  const [stopped, setStopped] = useState(false);
+  // Not among the drafts, it was published.
+  const latest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
   // The draft as it was last saved, opened or cleared.
   const [kept, setKept] = useState(draft);
   const unsaved =
@@ -310,7 +311,7 @@ function Compose({
     setDraft(next);
     setKept(next);
     setOpened(saved);
-    setStopped(null);
+    setStopped(false);
     // A chosen profile would mark the draft's other channels as outside it.
     setProfileId("");
     text.current?.focus();
@@ -320,7 +321,7 @@ function Compose({
   async function checkDraft(code: string) {
     const loaded = await drafts.refresh();
     if (!loaded || !opened || code !== "state_conflict") return;
-    setStopped({ latest: loaded.find(({ content_id }) => content_id === opened.content_id) });
+    setStopped(true);
     refresh();
   }
 
@@ -578,10 +579,10 @@ function Compose({
             </fieldset>
           )}
           <div className="row tight">
-            <button type="submit" disabled={stuck || saving || !!stopped || !usable.length}>
+            <button type="submit" disabled={stuck || saving || stopped || !usable.length}>
               {submitLabel(draft, targets)}
             </button>
-            <button type="button" className="ghost" onClick={save} disabled={!!stopped}>
+            <button type="button" className="ghost" onClick={save} disabled={stopped}>
               Save draft
             </button>
           </div>
@@ -616,13 +617,13 @@ function Compose({
         {stopped && (
           <div className="notice" role="alert">
             <p>
-              {stopped.latest
+              {latest
                 ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
                 : "A publication was already made from this draft. Check the list below before you publish this text again."}
             </p>
             <div className="row">
-              {stopped.latest && (
-                <button type="button" onClick={() => open(stopped.latest ?? null)}>
+              {latest && (
+                <button type="button" onClick={() => open(latest)}>
                   Replace my text with the latest
                 </button>
               )}
@@ -631,7 +632,7 @@ function Compose({
                 className="ghost"
                 onClick={() => {
                   setOpened(null);
-                  setStopped(null);
+                  setStopped(false);
                   setKept(BLANK);
                   change({});
                 }}

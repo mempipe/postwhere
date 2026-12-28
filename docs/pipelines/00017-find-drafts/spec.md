@@ -61,8 +61,6 @@ Two tables hold the plan: `draft` for the shared time, and `draft_channel` for e
 
 ### D4 — A draft is saved and published at one revision
 
-Overturns: 00023 D1, its rule for finding the publications of a repeated batch.
-
 Proposed: awaiting operator approval.
 
 Two members can open the same draft. Without a check, the second save would silently replace the first, and publishing twice would post the same news twice.
@@ -76,7 +74,7 @@ This covers requests that name a draft. `POST …/publications` with a `content_
 
 Publishing also stores the shared text in the content, in the same transaction. What the composer shows is therefore what goes out and what the content keeps, even if the last change was never saved.
 
-**Repeated batches.** Each publication now stores the batch that created it, in a column API does not show. [00023 D1](../00023-several-channels/spec.md) stored nothing, and took the oldest publication for each channel as the batch's own. That can be wrong once the content exists before the batch. A single publication made from the same content at that moment could have the older id, and the repeated batch would answer with it. The migration marks earlier batches by the old rule. A repeated request reads only the channels it names, as before, so earlier keys answer as they did.
+**Repeated batches.** A repeated batch request still finds its publications as [00023 D1](../00023-several-channels/spec.md) describes: the oldest one from its content for each channel it names. That relied on the content being new. A draft's content is not, so another request can publish it at the same moment and take an older id. The search therefore leaves out every publication older than the batch's first one, whose id the key already stores. A batch makes its ids together, so nothing of its own is left out.
 
 **In Web.** When API refuses an open draft, the form stops and the text stays. The writer can open the latest version, or keep their text as new writing. Tolerated: they learn of a colleague's change only when they save or publish. Watching for it would mean loading every draft every few seconds.
 
