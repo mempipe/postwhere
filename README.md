@@ -55,6 +55,12 @@ If you publish for several teams, group their channels into profiles on the same
 
 To publish the same news to several channels, write it once and tick each channel. Every channel gets the shared text and time until you change its own. The composer lists what each one gets before you send. Postwhere then creates all the publications or none, and each has its own outcome.
 
+Each publication in the list can be put right from its own card:
+
+- **Scheduled or awaiting approval.** Change its text or its time. Changing an agent's draft does not approve it.
+- **Failed.** Correct the text and send it again, now or later.
+- **Outcome unknown.** Look for the post on the account, then say what you found. Give its link if it is there. If nothing was posted, you can send it again.
+
 To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 
 Each member has one of three roles:
