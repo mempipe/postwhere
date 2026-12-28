@@ -349,15 +349,15 @@ function Compose({
               ))}
             </select>
           )}
-          {profile &&
-            offered
-              .filter(({ status }) => status !== "active")
-              .map((channel) => (
-                <span key={channel.id} className="error">
-                  {accountOf(channel)}: {STATUS[channel.status]}
-                </span>
-              ))}
         </label>
+        {profile &&
+          offered
+            .filter(({ status }) => status !== "active")
+            .map((channel) => (
+              <p key={channel.id} className="account error">
+                {accountOf(channel)}: {STATUS[channel.status]}
+              </p>
+            ))}
         <div className="choices" role="radiogroup" aria-label="When to publish">
           <label>
             <input
