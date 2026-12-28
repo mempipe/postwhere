@@ -15,12 +15,23 @@ pub const PREFIXES: &[(&str, &str)] = &[
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
 
 pub fn new_id(table: &str) -> String {
+    new_ids(table, 1).remove(0)
+}
+
+/// Ids in order, for rows created together. They are consecutive numbers, so no
+/// other id falls between them: each UUIDv7 takes its own counter value, above
+/// 32 random bits.
+pub fn new_ids(table: &str, count: usize) -> Vec<String> {
     let Some((_, prefix)) = PREFIXES.iter().find(|(name, _)| *name == table) else {
         panic!(
             "No id prefix is listed for table {table:?}. Add one to PREFIXES in apps/api/src/ids.rs."
         );
     };
-    format!("{prefix}_{}", suffix(Uuid::now_v7()))
+    let first = Uuid::now_v7().as_u128();
+    (first..)
+        .take(count)
+        .map(|bits| format!("{prefix}_{}", suffix(Uuid::from_u128(bits))))
+        .collect()
 }
 
 // 26 base32 characters hold 130 bits, so the first character carries only the
@@ -78,5 +89,32 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(2));
         let second = new_id("channel");
         assert!(first < second, "{first} < {second}");
+    }
+
+    #[test]
+    fn no_other_id_falls_between_ids_made_together() {
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let (others, together) = std::thread::scope(|scope| {
+            let others = scope.spawn(|| {
+                let mut others = Vec::new();
+                while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                    others.push(new_id("publication"));
+                }
+                others
+            });
+            let together: Vec<_> = (0..2000).map(|_| new_ids("publication", 5)).collect();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            (others.join().unwrap(), together)
+        });
+        assert!(!others.is_empty());
+        for ids in together {
+            assert!(ids.is_sorted_by(|a, b| a < b), "{ids:?}");
+            assert!(
+                !others
+                    .iter()
+                    .any(|other| ids[0] <= *other && *other <= ids[4]),
+                "{ids:?}"
+            );
+        }
     }
 }

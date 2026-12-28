@@ -15,7 +15,7 @@ use crate::access::{Actor, OrgCaller};
 use crate::contents::{checked_body, insert_content};
 use crate::drafts::claim_draft;
 use crate::error::{ApiError, ErrorBody, JsonBody};
-use crate::ids::new_id;
+use crate::ids::{new_id, new_ids};
 use crate::settings::{checked_tolerance, default_tolerance};
 
 pub(crate) const PAGE_SIZE: usize = 100;
@@ -501,7 +501,7 @@ pub async fn create_batch(
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
 
-    let ids: Vec<String> = items.iter().map(|_| new_id("publication")).collect();
+    let ids = new_ids("publication", items.len());
     let mut tx = state.db.begin().await?;
     if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, &ids[0]).await? {
         let publications = read_batch(&mut tx, organization_id, &first, &items).await?;
@@ -547,9 +547,9 @@ pub async fn create_batch(
 }
 
 /// The publications a batch created, found from its first one and the channels
-/// its request names. A batch makes its ids together, so for each channel its own
-/// publication is the oldest from that content that is not older than the first.
-/// An older one can come from a request that ran at the same time.
+/// its request names. For each channel, its own is the oldest from that content
+/// that is not older than the first: no other id falls between a batch's ids. An
+/// older one can come from a request that ran at the same time.
 async fn read_batch(
     db: &mut PgConnection,
     organization_id: &str,

@@ -74,7 +74,7 @@ This covers requests that name a draft. `POST …/publications` with a `content_
 
 Publishing also stores the shared text in the content, in the same transaction. What the composer shows is therefore what goes out and what the content keeps, even if the last change was never saved.
 
-**Repeated batches.** A repeated batch request still finds its publications as [00023 D1](../00023-several-channels/spec.md) describes: the oldest one from its content for each channel it names. That relied on the content being new. A draft's content is not, so another request can publish it at the same moment and take an older id. The search therefore leaves out every publication older than the batch's first one, whose id the key already stores. A batch makes its ids together, so nothing of its own is left out.
+**Repeated batches.** A repeated batch request still finds its publications as [00023 D1](../00023-several-channels/spec.md) describes: the oldest one from its content for each channel it names. That relied on the content being new. A draft's content is not, so another request can publish it at the same moment and take an older id. The search therefore leaves out every publication older than the batch's first one, whose id the key already stores. A batch's ids are consecutive numbers, so none of its own is left out, and no other publication falls between them.
 
 **In Web.** When API refuses an open draft, the form stops and the text stays. The writer can open the latest version, or keep their text as new writing. Tolerated: they learn of a colleague's change only when they save or publish. Watching for it would mean loading every draft every few seconds.
 
