@@ -4,8 +4,10 @@ import { useApi } from "./api-client";
 import { loadAll } from "./publishing";
 
 export interface WholeList<T> {
-  /** Null until it first loads. */
+  /** Null until there is something to show. */
   loaded: T[] | null;
+  /** Until API first answers or fails. */
+  loading: boolean;
   problem: string | null;
   /** Answers the list, or null when it could not be loaded. */
   refresh: () => Promise<T[] | null>;
@@ -21,41 +23,44 @@ export interface WholeList<T> {
 export function useWholeList<T>(path: string, field: string, name: string): WholeList<T> {
   const api = useApi();
   const [loaded, setLoaded] = useState<T[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
+  // Numbers the requests and changes, so an older answer never replaces a newer
+  // one. A slow answer still shows, even once a later request has started.
   const latest = useRef(0);
+  const seen = useRef(0);
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
+    let items: T[] | null = null;
+    let failure: string | null = null;
     try {
-      const items = await loadAll<T>(async (cursor) => {
+      items = await loadAll<T>(async (cursor) => {
         const page = await api<{ [field: string]: unknown; next_cursor: string | null }>(
           `${path}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
         );
         return { items: page[field] as T[], next_cursor: page.next_cursor };
       });
-      if (request === latest.current) {
-        setLoaded(items);
-        setProblem(null);
-      }
-      return items;
     } catch (caught) {
-      if (request === latest.current) {
-        setProblem(
-          `${name} could not be loaded: ${caught instanceof Error ? caught.message : String(caught)}`,
-        );
-      }
-      return null;
+      failure = `${name} could not be loaded: ${caught instanceof Error ? caught.message : String(caught)}`;
     }
+    if (request > seen.current) {
+      seen.current = request;
+      if (items) setLoaded(items);
+      setProblem(failure);
+      setLoading(false);
+    }
+    return items;
   }, [api, path, field, name]);
 
   const change = useCallback(
     (update: (items: T[]) => T[]) => {
-      setLoaded((items) => items && update(items));
-      // An answer still on its way may predate the change. This overtakes it.
+      seen.current = ++latest.current;
+      setLoaded((items) => update(items ?? []));
       refresh();
     },
     [refresh],
   );
 
-  return { loaded, problem, refresh, change };
+  return { loaded, loading, problem, refresh, change };
 }

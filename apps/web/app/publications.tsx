@@ -197,7 +197,7 @@ export function Publications({
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
   const entries = chronological([...(publications ?? []), ...(records.loaded ?? [])]);
-  const loading = (!publications && !problem) || (!records.loaded && !records.problem);
+  const loading = (!publications && !problem) || records.loading;
 
   return (
     <section className="card">

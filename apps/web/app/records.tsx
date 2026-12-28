@@ -54,6 +54,8 @@ export function RecordPost({ organizationId, records }: Props) {
         body: read.request,
       }),
     );
+    // What to say next sends the member to the list.
+    if (sent.kind === "unconfirmed") await records.refresh();
     setSaving(false);
     if (sent.kind === "answered") {
       const { value } = sent;
@@ -61,7 +63,6 @@ export function RecordPost({ organizationId, records }: Props) {
       setDone(`Recorded, as live at ${formatTime(value.published_at)}.`);
       records.change((items) => [value, ...items.filter(({ id }) => id !== value.id)]);
     } else {
-      records.refresh();
       setProblem(
         sent.kind === "unconfirmed"
           ? `Postwhere did not confirm that this was recorded. Look for it in the list before you record it again. (${sent.reason})`
