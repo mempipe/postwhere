@@ -55,7 +55,7 @@ If you publish for several teams, group their channels into profiles on the same
 
 To publish the same news to several channels, write it once and tick each channel. Every channel gets the shared text and time until you change its own. The composer lists what each one gets before you send. Postwhere then creates all the publications or none, and each has its own outcome.
 
-You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under Drafts, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you and keeps your text on the page. Drafts cannot be deleted yet.
+You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under Drafts, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
 
 Each publication in the list can be put right from its own card:
 
