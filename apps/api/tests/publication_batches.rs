@@ -137,15 +137,6 @@ async fn one_request_creates_a_publication_for_each_channel() {
         .await;
     assert_eq!(ok_json(content).await["body"], "The news");
 
-    // 00010 D4: a key's publications wait for a member.
-    let from_key = request(&instance, &org.id, &org.key_token, &new_key(), &batch)
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(
-        fields(&created(from_key).await, "state"),
-        ["awaiting_approval"; 3]
-    );
     instance.close().await;
 }
 
@@ -342,6 +333,15 @@ async fn a_refused_batch_creates_nothing() {
         .await
         .unwrap();
     assert_eq!(refused.status(), StatusCode::NOT_FOUND);
+    // 00023's intent: agents create one publication at a time.
+    let from_key = request(&instance, &org.id, &org.key_token, &new_key(), &body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        refusal(from_key).await,
+        (StatusCode::FORBIDDEN, "forbidden".to_owned())
+    );
 
     for table in ["publication", "content", "idempotency_key"] {
         assert_eq!(count(&instance, table).await, 0, "{table}");

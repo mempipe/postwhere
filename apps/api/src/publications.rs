@@ -265,14 +265,6 @@ async fn insert_content(
     .await
 }
 
-/// 00010 D4: API counts every key as an agent.
-fn initial_state(caller: &OrgCaller) -> PublicationState {
-    match caller.actor {
-        Actor::User { .. } => PublicationState::Scheduled,
-        Actor::ApiKey { .. } => PublicationState::AwaitingApproval,
-    }
-}
-
 struct NewPublication<'a> {
     id: &'a str,
     channel_id: &'a str,
@@ -358,6 +350,11 @@ pub async fn create_publication(
     }
     let organization_id = &caller.organization_id;
     let id = new_id("publication");
+    // 00010 D4: API counts every key as an agent.
+    let initial_state = match caller.actor {
+        Actor::User { .. } => PublicationState::Scheduled,
+        Actor::ApiKey { .. } => PublicationState::AwaitingApproval,
+    };
 
     let mut tx = state.db.begin().await?;
     if let Some(stored) = claim_key(&mut tx, organization_id, &key, &request_hash, &id).await? {
@@ -388,7 +385,7 @@ pub async fn create_publication(
             channel_id: &input.channel_id,
             content_id: &content_id,
             body: &body,
-            state: initial_state(&caller),
+            state: initial_state,
             planned_at,
             tolerance_seconds,
         },
@@ -455,6 +452,7 @@ pub struct Batch {
         (status = 201, body = Batch, description = "Every publication was created, or the key's first request created them"),
         (status = 400, body = ErrorBody, description = "The request body is not JSON, or the Idempotency-Key is missing or not 22 to 255 visible ASCII characters"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
+        (status = 403, body = ErrorBody, description = "An API key creates one publication at a time; only a member can create several"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
@@ -469,6 +467,7 @@ pub async fn create_batch(
     IdempotencyKey(key): IdempotencyKey,
     JsonBody(input): JsonBody<BatchInput>,
 ) -> Result<(StatusCode, Json<Batch>), ApiError> {
+    caller.require_member()?;
     let request_hash = input.request_hash();
     let organization_id = &caller.organization_id;
     let shared = checked_body(input.body)?;
@@ -503,7 +502,7 @@ pub async fn create_batch(
             channel_id: &item.channel_id,
             content_id: &content_id,
             body: item.body.as_ref().unwrap_or(&shared),
-            state: initial_state(&caller),
+            state: PublicationState::Scheduled,
             planned_at: item.planned_at,
             tolerance_seconds,
         };

@@ -31,7 +31,7 @@ pub struct OrgCaller {
 impl OrgCaller {
     /// Refuses an API key, per 00010 D4: a key may create, read, and cancel.
     /// Any other change could put text in front of Worker that no member
-    /// approved.
+    /// approved. A key creates one publication at a time, per 00023 D1.
     pub fn require_member(&self) -> Result<(), ApiError> {
         match self.actor {
             Actor::User { .. } => Ok(()),
