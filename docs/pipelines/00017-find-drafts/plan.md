@@ -16,17 +16,18 @@ Built in one PR, for #96.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `11c7f48`.
+Run on macOS, Darwin 27, at `4007487`.
 
-- The Rust workspace's tests: 205 of 206 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
+- The Rust workspace's tests: 206 of 207 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
   - `drafts.rs`: what a draft keeps, what the list holds and how it pages, refused input saving nothing, who may use drafts, publishing one, acting on an older revision, and ten members publishing one draft at once.
   - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. It was written first and seen to fail.
+  - `ids.rs`: no id made at the same moment falls between a batch's ids. It was seen to fail with ids made one at a time.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
 - `pnpm --filter @postwhere/web test` and `typecheck`: pass.
 
 ### Browser
 
-Checked at `11c7f48`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
+Checked at `4007487`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
 
 - **Save.** With no channel connected, a draft was saved. No publication was created. The focus stayed on the button, and text typed during a save still counted as unsaved, and the page said so.
 - **Find.** A second browser session, signed in afresh, found the draft in the list, opened it and changed it.
