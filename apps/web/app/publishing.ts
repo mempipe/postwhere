@@ -281,20 +281,31 @@ export function fixFor(state: PublicationState): Fix | null {
 }
 
 /**
+ * Whether a publication left the state a form was opened for. Only a retry
+ * moves the time of a failed or unknown one, so a new time there is a new
+ * failure, even when the state reads the same.
+ */
+export function movedOn(opened: Publication, current: Publication): boolean {
+  return (
+    current.state !== opened.state ||
+    (fixFor(opened.state) !== "change" && current.planned_at !== opened.planned_at)
+  );
+}
+
+/**
  * What to change in a publication, or why it cannot be saved. It holds only
- * what the member changed since they opened the form, so it cannot undo
- * someone else's change to the rest. Null when they changed nothing.
+ * the fields the member touched, so it cannot undo someone else's change to
+ * the rest. Null when they touched nothing.
  */
 export function editRequest(
-  original: Pick<Publication, "body" | "planned_at">,
-  { body, local }: { body: string; local: string },
+  { body, local }: { body?: string; local?: string },
   now: Date,
 ): { edit: { body?: string; planned_at?: string } | null } | { problem: string } {
-  if (!body.trim()) return { problem: "Write some text to publish." };
-  const time = local === localTime(original.planned_at) ? null : plannedAt(local, now);
+  if (body !== undefined && !body.trim()) return { problem: "Write some text to publish." };
+  const time = local === undefined ? null : plannedAt(local, now);
   if (time && "problem" in time) return time;
   const edit = {
-    ...(body !== original.body && { body }),
+    ...(body !== undefined && { body }),
     ...(time && { planned_at: time.plannedAt }),
   };
   return { edit: Object.keys(edit).length ? edit : null };

@@ -27,6 +27,7 @@ import {
   loadThrough,
   localTime,
   merged,
+  movedOn,
   newIdempotencyKey,
   plannedAt,
   postAddress,
@@ -517,11 +518,12 @@ function TimeField({
   onChange,
 }: {
   local: string;
-  now: Date;
+  /** Left out for a time that is not being chosen, so none is worked out. */
+  now?: Date;
   onChange: (local: string) => void;
 }) {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const chosen = local ? plannedAt(local, now) : null;
+  const chosen = local && now ? plannedAt(local, now) : null;
   return (
     <label>
       Date and time, in {zone}
@@ -622,10 +624,12 @@ function PublicationItem({
   const view = describeState(publication, new Date(), account);
   const fix = fixFor(publication.state);
   const [open, setOpen] = useState<Fix | "cancel" | null>(null);
+  const [opened, setOpened] = useState(publication);
+  const moved = open !== null && open !== "cancel" && movedOn(opened, publication);
   const [acting, setActing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  /** Closes what is open once API confirms the last step, and answers whether it did. */
+  /** Closes what is open once API confirms the last step. Null when it did not confirm. */
   async function send(request: ApiRequest, action = "", last = true) {
     setActing(true);
     setProblem(null);
@@ -639,11 +643,11 @@ function PublicationItem({
     if (sent.kind === "answered") {
       if (last) setOpen(null);
       onChanged(sent.value);
-      return true;
+      return sent.value;
     }
     setProblem(problemOf(sent));
     onChanged(null);
-    return false;
+    return null;
   }
 
   function approve() {
@@ -662,6 +666,7 @@ function PublicationItem({
   function show(next: typeof open) {
     setProblem(null);
     setOpen(next);
+    setOpened(publication);
   }
 
   const blocked =
@@ -676,7 +681,8 @@ function PublicationItem({
       : null;
   const form = {
     publication,
-    moved: fix !== open,
+    opened,
+    moved,
     acting,
     send,
     setProblem,
@@ -738,7 +744,7 @@ function PublicationItem({
           )}
         </div>
       )}
-      <ErrorLine problem={problem} />
+      <ErrorLine problem={moved ? null : problem} />
     </li>
   );
 }
@@ -751,10 +757,12 @@ const FIX_LABEL: Record<Fix, string> = {
 
 interface FixFormProps {
   publication: Publication;
-  /** Its state no longer allows what the form does. */
+  /** The publication as it was when the form was opened. */
+  opened: Publication;
+  /** It left the state the form was opened for. */
   moved: boolean;
   acting: boolean;
-  send: (request: ApiRequest, action?: string, last?: boolean) => Promise<boolean>;
+  send: (request: ApiRequest, action?: string, last?: boolean) => Promise<Publication | null>;
   setProblem: (problem: string | null) => void;
   close: () => void;
 }
@@ -803,16 +811,16 @@ function FixForm({
   );
 }
 
-function ChangeForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
-  const [original] = useState(publication);
-  const [body, setBody] = useState(original.body);
-  const [local, setLocal] = useState(localTime(original.planned_at));
+function ChangeForm({ publication, opened, moved, acting, send, setProblem, close }: FixFormProps) {
+  const [touched, setTouched] = useState<{ body?: string; local?: string }>({});
 
   async function save() {
-    const read = editRequest(original, { body, local }, new Date());
+    const read = editRequest(touched, new Date());
     if ("problem" in read) setProblem(read.problem);
-    else if (read.edit) await send({ method: "PATCH", body: read.edit });
-    else close();
+    else if (!read.edit) close();
+    else {
+      await send({ method: "PATCH", body: { ...read.edit, expected_state: opened.state } });
+    }
   }
 
   return (
@@ -824,16 +832,25 @@ function ChangeForm({ publication, moved, acting, send, setProblem, close }: Fix
     >
       <label>
         Text
-        <textarea value={body} rows={4} onChange={(event) => setBody(event.target.value)} />
+        <textarea
+          autoFocus
+          value={touched.body ?? publication.body}
+          rows={4}
+          onChange={(event) => setTouched({ ...touched, body: event.target.value })}
+        />
       </label>
-      <TimeField local={local} now={new Date()} onChange={setLocal} />
+      <TimeField
+        local={touched.local ?? localTime(publication.planned_at)}
+        now={touched.local === undefined || moved ? undefined : new Date()}
+        onChange={(local) => setTouched({ ...touched, local })}
+      />
     </FixForm>
   );
 }
 
-function RetryForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
-  const [original] = useState(publication);
-  const [body, setBody] = useState(original.body);
+function RetryForm({ publication, opened, moved, acting, send, setProblem, close }: FixFormProps) {
+  const [typed, setTyped] = useState<string>();
+  const body = typed ?? publication.body;
   const [timing, setTiming] = useState<Timing>({ when: "now", local: "" });
   const [key, setKey] = useState(newIdempotencyKey);
 
@@ -845,16 +862,22 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
 
   async function sendAgain() {
     const now = new Date();
-    const text = editRequest(original, { body, local: localTime(original.planned_at) }, now);
+    const text = editRequest({ body }, now);
     const again = retryRequest(timing, now);
-    if ("problem" in text) setProblem(text.problem);
-    else if ("problem" in again) setProblem(again.problem);
-    else if (!text.edit || (await send({ method: "PATCH", body: text.edit }, "", false))) {
-      await send(
-        { method: "POST", body: again.retry, headers: { "idempotency-key": key } },
-        "/retry",
-      );
-    }
+    if ("problem" in text) return setProblem(text.problem);
+    if ("problem" in again) return setProblem(again.problem);
+    // The text shown is always saved first, because the retry sends the stored one.
+    const saved = await send(
+      { method: "PATCH", body: { ...text.edit, expected_state: opened.state } },
+      "",
+      false,
+    );
+    // An earlier press may have sent it already, and it failed again since.
+    if (!saved || movedOn(opened, saved)) return;
+    await send(
+      { method: "POST", body: again.retry, headers: { "idempotency-key": key } },
+      "/retry",
+    );
   }
 
   return (
@@ -866,7 +889,12 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
     >
       <label>
         Text
-        <textarea value={body} rows={4} onChange={(event) => setBody(event.target.value)} />
+        <textarea
+          autoFocus
+          value={body}
+          rows={4}
+          onChange={(event) => setTyped(event.target.value)}
+        />
       </label>
       <TimingFields timing={timing} now={new Date()} onChange={changeTiming} />
     </FixForm>
@@ -971,6 +999,11 @@ function Reason({
     );
   }
   if (!attempt?.reason) return null;
+  if (publication.state === "failed" && attempt.result === "outcome_unknown") {
+    return (
+      <p className="reason">A member checked the account and confirmed that nothing was posted.</p>
+    );
+  }
   return (
     <p className="reason">
       {attempt.reason}

@@ -14,6 +14,7 @@ import {
   loadThrough,
   localTime,
   merged,
+  movedOn,
   newIdempotencyKey,
   plannedAt,
   postAddress,
@@ -633,27 +634,44 @@ describe("localTime", () => {
 
 describe("editRequest", () => {
   const now = new Date("2026-11-18T12:00:00Z");
-  const original = { body: "News", planned_at: "2026-11-17T14:05:30Z" };
-  const same = { body: "News", local: localTime(original.planned_at) };
 
-  test("sends only what the member changed", () => {
-    assert.deepEqual(editRequest(original, same, now), { edit: null });
-    assert.deepEqual(editRequest(original, { ...same, body: "Better" }, now), {
-      edit: { body: "Better" },
-    });
-    assert.deepEqual(editRequest(original, { ...same, local: "2026-11-19T09:00" }, now), {
+  test("sends every field the member touched, and no other", () => {
+    assert.deepEqual(editRequest({}, now), { edit: null });
+    assert.deepEqual(editRequest({ body: "Better" }, now), { edit: { body: "Better" } });
+    assert.deepEqual(editRequest({ local: "2026-11-19T09:00" }, now), {
       edit: { planned_at: "2026-11-19T14:00:00.000Z" },
     });
   });
 
   test("says what cannot be saved", () => {
-    const problem = (changed: Partial<typeof same>) => {
-      const read = editRequest(original, { ...same, ...changed }, now);
+    const problem = (touched: { body?: string; local?: string }) => {
+      const read = editRequest(touched, now);
       return "problem" in read ? read.problem : null;
     };
     assert.match(problem({ body: " " }) ?? "", /^Write some text/);
     assert.match(problem({ local: "" }) ?? "", /^Choose a date and time/);
     assert.match(problem({ local: "2026-11-18T01:00" }) ?? "", /^That time has passed/);
+  });
+});
+
+describe("movedOn", () => {
+  const failed = publication({ state: "failed", planned_at: "2026-11-18T09:00:00Z" });
+  const waiting = publication({ state: "awaiting_approval", planned_at: "2026-11-19T09:00:00Z" });
+
+  test("tells when the state a form was opened for is over", () => {
+    assert.equal(movedOn(waiting, waiting), false);
+    assert.equal(movedOn(waiting, { ...waiting, state: "scheduled" }), true);
+    assert.equal(movedOn(failed, { ...failed, body: "Fixed" }), false);
+  });
+
+  test("tells a new failure from the one the form was opened for", () => {
+    assert.equal(movedOn(failed, { ...failed, planned_at: "2026-11-18T09:05:00Z" }), true);
+    const unknown = { ...failed, state: "outcome_unknown" as const };
+    assert.equal(movedOn(unknown, { ...unknown, planned_at: "2026-11-18T09:05:00Z" }), true);
+  });
+
+  test("lets someone else change the time of a waiting publication", () => {
+    assert.equal(movedOn(waiting, { ...waiting, planned_at: "2026-11-20T09:00:00Z" }), false);
   });
 });
 
