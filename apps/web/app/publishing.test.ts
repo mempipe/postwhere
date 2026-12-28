@@ -8,13 +8,18 @@ import {
   describeState,
   channelsIn,
   draftChannels,
+  editRequest,
+  fixFor,
   formatTime,
   loadThrough,
+  localTime,
   merged,
   newIdempotencyKey,
   plannedAt,
+  postAddress,
   problemOf,
   publicationRequest,
+  retryRequest,
   schedulerWarning,
   submitLabel,
   withProfile,
@@ -601,5 +606,80 @@ describe("withProfile", () => {
     assert.deepEqual(withProfile([help, news], "prof_1", undefined), [news]);
     const second = { id: "prof_2", name: "Help" };
     assert.deepEqual(withProfile([help, second], "prof_1", help), [help, second], "one name");
+  });
+});
+
+describe("fixFor", () => {
+  test("offers what API allows in each state", () => {
+    assert.equal(fixFor("awaiting_approval"), "change");
+    assert.equal(fixFor("scheduled"), "change");
+    assert.equal(fixFor("failed"), "retry");
+    assert.equal(fixFor("outcome_unknown"), "settle");
+    for (const state of ["preparing", "publishing", "published", "cancelled"] as const) {
+      assert.equal(fixFor(state), null, state);
+    }
+  });
+});
+
+describe("localTime", () => {
+  test("fills a time field that reads back as the same minute", () => {
+    const now = new Date("2026-11-18T12:00:00Z");
+    assert.equal(localTime("2026-11-19T14:05:00Z"), "2026-11-19T09:05");
+    assert.deepEqual(plannedAt(localTime("2026-11-19T14:05:00Z"), now), {
+      plannedAt: "2026-11-19T14:05:00.000Z",
+    });
+  });
+});
+
+describe("editRequest", () => {
+  const now = new Date("2026-11-18T12:00:00Z");
+  const original = { body: "News", planned_at: "2026-11-17T14:05:30Z" };
+  const same = { body: "News", local: localTime(original.planned_at) };
+
+  test("sends only what the member changed", () => {
+    assert.deepEqual(editRequest(original, same, now), { edit: null });
+    assert.deepEqual(editRequest(original, { ...same, body: "Better" }, now), {
+      edit: { body: "Better" },
+    });
+    assert.deepEqual(editRequest(original, { ...same, local: "2026-11-19T09:00" }, now), {
+      edit: { planned_at: "2026-11-19T14:00:00.000Z" },
+    });
+  });
+
+  test("says what cannot be saved", () => {
+    const problem = (changed: Partial<typeof same>) => {
+      const read = editRequest(original, { ...same, ...changed }, now);
+      return "problem" in read ? read.problem : null;
+    };
+    assert.match(problem({ body: " " }) ?? "", /^Write some text/);
+    assert.match(problem({ local: "" }) ?? "", /^Choose a date and time/);
+    assert.match(problem({ local: "2026-11-18T01:00" }) ?? "", /^That time has passed/);
+  });
+});
+
+describe("retryRequest", () => {
+  const now = new Date("2026-11-18T12:00:00Z");
+
+  test("leaves the time to API's clock when it goes out now", () => {
+    assert.deepEqual(retryRequest({ when: "now", local: "2026-11-17T09:00" }, now), { retry: {} });
+  });
+
+  test("takes a later time, and says why another cannot be used", () => {
+    assert.deepEqual(retryRequest({ when: "later", local: "2026-11-19T09:00" }, now), {
+      retry: { planned_at: "2026-11-19T14:00:00.000Z" },
+    });
+    const past = retryRequest({ when: "later", local: "2026-11-17T09:00" }, now);
+    assert.match("problem" in past ? past.problem : "", /^That time has passed/);
+  });
+});
+
+describe("postAddress", () => {
+  test("takes an http or https link, and nothing a link would run", () => {
+    assert.deepEqual(postAddress(" https://threads.example/@me/post/Ab1 "), {
+      url: "https://threads.example/@me/post/Ab1",
+    });
+    for (const text of ["", "threads.example/@me/post/Ab1", "javascript:alert(1)", "17890"]) {
+      assert.ok("problem" in postAddress(text), text);
+    }
   });
 });

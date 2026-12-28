@@ -1,8 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 
-import { answer } from "./api";
+import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
 import {
@@ -13,19 +21,26 @@ import {
   chronological,
   describeState,
   draftChannels,
+  editRequest,
+  fixFor,
   formatTime,
   loadThrough,
+  localTime,
   merged,
+  newIdempotencyKey,
   plannedAt,
+  postAddress,
   problemOf,
   publicationRequest,
   type Draft,
+  type Fix,
   type Page,
   type Publication,
   type PublicationAttempt,
   type PublicationRequest,
   type Scheduler,
   type Timing,
+  retryRequest,
   schedulerWarning,
   sendCreate,
   submitLabel,
@@ -463,8 +478,6 @@ function TimingFields({
   onChange: (timing: Timing) => void;
 }) {
   const name = useId();
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const chosen = timing.when === "later" && timing.local ? plannedAt(timing.local, now) : null;
   return (
     <>
       <div className="choices" role="radiogroup" aria-label="When to publish">
@@ -488,17 +501,37 @@ function TimingFields({
         </label>
       </div>
       {timing.when === "later" && (
-        <label>
-          Date and time, in {zone}
-          <input
-            type="datetime-local"
-            value={timing.local}
-            onChange={(event) => onChange({ ...timing, local: event.target.value })}
-          />
-          {chosen && "plannedAt" in chosen && <span>Goes out {formatTime(chosen.plannedAt)}.</span>}
-        </label>
+        <TimeField
+          local={timing.local}
+          now={now}
+          onChange={(local) => onChange({ ...timing, local })}
+        />
       )}
     </>
+  );
+}
+
+function TimeField({
+  local,
+  now,
+  onChange,
+}: {
+  local: string;
+  now: Date;
+  onChange: (local: string) => void;
+}) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const chosen = local ? plannedAt(local, now) : null;
+  return (
+    <label>
+      Date and time, in {zone}
+      <input
+        type="datetime-local"
+        value={local}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {chosen && "plannedAt" in chosen && <span>Goes out {formatTime(chosen.plannedAt)}.</span>}
+    </label>
   );
 }
 
@@ -585,32 +618,50 @@ function PublicationItem({
   onChanged: (publication: Publication | null) => void;
 }) {
   const api = useApi();
-  const view = describeState(publication, new Date(), channel && accountOf(channel));
-  const [confirming, setConfirming] = useState(false);
+  const account = channel && accountOf(channel);
+  const view = describeState(publication, new Date(), account);
+  const fix = fixFor(publication.state);
+  const [open, setOpen] = useState<Fix | "cancel" | null>(null);
   const [acting, setActing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  async function act(action: "cancel" | "approve") {
-    // The card can be up to one refresh behind the deadline.
-    if (action === "approve" && approvalTooLate(publication, new Date())) {
-      setProblem(TOO_LATE);
-      onChanged(null);
-      return;
-    }
+  /** Closes what is open once API confirms the last step, and answers whether it did. */
+  async function send(request: ApiRequest, action = "", last = true) {
     setActing(true);
     setProblem(null);
     const sent = await answer(() =>
-      api<Publication>(`/v1/orgs/${organizationId}/publications/${publication.id}/${action}`, {
-        method: "POST",
-      }),
+      api<Publication>(
+        `/v1/orgs/${organizationId}/publications/${publication.id}${action}`,
+        request,
+      ),
     );
     setActing(false);
-    setConfirming(false);
-    if (sent.kind === "answered") onChanged(sent.value);
-    else {
-      setProblem(problemOf(sent));
-      onChanged(null);
+    if (sent.kind === "answered") {
+      if (last) setOpen(null);
+      onChanged(sent.value);
+      return true;
     }
+    setProblem(problemOf(sent));
+    onChanged(null);
+    return false;
+  }
+
+  function approve() {
+    // The card can be up to one refresh behind the deadline.
+    if (approvalTooLate(publication, new Date())) {
+      setProblem(TOO_LATE);
+      onChanged(null);
+    } else send({ method: "POST" }, "/approve");
+  }
+
+  async function cancel() {
+    await send({ method: "POST" }, "/cancel");
+    setOpen(null);
+  }
+
+  function show(next: typeof open) {
+    setProblem(null);
+    setOpen(next);
   }
 
   const blocked =
@@ -619,8 +670,18 @@ function PublicationItem({
         ? `${cannotPublish(channel)} It fails at its planned time unless the account is connected again.`
         : publication.state === "awaiting_approval"
           ? `${cannotPublish(channel)} If approved, it fails unless the account is connected again before it is sent.`
-          : null
+          : publication.state === "failed"
+            ? `${cannotPublish(channel)} Sent again, it fails unless the account is connected first.`
+            : null
       : null;
+  const form = {
+    publication,
+    moved: fix !== open,
+    acting,
+    send,
+    setProblem,
+    close: () => show(null),
+  };
 
   return (
     <li className="publication">
@@ -644,31 +705,228 @@ function PublicationItem({
             View the post
           </a>
         )}
-      {view.cancellable &&
-        (confirming ? (
-          <div className="row">
-            <span>Cancel this publication? It cannot be resumed.</span>
-            <button className="ghost" onClick={() => act("cancel")} disabled={acting}>
-              Yes, cancel it
+      {open === "change" && <ChangeForm {...form} />}
+      {open === "retry" && <RetryForm {...form} />}
+      {open === "settle" && <SettleForm {...form} account={account ?? "the channel's account"} />}
+      {open === "cancel" && view.cancellable && (
+        <div className="row">
+          <span>Cancel this publication? It cannot be resumed.</span>
+          <button className="ghost" onClick={cancel} disabled={acting}>
+            Yes, cancel it
+          </button>
+          <button className="ghost" onClick={() => show(null)} disabled={acting}>
+            Keep it
+          </button>
+        </div>
+      )}
+      {(!open || (open === "cancel" && !view.cancellable)) && (fix || view.cancellable) && (
+        <div className="row">
+          {view.approvable && (
+            <button onClick={approve} disabled={acting}>
+              Approve
             </button>
-            <button className="ghost" onClick={() => setConfirming(false)} disabled={acting}>
-              Keep it
+          )}
+          {fix && (
+            <button className="ghost" onClick={() => show(fix)} disabled={acting}>
+              {FIX_LABEL[fix]}
             </button>
-          </div>
-        ) : (
-          <div className="row">
-            {view.approvable && (
-              <button onClick={() => act("approve")} disabled={acting}>
-                Approve
-              </button>
-            )}
-            <button className="ghost" onClick={() => setConfirming(true)} disabled={acting}>
+          )}
+          {view.cancellable && (
+            <button className="ghost" onClick={() => show("cancel")} disabled={acting}>
               Cancel publication
             </button>
-          </div>
-        ))}
+          )}
+        </div>
+      )}
       <ErrorLine problem={problem} />
     </li>
+  );
+}
+
+const FIX_LABEL: Record<Fix, string> = {
+  change: "Change",
+  retry: "Send again",
+  settle: "Say what happened",
+};
+
+interface FixFormProps {
+  publication: Publication;
+  /** Its state no longer allows what the form does. */
+  moved: boolean;
+  acting: boolean;
+  send: (request: ApiRequest, action?: string, last?: boolean) => Promise<boolean>;
+  setProblem: (problem: string | null) => void;
+  close: () => void;
+}
+
+function FixForm({
+  label,
+  submit,
+  moved,
+  acting,
+  onSubmit,
+  close,
+  children,
+}: Pick<FixFormProps, "moved" | "acting" | "close"> & {
+  label: string;
+  submit: string;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <form
+      className="stack"
+      aria-label={label}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <fieldset className="stack" disabled={moved || acting}>
+        {children}
+      </fieldset>
+      {moved && (
+        <p className="error" role="alert">
+          This publication has moved on, so this form can no longer change it. Its state is shown
+          above.
+        </p>
+      )}
+      <div className="row">
+        <button type="submit" disabled={moved || acting}>
+          {submit}
+        </button>
+        <button type="button" className="ghost" onClick={close} disabled={acting}>
+          Close
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ChangeForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
+  const [original] = useState(publication);
+  const [body, setBody] = useState(original.body);
+  const [local, setLocal] = useState(localTime(original.planned_at));
+
+  async function save() {
+    const read = editRequest(original, { body, local }, new Date());
+    if ("problem" in read) setProblem(read.problem);
+    else if (read.edit) await send({ method: "PATCH", body: read.edit });
+    else close();
+  }
+
+  return (
+    <FixForm
+      label="Change this publication"
+      submit="Save"
+      {...{ moved, acting, close }}
+      onSubmit={save}
+    >
+      <label>
+        Text
+        <textarea value={body} rows={4} onChange={(event) => setBody(event.target.value)} />
+      </label>
+      <TimeField local={local} now={new Date()} onChange={setLocal} />
+    </FixForm>
+  );
+}
+
+function RetryForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
+  const [original] = useState(publication);
+  const [body, setBody] = useState(original.body);
+  const [timing, setTiming] = useState<Timing>({ when: "now", local: "" });
+  const [key, setKey] = useState(newIdempotencyKey);
+
+  function changeTiming(timing: Timing) {
+    setTiming(timing);
+    // A key names one request, so another time needs another key.
+    setKey(newIdempotencyKey());
+  }
+
+  async function sendAgain() {
+    const now = new Date();
+    const text = editRequest(original, { body, local: localTime(original.planned_at) }, now);
+    const again = retryRequest(timing, now);
+    if ("problem" in text) setProblem(text.problem);
+    else if ("problem" in again) setProblem(again.problem);
+    else if (!text.edit || (await send({ method: "PATCH", body: text.edit }, "", false))) {
+      await send(
+        { method: "POST", body: again.retry, headers: { "idempotency-key": key } },
+        "/retry",
+      );
+    }
+  }
+
+  return (
+    <FixForm
+      label="Send this publication again"
+      submit={submitLabel({ timing, timings: {} }, [])}
+      {...{ moved, acting, close }}
+      onSubmit={sendAgain}
+    >
+      <label>
+        Text
+        <textarea value={body} rows={4} onChange={(event) => setBody(event.target.value)} />
+      </label>
+      <TimingFields timing={timing} now={new Date()} onChange={changeTiming} />
+    </FixForm>
+  );
+}
+
+function SettleForm({
+  account,
+  moved,
+  acting,
+  send,
+  setProblem,
+  close,
+}: FixFormProps & { account: string }) {
+  const name = useId();
+  const [found, setFound] = useState<boolean | null>(null);
+  const [link, setLink] = useState("");
+
+  async function save() {
+    if (found === null) return setProblem("Choose what you found.");
+    const read = found ? postAddress(link) : null;
+    if (read && "problem" in read) return setProblem(read.problem);
+    const body = read ? { outcome: "published", remote_url: read.url } : { outcome: "failed" };
+    await send({ method: "POST", body }, "/resolve");
+  }
+
+  return (
+    <FixForm label="Say what happened" submit="Save" {...{ moved, acting, close }} onSubmit={save}>
+      <p>Look for the post on {account} first.</p>
+      <div className="choices" role="radiogroup" aria-label="What you found">
+        <label>
+          <input
+            type="radio"
+            name={name}
+            checked={found === true}
+            onChange={() => setFound(true)}
+          />
+          The post is there
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={name}
+            checked={found === false}
+            onChange={() => setFound(false)}
+          />
+          Nothing was posted
+        </label>
+      </div>
+      {found === true && (
+        <label>
+          Link to the post
+          <input type="url" value={link} onChange={(event) => setLink(event.target.value)} />
+          <span>You cannot change it after you save it.</span>
+        </label>
+      )}
+      {found === false && (
+        <p>You can then send it again. If the post was there after all, that posts it twice.</p>
+      )}
+    </FixForm>
   );
 }
 
@@ -700,7 +958,7 @@ function Reason({
   // A new state can come with a new attempt.
   useEffect(() => {
     load();
-  }, [load, publication.state]);
+  }, [load, publication.state, publication.planned_at]);
 
   if (problem) {
     return (
