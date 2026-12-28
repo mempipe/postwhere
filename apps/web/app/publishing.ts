@@ -112,16 +112,25 @@ export class Submitter {
 }
 
 /**
- * The channels a draft goes to, of those on offer. The operator picks them,
- * unless there is only one and nothing is written yet. Written text never moves
- * to another channel by itself.
+ * The channels a draft can use, those to show, and those it goes to, per 00023
+ * D3. The operator picks them, unless there is only one and nothing is written
+ * yet. A picked channel stays, even once it cannot be used, so none is added or
+ * dropped without the operator.
  */
-export function draftChannels<T extends { id: string }>(
+export function draftChannels<T extends { id: string; status: string }>(
   channels: T[],
+  profile: { channel_ids: string[] } | undefined,
   { picked, body }: Pick<Draft, "picked" | "body">,
-): T[] {
-  if (!picked.length && !body && channels.length === 1) return channels;
-  return channels.filter(({ id }) => picked.includes(id));
+): { usable: T[]; shown: T[]; targets: T[] } {
+  const usable = channelsIn(channels, profile).filter(({ status }) => status === "active");
+  const shown = channels.filter(
+    (channel) => usable.includes(channel) || picked.includes(channel.id),
+  );
+  const targets =
+    !picked.length && !body && usable.length === 1
+      ? usable
+      : shown.filter(({ id }) => picked.includes(id));
+  return { usable, shown, targets };
 }
 
 /** The channels a profile groups, or every channel when none is chosen. */
@@ -169,16 +178,13 @@ export interface Draft {
 /** The request that publishes a draft to the channels, or why it cannot be sent. */
 export function publicationRequest(
   draft: Draft,
-  channels: { id: string; name: string; active: boolean }[],
+  channels: { id: string; name: string }[],
   now: Date,
 ): { request: PublicationRequest } | { problem: string } {
   if (!channels.length) return { problem: "Choose at least one channel." };
   if (!draft.body.trim()) return { problem: "Write some text to publish." };
   const publications: PublicationRequest["publications"] = [];
-  for (const { id, name, active } of channels) {
-    if (!active) {
-      return { problem: `${name} cannot publish. Connect its account again, or untick it.` };
-    }
+  for (const { id, name } of channels) {
     const body = draft.bodies[id];
     if (body !== undefined && !body.trim()) {
       return { problem: `${name}: Write some text to publish.` };

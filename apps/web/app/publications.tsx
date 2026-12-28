@@ -223,7 +223,6 @@ function Compose({
   const { list, now } = submitted ?? { list: latest, now: new Date() };
   const [profileId, setProfileId] = useState("");
   const profile = list.profiles.find(({ id }) => id === profileId);
-  const offered = channelsIn(list.channels, profile);
   const [draft, setDraft] = useState<Draft>({
     picked: [],
     body: "",
@@ -231,14 +230,11 @@ function Compose({
     bodies: {},
     timings: {},
   });
-  // A channel outside the chosen profile is forgotten, so it cannot come back
-  // unasked. One that only lost access stays until the operator unticks it.
-  const held = draft.picked.filter((id) => offered.some((channel) => channel.id === id));
-  if (held.length !== draft.picked.length) setDraft({ ...draft, picked: held });
-  const channels = offered.filter(({ id, status }) => status === "active" || held.includes(id));
-  const blocked = profile ? offered.filter((channel) => !channels.includes(channel)) : [];
-  const canPublish = channels.some(({ status }) => status === "active");
-  const targets = draftChannels(channels, { ...draft, picked: held });
+  const { usable, shown, targets } = draftChannels(list.channels, profile, draft);
+  const stuck = targets.some((channel) => !usable.includes(channel));
+  const blocked = profile
+    ? channelsIn(list.channels, profile).filter((channel) => !shown.includes(channel))
+    : [];
   const [sending, setSending] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -289,11 +285,7 @@ function Compose({
     event.preventDefault();
     const read = publicationRequest(
       draft,
-      targets.map((channel) => ({
-        id: channel.id,
-        name: accountOf(channel),
-        active: channel.status === "active",
-      })),
+      targets.map((channel) => ({ id: channel.id, name: accountOf(channel) })),
       new Date(),
     );
     if ("problem" in read) setProblem(read.problem);
@@ -319,8 +311,11 @@ function Compose({
             value={profile?.id ?? ""}
             disabled={submitted !== null}
             onChange={(event) => {
-              setProfileId(event.target.value);
-              change({});
+              const id = event.target.value;
+              const chosen = list.profiles.find((profile) => profile.id === id);
+              const kept = channelsIn(list.channels, chosen).map(({ id }) => id);
+              setProfileId(id);
+              change({ picked: draft.picked.filter((id) => kept.includes(id)) });
             }}
           >
             <option value="">All channels</option>
@@ -332,14 +327,14 @@ function Compose({
           </select>
         </label>
       )}
-      {!canPublish && (
+      {!usable.length && (
         <p className="muted">
           {profile
             ? `No channel in ${profile.name} can publish.`
             : "Connect a Mastodon or Threads account above to write a publication."}
         </p>
       )}
-      <fieldset disabled={submitted !== null || !canPublish} className="stack">
+      <fieldset disabled={submitted !== null || !usable.length} className="stack">
         <label>
           Text
           <textarea
@@ -350,46 +345,51 @@ function Compose({
               change({
                 body: event.target.value,
                 // The text now belongs to the channel shown, even if nobody picked it.
-                picked: held.length ? held : targets.map(({ id }) => id),
+                picked: draft.picked.length ? draft.picked : targets.map(({ id }) => id),
               })
             }
           />
         </label>
         <fieldset className="stack tight">
           <legend>Channels</legend>
-          {!channels.length ? (
+          {!shown.length ? (
             <span className="value">None can publish</span>
-          ) : canPublish && channels.length === 1 && targets.length === 1 ? (
+          ) : shown.length === 1 && targets.length === 1 && !stuck ? (
             <span className="value">{accountOf(targets[0])}</span>
           ) : (
-            channels.map((channel) => (
+            shown.map((channel) => (
               <label key={channel.id} className="value">
                 <input
                   type="checkbox"
-                  checked={held.includes(channel.id)}
+                  checked={draft.picked.includes(channel.id)}
                   onChange={(event) =>
                     change({
                       picked: event.target.checked
-                        ? [...held, channel.id]
-                        : held.filter((id) => id !== channel.id),
+                        ? [...draft.picked, channel.id]
+                        : draft.picked.filter((id) => id !== channel.id),
                     })
                   }
                 />
                 {accountOf(channel)}
-                {channel.status !== "active" && (
-                  <span className="error"> {STATUS[channel.status]}</span>
+                {!usable.includes(channel) && (
+                  <span className="error">
+                    {" "}
+                    {channel.status === "active"
+                      ? `No longer in ${profile?.name}.`
+                      : STATUS[channel.status]}
+                  </span>
                 )}
               </label>
             ))
           )}
-          {targets.length < channels.length && channels.length > 1 && (
+          {targets.length < shown.length && shown.length > 1 && (
             <div>
               <button
                 type="button"
                 className="ghost"
-                onClick={() => change({ picked: channels.map(({ id }) => id) })}
+                onClick={() => change({ picked: shown.map(({ id }) => id) })}
               >
-                Choose all {channels.length}
+                Choose all {shown.length}
               </button>
             </div>
           )}
@@ -418,8 +418,13 @@ function Compose({
           </fieldset>
         )}
         <div>
-          <button type="submit">{submitLabel(draft, targets)}</button>
+          <button type="submit" disabled={stuck}>
+            {submitLabel(draft, targets)}
+          </button>
         </div>
+        {stuck && usable.length > 0 && (
+          <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
+        )}
       </fieldset>
       {unconfirmed !== null && (
         <div className="notice" role="alert">

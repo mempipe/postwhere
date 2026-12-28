@@ -421,42 +421,55 @@ describe("schedulerWarning", () => {
 });
 
 describe("draftChannels", () => {
-  const a = { id: "chn_a" };
-  const b = { id: "chn_b" };
+  const a = { id: "chn_a", status: "active" };
+  const b = { id: "chn_b", status: "active" };
+  const lost = { ...a, status: "access_revoked" };
+  const onlyB = { channel_ids: ["chn_b"] };
+  const written = (...picked: string[]) => ({ picked, body: "News" });
+  const empty = { picked: [], body: "" };
 
   test("needs no choice while one channel can publish and nothing is written", () => {
-    assert.deepEqual(draftChannels([a], { picked: [], body: "" }), [a]);
-    assert.deepEqual(draftChannels([], { picked: [], body: "" }), []);
+    assert.deepEqual(draftChannels([a], undefined, empty).targets, [a]);
+    assert.deepEqual(draftChannels([lost, b], undefined, empty).targets, [b]);
+    assert.deepEqual(draftChannels([a, b], onlyB, empty).targets, [b]);
+    assert.deepEqual(draftChannels([], undefined, empty).targets, []);
   });
 
   test("chooses none of several for the operator", () => {
-    assert.deepEqual(draftChannels([a, b], { picked: [], body: "" }), []);
-    assert.deepEqual(draftChannels([a, b], { picked: ["chn_b"], body: "" }), [b]);
+    assert.deepEqual(draftChannels([a, b], undefined, empty).targets, []);
+    assert.deepEqual(draftChannels([a, b], undefined, written("chn_b")).targets, [b]);
     assert.deepEqual(
-      draftChannels([a, b], { picked: ["chn_b", "chn_a"], body: "" }),
+      draftChannels([a, b], undefined, written("chn_b", "chn_a")).targets,
       [a, b],
       "in the list's order",
     );
   });
 
-  test("moves no text to another channel when its own can no longer publish", () => {
-    assert.deepEqual(draftChannels([b], { picked: ["chn_a"], body: "for a" }), []);
-    assert.deepEqual(
-      draftChannels([a, b], { picked: ["chn_a"], body: "for a" }),
-      [a],
-      "it returns once reconnected",
-    );
+  test("moves no text to the only channel left", () => {
+    assert.deepEqual(draftChannels([a, b], onlyB, written()).targets, []);
+    assert.deepEqual(draftChannels([lost, b], undefined, written()).targets, []);
   });
 
-  test("moves no text to the only channel left when its own is forgotten", () => {
-    assert.deepEqual(draftChannels([b], { picked: [], body: "for a" }), []);
+  test("offers the channels that can publish, from the chosen profile", () => {
+    assert.deepEqual(draftChannels([lost, b], undefined, empty).shown, [b]);
+    assert.deepEqual(draftChannels([a, b], onlyB, empty).shown, [b]);
+  });
+
+  test("keeps a chosen channel that can no longer be used", () => {
+    const revoked = draftChannels([lost, b], undefined, written("chn_a", "chn_b"));
+    assert.deepEqual(revoked.targets, [lost, b]);
+    assert.deepEqual(revoked.usable, [b]);
+    const regrouped = draftChannels([a, b], onlyB, written("chn_a", "chn_b"));
+    assert.deepEqual(regrouped.shown, [a, b]);
+    assert.deepEqual(regrouped.targets, [a, b]);
+    assert.deepEqual(regrouped.usable, [b]);
   });
 });
 
 describe("publicationRequest", () => {
   const now = new Date("2026-11-18T12:00:00Z");
-  const help = { id: "chn_help", name: "@help on Threads", active: true };
-  const news = { id: "chn_news", name: "@news on Mastodon", active: true };
+  const help = { id: "chn_help", name: "@help on Threads" };
+  const news = { id: "chn_news", name: "@news on Mastodon" };
   const draft: Draft = {
     picked: [],
     body: "News",
@@ -517,12 +530,6 @@ describe("publicationRequest", () => {
     const own = { ...draft, timing: later(""), timings: { chn_help: draft.timing } };
     assert.deepEqual(publicationRequest(own, [help], now), {
       request: { body: "News", publications: [{ channel_id: "chn_help" }] },
-    });
-  });
-
-  test("sends to none while a chosen channel cannot publish", () => {
-    assert.deepEqual(publicationRequest(draft, [help, { ...news, active: false }], now), {
-      problem: "@news on Mastodon cannot publish. Connect its account again, or untick it.",
     });
   });
 
