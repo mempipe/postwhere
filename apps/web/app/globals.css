@@ -317,6 +317,10 @@ h3 {
 
 .list .grow {
   flex: 1 1 160px;
+}
+
+.list .grow,
+.compose {
   overflow-wrap: anywhere;
 }
 
