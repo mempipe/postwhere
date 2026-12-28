@@ -112,9 +112,9 @@ export class Submitter {
 }
 
 /**
- * The channels a draft goes to, of those that can publish. The operator picks
- * them, unless there is only one and nothing is written yet. Written text never
- * moves to another channel by itself.
+ * The channels a draft goes to, of those on offer. The operator picks them,
+ * unless there is only one and nothing is written yet. Written text never moves
+ * to another channel by itself.
  */
 export function draftChannels<T extends { id: string }>(
   channels: T[],
@@ -169,13 +169,16 @@ export interface Draft {
 /** The request that publishes a draft to the channels, or why it cannot be sent. */
 export function publicationRequest(
   draft: Draft,
-  channels: { id: string; name: string }[],
+  channels: { id: string; name: string; active: boolean }[],
   now: Date,
 ): { request: PublicationRequest } | { problem: string } {
   if (!channels.length) return { problem: "Choose at least one channel." };
   if (!draft.body.trim()) return { problem: "Write some text to publish." };
   const publications: PublicationRequest["publications"] = [];
-  for (const { id, name } of channels) {
+  for (const { id, name, active } of channels) {
+    if (!active) {
+      return { problem: `${name} cannot publish. Connect its account again, or untick it.` };
+    }
     const body = draft.bodies[id];
     if (body !== undefined && !body.trim()) {
       return { problem: `${name}: Write some text to publish.` };

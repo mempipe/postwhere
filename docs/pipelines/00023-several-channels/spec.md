@@ -48,7 +48,9 @@ The composer lists the channels that can publish, each with a checkbox. "Choose 
 
 Before this, the composer offered the first channel. With several to choose from, a channel ticked in advance is one the operator could forget to untick, and a public post cannot be undone. Choosing one channel now takes one click.
 
-The rules of [00016 D5](../00016-publishing-profiles/spec.md) hold for each channel. Written text never moves to another channel by itself, even when only one is left: the operator ticks it. One outside the chosen profile is forgotten. One that only lost access is named, and returns once it is connected again.
+The rules of [00016 D5](../00016-publishing-profiles/spec.md) hold for each channel. Written text never moves to another channel by itself, even when only one is left: the operator ticks it. One outside the chosen profile is forgotten.
+
+One that only lost access stays ticked, with its status beside it. Nothing is sent until it is connected again or the operator unticks it, so a request always covers every channel the operator chose.
 
 ### D4 — A channel follows the shared text and time until it has its own
 

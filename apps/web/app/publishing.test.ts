@@ -455,8 +455,8 @@ describe("draftChannels", () => {
 
 describe("publicationRequest", () => {
   const now = new Date("2026-11-18T12:00:00Z");
-  const help = { id: "chn_help", name: "@help on Threads" };
-  const news = { id: "chn_news", name: "@news on Mastodon" };
+  const help = { id: "chn_help", name: "@help on Threads", active: true };
+  const news = { id: "chn_news", name: "@news on Mastodon", active: true };
   const draft: Draft = {
     picked: [],
     body: "News",
@@ -517,6 +517,12 @@ describe("publicationRequest", () => {
     const own = { ...draft, timing: later(""), timings: { chn_help: draft.timing } };
     assert.deepEqual(publicationRequest(own, [help], now), {
       request: { body: "News", publications: [{ channel_id: "chn_help" }] },
+    });
+  });
+
+  test("sends to none while a chosen channel cannot publish", () => {
+    assert.deepEqual(publicationRequest(draft, [help, { ...news, active: false }], now), {
+      problem: "@news on Mastodon cannot publish. Connect its account again, or untick it.",
     });
   });
 
