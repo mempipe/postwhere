@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Intent 00023 — Publishing to several channels at once
