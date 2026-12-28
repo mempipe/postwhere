@@ -12,6 +12,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - [Publishing profiles](pipelines/00016-publishing-profiles/spec.md) group an organization's channels, so the composer shows only one team's channels.
 - Web can [publish one piece of writing to several channels](pipelines/00023-several-channels/spec.md), each with its own text and time if it needs them.
 - Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. It can also [change a waiting publication, send a failed one again, and settle an unknown outcome](pipelines/00024-fix-publications/spec.md). Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
+- [My view](pipelines/00018-combined-schedule/spec.md) shows the schedules of every organization a person belongs to in one list. Each organization still decides who sees its work.
 - Agents can submit publications through the API or MCP. A person approves or rejects them. The [activity log](pipelines/00010-agent-access/spec.md) is designed but still missing.
 - Web can [save a draft](pipelines/00017-find-drafts/spec.md) before a channel or time is chosen. Any member can find it, finish it and publish it. Drafts cannot be deleted yet.
 
@@ -62,7 +63,7 @@ Principles 2 and 3 need new decisions. Today every publication needs a channel f
 
 Use a single-member organization for private work. Teams can share an organization when they need the same access. Otherwise each team needs its own organization. Grouping channels into profiles grants no permissions.
 
-In **My view**, the operator sees one schedule across the organizations they can access. A team member sees only work their memberships allow. Linking to the same public announcement from two organizations leaves each draft private to its organization.
+[My view](pipelines/00018-combined-schedule/spec.md), which is built, shows one schedule across the organizations a person can access. Linking to the same public announcement from two organizations leaves each draft private to its organization.
 
 ### Webhooks
 

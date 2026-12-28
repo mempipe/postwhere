@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -26,6 +27,7 @@ import {
   editRequest,
   fixFor,
   formatTime,
+  isWaiting,
   loadThrough,
   localTime,
   merged,
@@ -54,14 +56,33 @@ import {
 // its outcome within one or two refreshes.
 const REFRESH_MS = 10_000;
 
-// A waiting draft changes only when a person acts, but the list refreshes for it
-// too, so an agent's new drafts appear and the late-approval warning stays current.
-const WAITING: Publication["state"][] = [
-  "awaiting_approval",
-  "scheduled",
-  "preparing",
-  "publishing",
-];
+/**
+ * Loads a list on opening and on return to the page, and refreshes it while
+ * anything in it is waiting.
+ */
+export function useAutoRefresh(load: () => void, refresh: () => void, waiting: boolean) {
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(refresh, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [waiting, refresh]);
+
+  // With nothing waiting, no timer runs, so an agent's first publication would
+  // stay hidden until a reload. Returning to the page loads it instead. Only
+  // visibilitychange is heard: adding focus would start a second refresh on
+  // the same return, and the two could answer out of order.
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState === "visible") load();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, [load]);
+}
 
 function cannotPublish(channel: Channel) {
   return channel.status === "disconnected"
@@ -133,28 +154,7 @@ export function Publications({
     refreshDrafts();
   }, [refresh, refreshDrafts]);
 
-  useEffect(() => {
-    refreshAll();
-  }, [refreshAll]);
-
-  const waiting = publications?.some((publication) => WAITING.includes(publication.state));
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(refresh, REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [waiting, refresh]);
-
-  // With nothing waiting, no timer runs, so an agent's first draft would stay
-  // hidden until a reload. Returning to the page loads it instead. Only
-  // visibilitychange is heard: adding focus would start a second refresh on
-  // the same return, and the two could answer out of order.
-  useEffect(() => {
-    const onReturn = () => {
-      if (document.visibilityState === "visible") refreshAll();
-    };
-    document.addEventListener("visibilitychange", onReturn);
-    return () => document.removeEventListener("visibilitychange", onReturn);
-  }, [refreshAll]);
+  useAutoRefresh(refreshAll, refresh, publications?.some(isWaiting) ?? false);
 
   async function loadOlder() {
     const cursor = shownThrough.current;
@@ -804,13 +804,16 @@ function ChannelDraft({
   );
 }
 
-function PublicationItem({
+export function PublicationItem({
   organizationId,
+  organizationName,
   publication,
   channel,
   onChanged,
 }: {
   organizationId: string;
+  /** Given where a list holds several organizations. */
+  organizationName?: string;
   publication: Publication;
   channel: Channel | undefined;
   onChanged: (publication: Publication | null) => void;
@@ -896,7 +899,13 @@ function PublicationItem({
         <span className={`state ${view.tone}`}>{view.label}</span>
         <span className="muted">
           {formatTime(publication.planned_at)}
-          {channel?.handle && ` · ${channel.handle}`}
+          {account && ` · ${account}`}
+          {organizationName && (
+            <>
+              {" · "}
+              <Link href={`/orgs/${organizationId}`}>{organizationName}</Link>
+            </>
+          )}
         </span>
       </div>
       <p className="body">{publication.body}</p>

@@ -11,9 +11,12 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="topbar">
-        <Link href="/" className="brand">
-          Postwhere
-        </Link>
+        <nav className="who">
+          <Link href="/" className="brand">
+            Postwhere
+          </Link>
+          {session.data && <Link href="/my-view">My view</Link>}
+        </nav>
         {session.data && (
           <div className="who">
             <span className="muted">{session.data.user.email}</span>
