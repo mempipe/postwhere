@@ -27,7 +27,6 @@ import {
   loadThrough,
   localTime,
   merged,
-  movedOn,
   newIdempotencyKey,
   plannedAt,
   postAddress,
@@ -624,9 +623,12 @@ function PublicationItem({
   const view = describeState(publication, new Date(), account);
   const fix = fixFor(publication.state);
   const [open, setOpen] = useState<Fix | "cancel" | null>(null);
-  const [opened, setOpened] = useState(publication);
-  const moved = open !== null && open !== "cancel" && movedOn(opened, publication);
   const [acting, setActing] = useState(false);
+  // A form acts on the revision it was opened on, or on its own last save. A
+  // refresh can show that save before its answer arrives.
+  const [revision, setRevision] = useState(publication.revision);
+  const stopped =
+    open !== null && open !== "cancel" && !acting && publication.revision !== revision;
   const [problem, setProblem] = useState<string | null>(null);
 
   /** Closes what is open once API confirms the last step. Null when it did not confirm. */
@@ -642,6 +644,7 @@ function PublicationItem({
     setActing(false);
     if (sent.kind === "answered") {
       if (last) setOpen(null);
+      setRevision(sent.value.revision);
       onChanged(sent.value);
       return sent.value;
     }
@@ -666,7 +669,7 @@ function PublicationItem({
   function show(next: typeof open) {
     setProblem(null);
     setOpen(next);
-    setOpened(publication);
+    setRevision(publication.revision);
   }
 
   const blocked =
@@ -681,7 +684,7 @@ function PublicationItem({
       : null;
   const form = {
     publication,
-    moved,
+    stopped,
     acting,
     send,
     setProblem,
@@ -743,7 +746,7 @@ function PublicationItem({
           )}
         </div>
       )}
-      <ErrorLine problem={moved ? null : problem} />
+      <ErrorLine problem={stopped ? null : problem} />
     </li>
   );
 }
@@ -756,8 +759,8 @@ const FIX_LABEL: Record<Fix, string> = {
 
 interface FixFormProps {
   publication: Publication;
-  /** It left the state the form was opened for. */
-  moved: boolean;
+  /** The publication changed since the form was opened. */
+  stopped: boolean;
   acting: boolean;
   send: (request: ApiRequest, action?: string, last?: boolean) => Promise<Publication | null>;
   setProblem: (problem: string | null) => void;
@@ -767,12 +770,12 @@ interface FixFormProps {
 function FixForm({
   label,
   submit,
-  moved,
+  stopped,
   acting,
   onSubmit,
   close,
   children,
-}: Pick<FixFormProps, "moved" | "acting" | "close"> & {
+}: Pick<FixFormProps, "stopped" | "acting" | "close"> & {
   label: string;
   submit: string;
   onSubmit: () => void;
@@ -787,17 +790,17 @@ function FixForm({
         onSubmit();
       }}
     >
-      <fieldset className="stack" disabled={moved || acting}>
+      <fieldset className="stack" disabled={acting}>
         {children}
       </fieldset>
-      {moved && (
+      {stopped && (
         <p className="error" role="alert">
-          This publication has moved on, so this form can no longer change it. Its state is shown
-          above.
+          This publication has changed since you opened this form, so nothing more can be saved
+          here. It is shown above as it is now. What you typed stays until you close this form.
         </p>
       )}
       <div className="row">
-        <button type="submit" disabled={moved || acting}>
+        <button type="submit" disabled={stopped || acting}>
           {submit}
         </button>
         <button type="button" className="ghost" onClick={close} disabled={acting}>
@@ -808,7 +811,7 @@ function FixForm({
   );
 }
 
-function ChangeForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
+function ChangeForm({ publication, stopped, acting, send, setProblem, close }: FixFormProps) {
   const [touched, setTouched] = useState<{ body?: string; local?: string }>({});
 
   async function save() {
@@ -827,7 +830,7 @@ function ChangeForm({ publication, moved, acting, send, setProblem, close }: Fix
     <FixForm
       label="Change this publication"
       submit="Save"
-      {...{ moved, acting, close }}
+      {...{ stopped, acting, close }}
       onSubmit={save}
     >
       <label>
@@ -841,24 +844,16 @@ function ChangeForm({ publication, moved, acting, send, setProblem, close }: Fix
       </label>
       <TimeField
         local={touched.local ?? localTime(publication.planned_at)}
-        now={touched.local === undefined || moved ? undefined : new Date()}
+        now={touched.local === undefined || stopped ? undefined : new Date()}
         onChange={(local) => setTouched({ ...touched, local })}
       />
     </FixForm>
   );
 }
 
-function RetryForm({ publication, moved, acting, send, setProblem, close }: FixFormProps) {
-  const [typed, setTyped] = useState<string>();
-  const body = typed ?? publication.body;
+function RetryForm({ publication, stopped, acting, send, setProblem, close }: FixFormProps) {
+  const [body, setBody] = useState(publication.body);
   const [timing, setTiming] = useState<Timing>({ when: "now", local: "" });
-  const [key, setKey] = useState(newIdempotencyKey);
-
-  function changeTiming(timing: Timing) {
-    setTiming(timing);
-    // A key names one request, so another time needs another key.
-    setKey(newIdempotencyKey());
-  }
 
   async function sendAgain() {
     const now = new Date();
@@ -866,8 +861,8 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
     const again = retryRequest(timing, now);
     if ("problem" in text) return setProblem(text.problem);
     if ("problem" in again) return setProblem(again.problem);
-    // Saved even when untouched: an earlier press that took effect unseen is
-    // then refused here, and one still on its way is refused when it arrives.
+    // Saved even when untouched, so each press sends a new revision. An
+    // earlier press then cannot take effect as well, whenever it arrives.
     const saved = await send(
       { method: "PATCH", body: { ...text.edit, expected_revision: publication.revision } },
       "",
@@ -878,7 +873,7 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
       {
         method: "POST",
         body: { ...again.retry, expected_revision: saved.revision },
-        headers: { "idempotency-key": key },
+        headers: { "idempotency-key": newIdempotencyKey() },
       },
       "/retry",
     );
@@ -888,7 +883,7 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
     <FixForm
       label="Send this publication again"
       submit={submitLabel({ timing, timings: {} }, [])}
-      {...{ moved, acting, close }}
+      {...{ stopped, acting, close }}
       onSubmit={sendAgain}
     >
       <label>
@@ -897,10 +892,10 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
           autoFocus
           value={body}
           rows={4}
-          onChange={(event) => setTyped(event.target.value)}
+          onChange={(event) => setBody(event.target.value)}
         />
       </label>
-      <TimingFields timing={timing} now={moved ? undefined : new Date()} onChange={changeTiming} />
+      <TimingFields timing={timing} now={stopped ? undefined : new Date()} onChange={setTiming} />
     </FixForm>
   );
 }
@@ -908,7 +903,7 @@ function RetryForm({ publication, moved, acting, send, setProblem, close }: FixF
 function SettleForm({
   publication,
   account,
-  moved,
+  stopped,
   acting,
   send,
   setProblem,
@@ -930,7 +925,12 @@ function SettleForm({
   }
 
   return (
-    <FixForm label="Say what happened" submit="Save" {...{ moved, acting, close }} onSubmit={save}>
+    <FixForm
+      label="Say what happened"
+      submit="Save"
+      {...{ stopped, acting, close }}
+      onSubmit={save}
+    >
       <p>Look for the post on {account} first.</p>
       <div className="choices" role="radiogroup" aria-label="What you found">
         <label>
@@ -992,10 +992,10 @@ function Reason({
       );
   }, [api, organizationId, publication.id]);
 
-  // A new state can come with a new attempt.
+  // A change can come with a new attempt.
   useEffect(() => {
     load();
-  }, [load, publication.state, publication.planned_at]);
+  }, [load, publication.revision]);
 
   if (problem) {
     return (

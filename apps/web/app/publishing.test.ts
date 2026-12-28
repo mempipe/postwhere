@@ -14,7 +14,6 @@ import {
   loadThrough,
   localTime,
   merged,
-  movedOn,
   newIdempotencyKey,
   plannedAt,
   postAddress,
@@ -652,27 +651,6 @@ describe("editRequest", () => {
     assert.match(problem({ body: " " }) ?? "", /^Write some text/);
     assert.match(problem({ local: "" }) ?? "", /^Choose a date and time/);
     assert.match(problem({ local: "2026-11-18T01:00" }) ?? "", /^That time has passed/);
-  });
-});
-
-describe("movedOn", () => {
-  const failed = publication({ state: "failed", planned_at: "2026-11-18T09:00:00Z" });
-  const waiting = publication({ state: "awaiting_approval", planned_at: "2026-11-19T09:00:00Z" });
-
-  test("tells when the state a form was opened for is over", () => {
-    assert.equal(movedOn(waiting, waiting), false);
-    assert.equal(movedOn(waiting, { ...waiting, state: "scheduled" }), true);
-    assert.equal(movedOn(failed, { ...failed, body: "Fixed" }), false);
-  });
-
-  test("tells a new failure from the one the form was opened for", () => {
-    assert.equal(movedOn(failed, { ...failed, planned_at: "2026-11-18T09:05:00Z" }), true);
-    const unknown = { ...failed, state: "outcome_unknown" as const };
-    assert.equal(movedOn(unknown, { ...unknown, planned_at: "2026-11-18T09:05:00Z" }), true);
-  });
-
-  test("lets someone else change the time of a waiting publication", () => {
-    assert.equal(movedOn(waiting, { ...waiting, planned_at: "2026-11-20T09:00:00Z" }), false);
   });
 });
 

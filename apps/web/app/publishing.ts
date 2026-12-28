@@ -283,21 +283,10 @@ export function fixFor(state: PublicationState): Fix | null {
 }
 
 /**
- * Whether a publication left the state a form was opened for. A retry moves
- * the time of a failed or unknown one, so a new time there counts as a new
- * failure, even when the state reads the same.
- */
-export function movedOn(opened: Publication, current: Publication): boolean {
-  return (
-    current.state !== opened.state ||
-    (fixFor(opened.state) !== "change" && current.planned_at !== opened.planned_at)
-  );
-}
-
-/**
  * What to change in a publication, or why it cannot be saved. It holds only
- * the fields the member touched, so it cannot undo someone else's change to
- * the rest. Null when they touched nothing.
+ * the fields the member touched: the time field drops seconds, and a clock can
+ * repeat an hour, so an untouched time may not read back as the stored one.
+ * Null when they touched nothing.
  */
 export function editRequest(
   { body, local }: { body?: string; local?: string },
