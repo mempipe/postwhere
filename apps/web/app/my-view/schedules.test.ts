@@ -9,6 +9,7 @@ import {
   changed,
   daysBefore,
   listed,
+  loadSchedule,
   narrowed,
   type Part,
   type Schedule,
@@ -53,6 +54,49 @@ function part(id: string, publications: Publication[] = [], seen = 1): Part {
 
 const a = part("org_a", [publication("pub_1", "scheduled", "2026-12-29T10:00:00Z")]);
 const b = part("org_b", [publication("pub_2", "scheduled", "2026-12-29T11:00:00Z", "org_b")]);
+
+describe("loadSchedule", () => {
+  const ORG_A = "/v1/orgs/org_a";
+  /** API's answers by path, without the query, and the requests made. */
+  function serve(answers: Record<string, unknown>) {
+    const requests: string[] = [];
+    const api = async <T>(path: string) => {
+      requests.push(path);
+      const answer = answers[path.split("?")[0]];
+      if (!answer) throw new Error(`No answer for ${path}`);
+      return answer as T;
+    };
+    return { requests, api };
+  }
+  const page = (...publications: Publication[]) => ({ publications, next_cursor: null });
+  const { list } = schedule();
+  const old = "2026-12-01T10:00:00Z";
+  const unknown = publication("pub_1", "outcome_unknown", old);
+  const settled = publication("pub_1", "failed", old);
+
+  test("keeps what it has shown unfinished once that leaves API's list", async () => {
+    const waited = new Map([["pub_9", "org_b"]]);
+    const before = serve({
+      [`${ORG_A}/publications`]: page(unknown, publication("pub_2", "published", old)),
+      [`${ORG_A}/channels`]: list,
+    });
+    await loadSchedule(before.api, "org_a", from, waited);
+    assert.deepEqual(before.requests, [
+      `${ORG_A}/publications?history_from=2026-12-22T00%3A00%3A00.000Z`,
+      `${ORG_A}/channels`,
+    ]);
+
+    // Nothing is asked about one that was finished, or another organization's.
+    const after = serve({
+      [`${ORG_A}/publications`]: page(),
+      [`${ORG_A}/channels`]: list,
+      [`${ORG_A}/publications/pub_1`]: settled,
+    });
+    const loaded = await loadSchedule(after.api, "org_a", from, waited);
+    assert.deepEqual(loaded, { publications: [settled], list, from });
+    assert.equal(after.requests.length, 3);
+  });
+});
 
 describe("listed", () => {
   test("drops an organization at once when Auth no longer lists it", () => {

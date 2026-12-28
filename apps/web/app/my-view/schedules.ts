@@ -1,6 +1,6 @@
-import type { Answer } from "../api.ts";
+import type { Answer, ApiRequest } from "../api.ts";
 import type { ChannelList, Profile } from "../channels.tsx";
-import { chronological, merged, type Publication } from "../publishing.ts";
+import { chronological, loadThrough, merged, type Page, type Publication } from "../publishing.ts";
 
 export interface Organization {
   id: string;
@@ -22,6 +22,43 @@ export interface Part {
   failed: boolean;
   /** The newest request or change it shows. An older answer says less. */
   seen: number;
+}
+
+function isFinished({ state }: Publication): boolean {
+  return ["published", "failed", "cancelled"].includes(state);
+}
+
+/**
+ * One organization's schedule. `waited` holds the id and organization of every
+ * publication this page has shown unfinished. One that finished since then stays
+ * in view, however old it is, so a person sees what became of it and an open
+ * form does not vanish.
+ */
+export async function loadSchedule(
+  api: <T>(path: string, request?: ApiRequest) => Promise<T>,
+  organizationId: string,
+  from: Date,
+  waited: Map<string, string>,
+): Promise<Schedule> {
+  const path = `/v1/orgs/${organizationId}`;
+  const [{ publications }, list] = await Promise.all([
+    loadThrough((cursor) => {
+      const query = new URLSearchParams({ history_from: from.toISOString() });
+      if (cursor) query.set("cursor", cursor);
+      return api<Page>(`${path}/publications?${query}`);
+    }, null),
+    api<ChannelList>(`${path}/channels`),
+  ]);
+  for (const publication of publications) {
+    if (!isFinished(publication)) waited.set(publication.id, organizationId);
+  }
+  const ids = new Set(publications.map(({ id }) => id));
+  const settled = await Promise.all(
+    [...waited]
+      .filter(([id, owner]) => owner === organizationId && !ids.has(id))
+      .map(([id]) => api<Publication>(`${path}/publications/${id}`)),
+  );
+  return { publications: [...publications, ...settled], list, from };
 }
 
 /**
@@ -98,8 +135,6 @@ export function byProgress(publications: Publication[]): {
   unfinished: Publication[];
   finished: Publication[];
 } {
-  const isFinished = ({ state }: Publication) =>
-    ["published", "failed", "cancelled"].includes(state);
   const latestFirst = chronological(publications);
   return {
     unfinished: latestFirst.filter((publication) => !isFinished(publication)).reverse(),

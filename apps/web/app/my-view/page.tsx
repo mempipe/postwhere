@@ -6,16 +6,8 @@ import { useCallback, useRef, useState } from "react";
 import { answer, type Answer } from "../api";
 import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
-import type { ChannelList } from "../channels";
 import { PublicationItem, useAutoRefresh } from "../publications";
-import {
-  canStillGoOut,
-  loadThrough,
-  schedulerWarning,
-  type Page,
-  type Publication,
-  type Scheduler,
-} from "../publishing";
+import { canStillGoOut, schedulerWarning, type Publication, type Scheduler } from "../publishing";
 import { SignIn } from "../sign-in";
 import { ErrorText, Shell, useAnsweredSession } from "../ui";
 import {
@@ -24,6 +16,7 @@ import {
   changed,
   daysBefore,
   listed,
+  loadSchedule,
   narrowed,
   type Part,
 } from "./schedules";
@@ -53,9 +46,7 @@ function MyView() {
   const [profileId, setProfileId] = useState("");
   // Where the finished publications start.
   const start = useRef(daysBefore(new Date(), 7));
-  // What the person acted on here, by id, with its organization. It stays in
-  // view even when it finished and was planned before the start.
-  const acted = useRef(new Map<string, string>());
+  const waited = useRef(new Map<string, string>());
   // Numbers the refreshes and changes, so an older answer never replaces a newer one.
   const latest = useRef(0);
   const seen = useRef(0);
@@ -80,24 +71,9 @@ function MyView() {
       ),
     );
     for (const { id } of organizations) {
-      const path = `/v1/orgs/${id}`;
-      answer(async () => {
-        const [{ publications }, list] = await Promise.all([
-          loadThrough((cursor) => {
-            const query = new URLSearchParams({ history_from: from.toISOString() });
-            if (cursor) query.set("cursor", cursor);
-            return api<Page>(`${path}/publications?${query}`);
-          }, null),
-          api<ChannelList>(`${path}/channels`),
-        ]);
-        const ids = new Set(publications.map(({ id }) => id));
-        const kept = await Promise.all(
-          [...acted.current]
-            .filter(([publicationId, owner]) => owner === id && !ids.has(publicationId))
-            .map(([publicationId]) => api<Publication>(`${path}/publications/${publicationId}`)),
-        );
-        return { publications: [...publications, ...kept], list, from };
-      }).then((sent) => setParts((parts) => parts && answered(parts, id, request, sent)));
+      answer(() => loadSchedule(api, id, from, waited.current)).then((sent) =>
+        setParts((parts) => parts && answered(parts, id, request, sent)),
+      );
     }
     // One status for the whole installation, so any organization can ask for it.
     if (organizations.length) {
@@ -138,7 +114,6 @@ function MyView() {
         publication={publication}
         channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
         onChanged={(result) => {
-          acted.current.set(publication.id, publication.organization_id);
           if (result) {
             const request = ++latest.current;
             setParts((parts) => parts && changed(parts, result, request));
