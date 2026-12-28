@@ -23,26 +23,32 @@ The rest of 00002 D18 stays. The link must be http or https, and API does not ch
 
 A client that expects every published publication to have a `remote_id` must now accept null.
 
-### D2 — A form sends only what the member changed
+### D2 — A form sends what the member touched, and only in the state it was opened for
 
 Proposed: awaiting operator approval.
 
-"Change" opens a form on the publication's card, holding its text and time as they were when it opened. Saving sends only the fields the member changed. A colleague's change to the other field therefore stays. If both change the same field, the last save wins. Tolerated: the card then shows the result, and either can change it again.
+"Change" opens a form on the publication's card. A field the member has not touched keeps showing the publication as it is now, and is not sent. A colleague's change to it therefore stays. A field they touched is always sent, so putting the old text back after a lost answer works. If two members change the same field, the last save wins. Tolerated: the card then shows the result, and either can change it again.
 
-The list's refresh does not touch an open form. If the publication moves to a state that no longer allows the change, the form says so and cannot be saved. What was typed stays until the member closes it. API's own check decides when both happen at once, per [00002 D16](../00002-publication-contract/spec.md).
+**Moving on.** The intent asks that nothing is changed once a publication moved on, and the state API finds may still allow an edit. A draft can be approved, or a scheduled publication can fail, while the form is open. `PATCH` therefore takes an optional `expected_state`, and answers 409 `state_conflict` when the publication is in any other state. It is a condition, not the writable `state` that [00002 D15](../00002-publication-contract/spec.md) rejected.
+
+The form then says that the publication moved on, and cannot be saved. What was typed stays until the member closes it.
+
+Tolerated: a member can approve a draft that a colleague changed since the list's last refresh, up to 10 seconds before. Both may change and approve it, per [00010 D4](../00010-agent-access/spec.md).
 
 An agent's draft past its deadline cannot be approved. The card used to say to ask the agent again. It now says to change the time first.
 
-### D3 — Sending again saves the text, then retries
+### D3 — Sending again saves the text shown, then retries
 
 Proposed: awaiting operator approval.
 
-"Send again" opens a form with the failed publication's text, and a choice of now or a later time. It sends the changed text first, and then the retry, because [00002 D15](../00002-publication-contract/spec.md) keeps them as two requests. If the second one fails, the new text is kept and the publication is still failed. Pressing the button again finishes the work.
+"Send again" opens a form with the failed publication's text, and a choice of now or a later time. It always saves the text it shows, and then retries, because a retry sends whatever text is stored. [00002 D15](../00002-publication-contract/spec.md) keeps them as two requests. If the second one fails, the text is kept and the publication is still failed. Pressing the button again finishes the work.
 
-The form makes one `Idempotency-Key`, and uses it again until the member chooses another time, per [00002 D5 and D17](../00002-publication-contract/spec.md). A repeated click or a lost answer therefore retries once. After a lost answer the list reloads, so the card shows whether the retry took effect.
+The form makes one `Idempotency-Key`, and uses it again until the member chooses another time, per [00002 D5 and D17](../00002-publication-contract/spec.md). A repeated click or a lost answer therefore retries once.
+
+The form belongs to one failure. A retry that took effect may fail again before the member knows. Its planned time then differs, and the form stops there and says the publication moved on. The member reads the new reason and opens the form again.
 
 ### D4 — Settling starts with looking for the post
 
 Proposed: awaiting operator approval.
 
-"Say what happened" names the account to look at, and offers "The post is there" and "Nothing was posted". Neither is chosen in advance. The second one warns that sending the text again posts it twice if the post was there after all. The publication then becomes failed, and can be sent again from the same card.
+"Say what happened" names the account to look at, and offers "The post is there" and "Nothing was posted". Neither is chosen in advance. The second one warns that sending the text again posts it twice if the post was there after all. The publication then becomes failed, and can be sent again from the same card. The card says that a member confirmed it, in place of the attempt's reason, which still says that a post may exist.
