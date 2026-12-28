@@ -15,20 +15,20 @@ One PR, for #97.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `765873e`.
+Run on macOS, Darwin 27, at `6570db4`.
 
 - The Rust workspace's tests: 207 of 208 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
   - `publications.rs`: every unfinished state is listed whatever its time, finished ones only from the time given, over several pages, and each value API refuses. It was seen to fail with a filter on time alone.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
-- `pnpm --filter @postwhere/web test` and `typecheck`: pass, 85 tests.
-  - `schedules.test.ts`: lost access, a schedule that did not load, an answer that arrives late, the order, and narrowing.
+- `pnpm --filter @postwhere/web test` and `typecheck`: pass, 86 tests.
+  - `schedules.test.ts`: what stays in view, lost access, a schedule that did not load, an answer that arrives late, the order, and narrowing.
   - `api.test.ts`: one token for calls made together, a new one before it ends, and another try after a refusal.
 
 ### Browser
 
-Checked at `765873e`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 45 checks. An owner belonged to two organizations, and a teammate to one of them. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
+Checked at `6570db4`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. An owner belonged to two organizations, and a teammate to one of them. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
 
-- **One view.** Both organizations' publications in time order, each with its state, time, account and organization. One written before 150 others, and planned for tomorrow, was in its place. One whose outcome had been unknown for 20 days was at the top. Once it was settled, it stayed in view and could be sent again, also when API's answer to it was lost. The rest of the history stayed at a week.
+- **One view.** Both organizations' publications in time order, each with its state, time, account and organization. One written before 150 others, and planned for tomorrow, was in its place. One whose outcome had been unknown for 20 days was at the top. Once it was settled, it stayed in view and could be sent again, also when API's answer to it was lost. When a teammate settled one first, the open form stayed, with what was typed, and said so. The rest of the history stayed at a week.
 - **Narrowing.** To one organization, then to one of its profiles. A teammate with one organization could choose its profiles straight away.
 - **A teammate.** They saw only the shared organization. Nothing the services sent to their browser named the other, its work or its id.
 - **Lost access.** After the owner removed the teammate, a refresh took away the work and the organization's name, while another organization's answer was held back for 9 seconds.
