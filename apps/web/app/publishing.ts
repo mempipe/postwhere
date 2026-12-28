@@ -134,7 +134,7 @@ export function channelsIn<T extends { id: string }>(
 
 /**
  * The profiles after API answered a change to one of them, by name as API lists
- * them. A deleted profile has no `saved`.
+ * them, then by id. A deleted profile has no `saved`.
  */
 export function withProfile<T extends { id: string; name: string }>(
   profiles: T[],
@@ -142,7 +142,10 @@ export function withProfile<T extends { id: string; name: string }>(
   saved: T | undefined,
 ): T[] {
   const others = profiles.filter((profile) => profile.id !== id);
-  return saved ? [...others, saved].sort((a, b) => a.name.localeCompare(b.name)) : others;
+  if (!saved) return others;
+  return [...others, saved].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
 }
 
 /** Creates publications in one organization, through `useApi` or `callApi`. */

@@ -317,6 +317,7 @@ h3 {
 
 .list .grow {
   flex: 1 1 160px;
+  overflow-wrap: anywhere;
 }
 
 p.account {

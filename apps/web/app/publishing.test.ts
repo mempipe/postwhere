@@ -474,5 +474,7 @@ describe("withProfile", () => {
     assert.deepEqual(withProfile([help, news], "prof_3", events), [events, help, news]);
     assert.deepEqual(withProfile([help, news], "prof_1", support), [news, support]);
     assert.deepEqual(withProfile([help, news], "prof_1", undefined), [news]);
+    const second = { id: "prof_2", name: "Help" };
+    assert.deepEqual(withProfile([help, second], "prof_1", help), [help, second], "one name");
   });
 });
