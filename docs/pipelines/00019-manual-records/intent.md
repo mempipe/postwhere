@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Intent 00019 — Record a post published by hand
