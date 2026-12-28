@@ -4,7 +4,7 @@ Built in one PR, for #105.
 
 ## Steps
 
-1. API: `resolve` takes the post's address without its id, per D1, with a migration of the table's check. Done.
+1. API: `resolve` takes the post's address without its id, per D1, with a migration of the table's check. An edit can name the state it was written for, per D2. Done.
 2. Web: the forms' rules in `publishing.ts`, per D2 and D3, with tests. Done.
 3. Web: the forms on each card. Done.
 4. README and product page. Done.
@@ -15,24 +15,24 @@ Built in one PR, for #105.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `7cbecd7`.
+Run on macOS, Darwin 27. API and Worker have not changed since `be528e2`.
 
-- `cargo test --workspace --locked --no-fail-fast`: 195 of 196 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan.
-  - `publication_transitions.rs`, changed first and seen to fail: settling with a link alone, refusing neither a link nor an id, and the table's check.
-- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
-- `pnpm --filter @postwhere/web test` and `typecheck`, and `pnpm --filter @postwhere/mcp test`: pass.
+- `cargo test --workspace --locked --no-fail-fast`, at `be528e2`: 196 of 197 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan.
+  - `publication_transitions.rs`, changed first and seen to fail: settling with a link alone, refusing neither a link nor an id, the table's check, and an edit written for another state.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`, at `be528e2`: clean.
+- `pnpm --filter @postwhere/web test` and `typecheck`, at `e5cc1ac`: pass. `pnpm --filter @postwhere/mcp test`, at `7cbecd7`: pass.
 
 ### Browser
 
-Checked at `7cbecd7`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon. Failed and unknown states were set in the database.
+Checked at `e5cc1ac`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon. Failed and unknown states were set in the database.
 
-- **Change.** Saving sent only the changed field, and kept a time someone else had changed meanwhile. The other channel's copy stayed. A refresh kept what was being typed. A passed time and a blank text were refused before sending.
+- **Change.** Only the touched field was sent. A refresh kept the typed text and showed a colleague's new time in the other field. The other channel's copy stayed. A passed time and a blank text were refused before sending. Putting the old text back after a lost answer was sent.
+- **Moved on.** A draft approved, a publication failed and one cancelled, each before the list refreshed, were not changed by a save. The card showed the new state and one message, and the typed text stayed.
 - **An agent's draft.** Changing it did not approve it. A draft past its deadline could be approved after its time was changed.
-- **Moved on.** A publication cancelled while its form was open was not changed. The card showed where it was, and the typed text stayed.
-- **Send again.** A retry that never arrived kept the new text and the form. Pressing again repeated the same key, and there was still one publication. After a lost answer, the card showed it as scheduled and could not send it twice. One sent now ran, failed again, and showed its new reason.
-- **Settle.** A link published it, and the card showed the link. A missing or unsafe link was refused. "Nothing was posted" warned first, then offered "Send again".
+- **Send again.** The text shown is the text that went out, both after putting it back and after a colleague changed the stored text. A retry that never arrived was repeated with the same key. After a lost answer, the card showed it as scheduled and could not send it twice. When the retry had failed again unseen, a second press sent nothing and said that the publication moved on. Opened again, the form sent it with a new key.
+- **Settle.** A link published it, and the card showed the link. A missing or unsafe link was refused. "Nothing was posted" warned first. The card then said that a member confirmed it, and offered "Send again".
 - Cancel and approve work as before.
-- The forms fit at 380 px, and Chrome names each form, button and field.
+- The forms fit at 380 px, opening one moves the focus into it, and Chrome names each button and field.
 
 ### Not verified
 
