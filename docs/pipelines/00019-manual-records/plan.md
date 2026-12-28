@@ -15,28 +15,29 @@ One PR, for #98.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `3d8f92a`.
+Run on macOS, Darwin 27.
 
-- The Rust workspace's tests: 212 of 213 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
+- The Rust workspace's tests, at `3d8f92a`, and nothing in Rust has changed since: 212 of 213 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
   - `manual_records.rs`: what a record keeps and who reported it, that it makes no publication, draft or attempt, each input API refuses, who may use records, removing one, and paging. The tests failed when the check on time, on the organization or on API keys was taken out.
-- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
-- `pnpm --filter @postwhere/web test` and `typecheck`: pass, 89 tests.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`, at the same commit: clean.
+- `pnpm --filter @postwhere/web test` and `typecheck`, at `0bba3f1`: pass, 89 tests.
 
 ### Browser
 
-Checked at `3d8f92a`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. An owner and a teammate shared one organization. Its channel was a row inserted into the database with no stored access, so nothing could be sent.
+Checked at `0bba3f1`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 45 checks. An owner and a teammate shared one organization. Its channel was a row inserted into the database with no stored access, so nothing could be sent.
 
 - **Record.** The teammate recorded a post with its network, account, text, time and link. The browser sent one request, to the records. A link that would run as a script and a time still to come were refused. A refresh kept what was typed.
-- **Find.** The owner found it in the list, in its place by time. It read "Reported by hand" and named the teammate. A delivery beside it still read "Published", and an unknown outcome was still settled on its own card.
+- **Find.** The owner had the page open, and the record appeared without a click, in its place by time. It read "Reported by hand" and named the teammate. A delivery beside it still read "Published", and an unknown outcome was still settled on its own card.
 - **Nothing sent.** The numbers of publications, attempts and pieces of content stayed the same.
 - **Lost answer.** The form said to look in the list first. The record was there, and the text stayed in the form.
 - **Remove.** It asks first. A second member removing the same record saw it go too.
-- **Loading.** With the records failing to load, the page said so and showed the publications. The 10-second refresh did not load records.
+- **Loading.** While the records loaded, the page said that the list was not complete. When either the records or the publications failed to load, the page said so and showed the other.
+- **Confirmed changes.** A saved record appeared, and a removed one went, also when the list could not load again. An older answer that arrived late did not bring a removed record back.
 - **A reporter who left.** The record stayed, without a name, and they could no longer load records.
-- **Drafts**, which now load through the same code, were still saved, found and opened.
-- At 380 px the form and the card fit. The console showed no error.
+- **Drafts**, which now load through the same code, were still saved, found and opened. The 10-second refresh does not load them.
+- At 380 px the form fits, and so does a card with a whole address as its network and account. The console showed no error.
 
 ### Not verified
 
 - A screen reader.
-- The list with thousands of records. Web loads them all, 100 to a request.
+- The list with thousands of records. Web loads them all, 100 to a request, on every refresh.
