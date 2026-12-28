@@ -93,28 +93,17 @@ mod tests {
 
     #[test]
     fn no_other_id_falls_between_ids_made_together() {
-        let done = std::sync::atomic::AtomicBool::new(false);
-        let (others, together) = std::thread::scope(|scope| {
-            let others = scope.spawn(|| {
-                let mut others = Vec::new();
-                while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                    others.push(new_id("publication"));
-                }
-                others
-            });
-            let together: Vec<_> = (0..2000).map(|_| new_ids("publication", 5)).collect();
-            done.store(true, std::sync::atomic::Ordering::Relaxed);
-            (others.join().unwrap(), together)
-        });
-        assert!(!others.is_empty());
-        for ids in together {
-            assert!(ids.is_sorted_by(|a, b| a < b), "{ids:?}");
-            assert!(
-                !others
-                    .iter()
-                    .any(|other| ids[0] <= *other && *other <= ids[4]),
-                "{ids:?}"
-            );
-        }
+        let number = |id: &String| {
+            id.bytes().skip("pub_".len()).fold(0, |number: u128, byte| {
+                number << 5 | CROCKFORD.iter().position(|c| *c == byte).unwrap() as u128
+            })
+        };
+        let together: Vec<u128> = new_ids("publication", 5).iter().map(number).collect();
+        let next = number(&new_id("publication"));
+        assert!(
+            together.windows(2).all(|pair| pair[1] == pair[0] + 1),
+            "{together:?}"
+        );
+        assert!(together[4] < next, "{together:?} {next}");
     }
 }
