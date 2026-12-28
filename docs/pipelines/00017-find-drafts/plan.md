@@ -16,24 +16,29 @@ Built in one PR, for #96.
 
 ### Commands
 
-Run on macOS, Darwin 27. API and Worker at `e5588c1`, Web at `a2db697`.
+Run on macOS, Darwin 27, at `2d8710c`.
 
-- The Rust workspace's tests: 204 of 205 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. The suite ran in three groups at once, and two Worker tests timed out on the overloaded machine. `cargo test -p postwhere-worker --test publication_runs`, run alone, passes 12 of 12.
+- The Rust workspace's tests: 205 of 206 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan.
   - `drafts.rs`: what a draft keeps, what the list holds and how it pages, refused input saving nothing, who may use drafts, publishing one, acting on an older revision, and ten members publishing one draft at once.
+  - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. It was written first and seen to fail.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
 - `pnpm --filter @postwhere/web test` and `typecheck`: pass.
+- The migration that marks earlier batches ran on a database holding two batches of two channels, in a transaction that was rolled back. Each batch's publications got the id of its first one.
 
 ### Browser
 
-`pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 35 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
+Checked at `2d8710c`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 45 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
 
-- **Save.** With no channel connected, a draft was saved. No publication was created.
+- **Save.** With no channel connected, a draft was saved. No publication was created. The focus stayed on the button, and text typed during a save still counted as unsaved.
 - **Find.** A second browser session, signed in afresh, found the draft in the list, opened it and changed it.
-- **What returns.** The ticked channels, one channel's own text, another's own time, and a shared time not chosen yet.
-- **Publish.** The text on screen went out once to each channel, also after a lost answer was sent again. The draft left the list, and its content kept that text.
+- **What returns.** The ticked channels, one channel's own text, another's own time, a shared time not chosen yet, and the text of a channel that was unticked.
+- **The only channel.** It starts ticked, and can be left out of a draft.
+- **Times.** A draft planned in Kuala Lumpur was reworded in New York, in the hour New York's clock repeats. The shared time and a channel's own time stayed exactly the same, also once published.
+- **Publish.** The text on screen went out once to each channel, also after a lost answer was sent again. The draft then left the list.
 - **Two members.** A save or a publish from an older version was refused, and the form stopped with the text still there. The writer could take the latest version or keep their text as new writing. A draft one member had published could not be published again by the other.
 - **Lost answers to a save.** The form says to look under Drafts, or that the draft changed.
 - **Unsaved writing.** Opening another draft, or closing this one, asks first.
+- **Loading.** When only the drafts failed to load, the publications still showed, and the drafts loaded on request. The 10-second refresh does not load drafts.
 - **Time and access.** A draft with a passed time, or with a channel that lost access, can be saved but not published.
 - At 380 px the form and the list fit. Opening a draft moves the focus into its text. Chrome names every control.
 
