@@ -4,9 +4,10 @@
 ALTER TABLE pipewhere.publication
     ADD COLUMN batch_id text REFERENCES pipewhere.publication (id);
 
--- Batches from before this column are found as they were until now: the oldest
--- publication for each channel, among those made from one content. One created
--- alone gets its own id, which nothing reads.
+-- Earlier batches get the oldest publication for each channel, among those made
+-- from one content. That can add one created alone later, for a channel the
+-- batch did not name. src/publications.rs leaves it out by the request's
+-- channels.
 UPDATE pipewhere.publication SET batch_id = oldest.batch_id
 FROM (
     SELECT DISTINCT ON (content_id, channel_id)

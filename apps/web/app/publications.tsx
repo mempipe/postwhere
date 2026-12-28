@@ -89,6 +89,8 @@ export function Publications({
   const changes = useRef(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
+  const drafts = useDrafts(organizationId);
+  const refreshDrafts = drafts.refresh;
 
   const fetchPage = useCallback(
     (cursor: string | null) =>
@@ -125,9 +127,15 @@ export function Publications({
     }
   }, [api, fetchPage, organizationId, reloadChannels]);
 
-  useEffect(() => {
+  // The timer leaves drafts out: API refuses an open one that changed, per 00017 D4.
+  const refreshAll = useCallback(() => {
     refresh();
-  }, [refresh]);
+    refreshDrafts();
+  }, [refresh, refreshDrafts]);
+
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
 
   const waiting = publications?.some((publication) => WAITING.includes(publication.state));
   useEffect(() => {
@@ -142,11 +150,11 @@ export function Publications({
   // the same return, and the two could answer out of order.
   useEffect(() => {
     const onReturn = () => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible") refreshAll();
     };
     document.addEventListener("visibilitychange", onReturn);
     return () => document.removeEventListener("visibilitychange", onReturn);
-  }, [refresh]);
+  }, [refreshAll]);
 
   async function loadOlder() {
     const cursor = shownThrough.current;
@@ -174,7 +182,12 @@ export function Publications({
 
   return (
     <section className="card">
-      <h2>Publications</h2>
+      <div className="heading">
+        <h2>Publications</h2>
+        <button className="ghost" onClick={refreshAll}>
+          Refresh
+        </button>
+      </div>
       {warning && (
         <div className="notice" role="alert">
           <p>{warning}</p>
@@ -182,14 +195,15 @@ export function Publications({
       )}
       {/* Kept mounted when no channel can publish, so writing and an unconfirmed submission survive a refresh. */}
       {list && (
-        <Compose organizationId={organizationId} list={list} onCreated={show} refresh={refresh} />
+        <Compose
+          organizationId={organizationId}
+          list={list}
+          drafts={drafts}
+          onCreated={show}
+          refresh={refresh}
+        />
       )}
-      <div className="row spread">
-        <h3>Chronological list</h3>
-        <button className="ghost" onClick={refresh}>
-          Refresh
-        </button>
-      </div>
+      <h3>Chronological list</h3>
       <p className="muted">Latest planned time first. Times are in your browser's time zone.</p>
       <ErrorLine problem={problem} />
       {publications?.length ? (
@@ -238,11 +252,13 @@ const BLANK: Draft = {
 function Compose({
   organizationId,
   list: latest,
+  drafts,
   onCreated,
   refresh,
 }: {
   organizationId: string;
   list: ChannelList;
+  drafts: ReturnType<typeof useDrafts>;
   onCreated: (publications: Publication[]) => void;
   refresh: () => void;
 }) {
@@ -256,7 +272,6 @@ function Compose({
   const profile = list.profiles.find(({ id }) => id === profileId);
   const [draft, setDraft] = useState<Draft>(BLANK);
   const text = useRef<HTMLTextAreaElement>(null);
-  const drafts = useDrafts(organizationId);
   // The saved draft being written, as it was opened or last saved.
   const [opened, setOpened] = useState<SavedDraft | null>(null);
   // API refused the open draft, because somebody saved or published it since.
@@ -627,7 +642,11 @@ function Compose({
           </div>
         )}
         <ErrorLine problem={stopped ? null : problem} />
-        {done && <p className="muted">{done}</p>}
+        {done && (
+          <p className="muted">
+            {unsaved ? "Draft saved, without what you have typed since." : done}
+          </p>
+        )}
       </form>
       <DraftList
         drafts={drafts}

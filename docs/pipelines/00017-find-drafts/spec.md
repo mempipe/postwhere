@@ -72,9 +72,11 @@ A draft carries a `revision`, read from its content's row version as in [00024 D
 - `PATCH …/drafts/{content_id}` takes `expected_revision`.
 - `POST …/publications/batch` takes an optional `draft`, with a `content_id` and an `expected_revision`. The publications are then made from that content, instead of new content.
 
+This covers requests that name a draft. `POST …/publications` with a `content_id` stays a way to publish the same content once more, per [00002 D2](../00002-publication-contract/spec.md), and it can be used while someone else publishes the draft. Neither Web nor MCP sends it.
+
 Publishing also stores the shared text in the content, in the same transaction. What the composer shows is therefore what goes out and what the content keeps, even if the last change was never saved.
 
-**Repeated batches.** Each publication now stores the batch that created it, in a column API does not show. [00023 D1](../00023-several-channels/spec.md) stored nothing, and took the oldest publication for each channel as the batch's own. That can be wrong once the content exists before the batch. A single publication made from the same content at that moment could have the older id, and the repeated batch would answer with it. The migration marks earlier batches by the old rule, so their keys still work.
+**Repeated batches.** Each publication now stores the batch that created it, in a column API does not show. [00023 D1](../00023-several-channels/spec.md) stored nothing, and took the oldest publication for each channel as the batch's own. That can be wrong once the content exists before the batch. A single publication made from the same content at that moment could have the older id, and the repeated batch would answer with it. The migration marks earlier batches by the old rule. A repeated request reads only the channels it names, as before, so earlier keys answer as they did.
 
 **In Web.** When API refuses an open draft, the form stops and the text stays. The writer can open the latest version, or keep their text as new writing. Tolerated: they learn of a colleague's change only when they save or publish. Watching for it would mean loading every draft every few seconds.
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useApi } from "./api-client";
 import { accountOf, type ChannelList } from "./channels";
@@ -8,8 +8,7 @@ const SHOWN = 5;
 
 /**
  * The organization's drafts, loaded apart from its publications, so neither
- * hides the other when it fails. No timer loads them: API refuses an open draft
- * that changed, per 00017 D4.
+ * hides the other when it fails.
  */
 export function useDrafts(organizationId: string) {
   const api = useApi();
@@ -41,20 +40,11 @@ export function useDrafts(organizationId: string) {
     }
   }, [api, organizationId]);
 
-  useEffect(() => {
-    refresh();
-    const onReturn = () => {
-      if (document.visibilityState === "visible") refresh();
-    };
-    document.addEventListener("visibilitychange", onReturn);
-    return () => document.removeEventListener("visibilitychange", onReturn);
-  }, [refresh]);
-
   return { loaded, problem, refresh };
 }
 
 export function DraftList({
-  drafts: { loaded, problem, refresh },
+  drafts: { loaded, problem },
   list,
   openId,
   unsaved,
@@ -80,12 +70,7 @@ export function DraftList({
 
   return (
     <section className="drafts" aria-labelledby="drafts">
-      <div className="row spread">
-        <h3 id="drafts">Drafts</h3>
-        <button className="ghost" onClick={refresh}>
-          Refresh drafts
-        </button>
-      </div>
+      <h3 id="drafts">Drafts</h3>
       {problem && (
         <p className="error" role="alert">
           {problem}

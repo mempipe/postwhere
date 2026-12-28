@@ -508,7 +508,7 @@ pub async fn create_batch(
     let ids: Vec<String> = items.iter().map(|_| new_id("publication")).collect();
     let mut tx = state.db.begin().await?;
     if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, &ids[0]).await? {
-        let publications = read_batch(&mut tx, &first).await?;
+        let publications = read_batch(&mut tx, &first, &items).await?;
         return Ok((StatusCode::CREATED, Json(Batch { publications })));
     }
     let content_id = match input.draft {
@@ -552,14 +552,21 @@ pub async fn create_batch(
 }
 
 /// The publications a batch created, in its request's order. Their ids were
-/// made in that order.
-async fn read_batch(db: &mut PgConnection, first: &str) -> Result<Vec<Publication>, sqlx::Error> {
+/// made in that order. The migration that added `batch_id` could not see which
+/// channels an earlier request named, so they are checked here.
+async fn read_batch(
+    db: &mut PgConnection,
+    first: &str,
+    items: &[BatchItem],
+) -> Result<Vec<Publication>, sqlx::Error> {
+    let channels: Vec<&str> = items.iter().map(|item| item.channel_id.as_str()).collect();
     sqlx::query_as(concat!(
         "SELECT ",
         columns!(),
-        " FROM pipewhere.publication WHERE batch_id = $1 ORDER BY id"
+        " FROM pipewhere.publication WHERE batch_id = $1 AND channel_id = ANY($2) ORDER BY id"
     ))
     .bind(first)
+    .bind(channels)
     .fetch_all(db)
     .await
 }

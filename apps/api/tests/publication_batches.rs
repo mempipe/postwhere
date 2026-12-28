@@ -227,6 +227,49 @@ async fn a_repeated_batch_returns_what_the_first_created() {
     instance.close().await;
 }
 
+// Runs the migration's own update on batches as they were stored before it.
+#[tokio::test]
+async fn a_batch_from_before_batch_ids_answers_as_it_did() {
+    let instance = Instance::start().await;
+    let org = organization(&instance).await;
+    let [first, second, third] = &org.channels[..] else {
+        unreachable!()
+    };
+    let key = new_key();
+    let batch = json!({
+        "body": "Once",
+        "publications": [{ "channel_id": second }, { "channel_id": first }],
+    });
+    let original = created(send(&instance, &org, &key, &batch).await).await;
+    for channel_id in [second, third] {
+        let later = instance
+            .request(
+                Method::POST,
+                &format!("/v1/orgs/{}/publications", org.id),
+                Some(&org.token),
+            )
+            .header("idempotency-key", new_key())
+            .json(&json!({ "channel_id": channel_id, "content_id": original[0]["content_id"] }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(later.status(), StatusCode::CREATED);
+    }
+    let migration = include_str!("../migrations/20261228150000_publication_batch.sql");
+    let (_, update) = migration.split_once("ADD COLUMN batch_id").unwrap();
+    let (_, update) = update.split_once(';').unwrap();
+    for statement in ["UPDATE pipewhere.publication SET batch_id = NULL", update] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(statement.to_owned()))
+            .execute(&instance.api_db)
+            .await
+            .unwrap();
+    }
+
+    let repeated = created(send(&instance, &org, &key, &batch).await).await;
+    assert_eq!(fields(&repeated, "id"), fields(&original, "id"));
+    instance.close().await;
+}
+
 // Another request can take its id before the batch and commit after it, or take
 // it on a server whose clock is behind.
 #[tokio::test]
