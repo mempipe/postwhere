@@ -15,6 +15,7 @@ import {
   plannedAt,
   problemOf,
   schedulerWarning,
+  withProfile,
   type Page,
   type Publication,
   type Sent,
@@ -455,5 +456,18 @@ describe("channelsIn", () => {
     assert.equal(draftChannel(channelsIn(all, marketing), "chn_help", "for help"), undefined);
     assert.equal(draftChannel(channelsIn(all, marketing), "chn_shared", "for shared"), shared);
     assert.equal(draftChannel(channelsIn(all, support), "chn_help", "for help"), help);
+  });
+});
+
+describe("withProfile", () => {
+  const help = { id: "prof_1", name: "Help" };
+  const news = { id: "prof_2", name: "News" };
+
+  test("shows a created, a renamed and a deleted profile, by name", () => {
+    const events = { id: "prof_3", name: "Events" };
+    const support = { id: "prof_1", name: "Support" };
+    assert.deepEqual(withProfile([help, news], "prof_3", events), [events, help, news]);
+    assert.deepEqual(withProfile([help, news], "prof_1", support), [news, support]);
+    assert.deepEqual(withProfile([help, news], "prof_1", undefined), [news]);
   });
 });

@@ -5,10 +5,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 
 import { useAuth } from "../../auth-client";
 import { useApi } from "../../api-client";
-import { Channels, type ChannelList } from "../../channels";
+import { Channels, type ChannelList, type Profile } from "../../channels";
 import { OrganizationCard, type Organization } from "../../members";
 import { Profiles } from "../../profiles";
 import { Publications } from "../../publications";
+import { withProfile } from "../../publishing";
 import { isOwner, manages } from "../../roles";
 import { Claims, ErrorText, Shell, useAction } from "../../ui";
 
@@ -120,9 +121,19 @@ export default function OrganizationPage() {
 function Publishing({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {
   const api = useApi();
   const [list, setList] = useState<ChannelList | null>(null);
+  // Counts the requests and changes, so an answer that a later one has overtaken
+  // is not shown. It could offer an account just taken out of a profile.
+  const latest = useRef(0);
   const reload = useCallback(async () => {
-    setList(await api<ChannelList>(`/v1/orgs/${organizationId}/channels`));
+    const request = ++latest.current;
+    const loaded = await api<ChannelList>(`/v1/orgs/${organizationId}/channels`);
+    if (request === latest.current) setList(loaded);
   }, [api, organizationId]);
+
+  function showProfile(id: string, saved?: Profile) {
+    latest.current++;
+    setList((list) => list && { ...list, profiles: withProfile(list.profiles, id, saved) });
+  }
 
   return (
     <>
@@ -137,7 +148,7 @@ function Publishing({ organizationId, canManage }: { organizationId: string; can
           organizationId={organizationId}
           canManage={canManage}
           list={list}
-          reload={reload}
+          onChanged={showProfile}
         />
       )}
       <Publications organizationId={organizationId} list={list} reloadChannels={reload} />

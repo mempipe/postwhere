@@ -129,6 +129,19 @@ export function channelsIn<T extends { id: string }>(
   return profile ? channels.filter(({ id }) => profile.channel_ids.includes(id)) : channels;
 }
 
+/**
+ * The profiles after API answered a change to one of them, by name as API lists
+ * them. A deleted profile has no `saved`.
+ */
+export function withProfile<T extends { id: string; name: string }>(
+  profiles: T[],
+  id: string,
+  saved: T | undefined,
+): T[] {
+  const others = profiles.filter((profile) => profile.id !== id);
+  return saved ? [...others, saved].sort((a, b) => a.name.localeCompare(b.name)) : others;
+}
+
 /** Creates publications in one organization, through `useApi` or `callApi`. */
 export function sendCreate(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,

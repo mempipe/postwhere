@@ -11,12 +11,13 @@ export function Profiles({
   organizationId,
   canManage,
   list,
-  reload,
+  onChanged,
 }: {
   organizationId: string;
   canManage: boolean;
   list: ChannelList;
-  reload: () => Promise<void>;
+  /** Takes a profile as API answered it, or only its id once it is deleted. */
+  onChanged: (id: string, saved?: Profile) => void;
 }) {
   // The profile being edited, or "new".
   const [editing, setEditing] = useState<string | null>(null);
@@ -32,7 +33,7 @@ export function Profiles({
       profile={profile}
       channels={channels}
       onClose={() => setEditing(null)}
-      reload={reload}
+      onChanged={onChanged}
     />
   );
 
@@ -91,13 +92,13 @@ function ProfileForm({
   profile,
   channels,
   onClose,
-  reload,
+  onChanged,
 }: {
   organizationId: string;
   profile?: Profile;
   channels: Channel[];
   onClose: () => void;
-  reload: () => Promise<void>;
+  onChanged: (id: string, saved?: Profile) => void;
 }) {
   const api = useApi();
   const [name, setName] = useState(profile?.name ?? "");
@@ -105,19 +106,24 @@ function ProfileForm({
   const { pending, error, run } = useAction();
   const path = `/v1/orgs/${organizationId}/profiles`;
 
-  function send(target: string, method: string, body?: unknown) {
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     run(async () => {
-      await api(target, { method, body });
-      await reload();
+      const saved = await api<Profile>(profile ? `${path}/${profile.id}` : path, {
+        method: profile ? "PATCH" : "POST",
+        body: { name, channel_ids: chosen },
+      });
+      onChanged(saved.id, saved);
       onClose();
     });
   }
 
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const body = { name, channel_ids: chosen };
-    if (profile) send(`${path}/${profile.id}`, "PATCH", body);
-    else send(path, "POST", body);
+  function remove(id: string) {
+    run(async () => {
+      await api(`${path}/${id}`, { method: "DELETE" });
+      onChanged(id);
+      onClose();
+    });
   }
 
   return (
@@ -166,7 +172,7 @@ function ProfileForm({
           <button
             type="button"
             className="ghost"
-            onClick={() => send(`${path}/${profile.id}`, "DELETE")}
+            onClick={() => remove(profile.id)}
             disabled={pending}
           >
             Delete profile
