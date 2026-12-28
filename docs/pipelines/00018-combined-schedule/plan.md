@@ -9,7 +9,7 @@ One PR, for #97.
 3. Web: the page, the link to it, and the card's organization, per D2 to D4. Done.
 4. README and product page. Done.
 5. Check each part of the outcome in a browser against `pnpm dev`. Done.
-6. The operator approves D1 to D4.
+6. The operator approves D1 to D4. Done.
 
 ## Verification
 

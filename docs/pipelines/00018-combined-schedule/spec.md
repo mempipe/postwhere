@@ -4,8 +4,6 @@
 
 ### D1 — API can leave out what finished long ago
 
-Proposed: awaiting operator approval.
-
 `GET /v1/orgs/{organization_id}/publications` takes an optional `history_from`, an RFC 3339 time. It leaves out `published`, `failed` and `cancelled` publications planned before that time. Every other state is listed whatever its time, because something can still happen to it, or a person still has to say what did. Order, pages and the cursor stay as [00002 D14](../00002-publication-contract/spec.md) sets them, and the client sends the same `history_from` with each cursor. A value API cannot read answers 422 `invalid_query`, as [00003 D15](../00003-scheduling-recovery/spec.md) does for `overdue`.
 
 00002 D14 left filters to the first client that needs one, and My view is that client. API pages by creation, so a post written months ago for tomorrow can sit on a late page. In one organization's list that is tolerated, per [00011 D3](../00011-web-publishing-one-account/spec.md). In a schedule merged from several organizations, the missing post would leave a gap nobody can see.
@@ -14,8 +12,6 @@ Proposed: awaiting operator approval.
 - **Filtering on time alone** would hide an unanswered approval or an unknown outcome once its time is far enough back. Those are what the person most needs to find.
 
 ### D2 — My view is a page of its own, and combines the organizations in the browser
-
-Proposed: awaiting operator approval.
 
 My view is at `/my-view`, linked from the top of every page. Each refresh reads the person's organizations from Auth, then each organization's publications and channels from API, one organization to a request, per [00002 D6](../00002-publication-contract/spec.md). No request spans organizations, so API's own membership check decides what each person sees.
 
@@ -29,8 +25,6 @@ My view is at `/my-view`, linked from the top of every page. Each refresh reads 
 
 ### D3 — What is unfinished is first, soonest first
 
-Proposed: awaiting operator approval.
-
 One list, in two parts:
 
 - **Waiting.** Everything not finished, soonest first. An unanswered approval or an unknown outcome is therefore at the top, and stays until a person settles it. The next posts to go out follow.
@@ -43,8 +37,6 @@ Tolerated: a post cancelled before its time is first under "Finished" until that
 My view can be narrowed to one organization, and then to one of its profiles if it has any. A profile belongs to one organization, so there is no profile choice across several. A person with one organization can choose its profiles straight away.
 
 ### D4 — A publication can be put right from My view
-
-Proposed: awaiting operator approval.
 
 Each entry is the same card as in the organization's list, with the organization's name, which links to its page. The account is now named with its network on both pages, such as "@acme on Threads", because the same handle can exist on two networks.
 
