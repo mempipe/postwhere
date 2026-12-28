@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Intent 00018 — My view across organizations
