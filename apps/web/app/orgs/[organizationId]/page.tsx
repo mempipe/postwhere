@@ -100,7 +100,7 @@ export default function OrganizationPage() {
     <Shell>
       <OrganizationCard organization={organization} me={me} reload={load} />
       <Publishing
-        key={organization.id}
+        key={`${organization.id} ${userId}`}
         organizationId={organization.id}
         canManage={manages(me.role)}
       />

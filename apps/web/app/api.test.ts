@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
-import { answer, callApi } from "./api.ts";
+import { answer, callApi, tokenSource } from "./api.ts";
 import { Submitter, sendCreate, type Publication } from "./publishing.ts";
 
 const realFetch = globalThis.fetch;
@@ -24,14 +24,11 @@ const publication: Publication = {
   revision: 1,
 };
 
-/** Auth issues a token; API answers with `respond`. Records API's requests. */
+/** API answers with `respond`. Records its requests. */
 function serve(respond: (request: Request) => Response | Promise<Response>) {
   const requests: Request[] = [];
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
-    if (request.url === "http://auth.test/api/auth/token") {
-      return Response.json({ token: "token" });
-    }
     requests.push(request);
     return respond(request);
   };
@@ -39,7 +36,7 @@ function serve(respond: (request: Request) => Response | Promise<Response>) {
 }
 
 const api = <T>(path: string, request?: Parameters<typeof callApi>[3]) =>
-  callApi<T>("http://auth.test", "http://api.test", path, request);
+  callApi<T>(async () => "token", "http://api.test", path, request);
 
 function truncated(status: number) {
   const body = new ReadableStream({
@@ -124,5 +121,46 @@ describe("sendCreate", () => {
       requests[0].headers.get("idempotency-key"),
     );
     assert.equal(stored.size, 1);
+  });
+});
+
+describe("tokenSource", () => {
+  /** Auth issues numbered tokens that last 15 minutes, by a clock an hour behind. */
+  function auth() {
+    let count = 0;
+    serve((request) => {
+      assert.equal(request.url, "http://auth.test/api/auth/token");
+      const iat = Math.floor(Date.now() / 1000) - 3600;
+      const claims = btoa(JSON.stringify({ n: ++count, iat, exp: iat + 900 }));
+      return Response.json({ token: `header.${claims}.signature` });
+    });
+    return { count: () => count, token: tokenSource("http://auth.test") };
+  }
+
+  test("asks Auth once for calls made together, and again a minute before the token ends", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+    const { count, token } = auth();
+    const [first, second] = await Promise.all([token(), token()]);
+    assert.equal(first, second);
+    t.mock.timers.tick(14 * 60_000 - 1);
+    assert.equal(await token(), first);
+    assert.equal(count(), 1);
+    t.mock.timers.tick(1);
+    assert.notEqual(await token(), first);
+    assert.equal(count(), 2);
+  });
+
+  test("asks again after Auth refused or could not be reached", async () => {
+    const { count, token } = auth();
+    const answers = globalThis.fetch;
+    globalThis.fetch = async () => new Response(null, { status: 429 });
+    await assert.rejects(token(), /Auth did not issue a token \(429\)/);
+    globalThis.fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await assert.rejects(token(), /Failed to fetch/);
+    globalThis.fetch = answers;
+    await token();
+    assert.equal(count(), 1);
   });
 });

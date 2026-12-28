@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { decodeClaims } from "./api";
 import { useAuth } from "./auth-client";
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -29,11 +30,6 @@ export function Shell({ children }: { children: ReactNode }) {
       <main>{children}</main>
     </>
   );
-}
-
-export function decodeClaims(token: string): Record<string, unknown> {
-  const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-  return JSON.parse(atob(payload));
 }
 
 export function Claims({ token }: { token: string }) {
