@@ -16,9 +16,9 @@ Built in one PR, for #96.
 
 ### Commands
 
-Run on macOS, Darwin 27, at `7c87855`.
+Run on macOS, Darwin 27, at `11c7f48`.
 
-- The Rust workspace's tests: 206 of 207 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Under heavy load from other work, five Worker tests timed out calling Restate. They pass with `cargo test -p postwhere-worker -- --test-threads=2`.
+- The Rust workspace's tests: 205 of 206 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as in 00012's plan. Worker's tests ran three at a time, because Restate times out on a busy machine.
   - `drafts.rs`: what a draft keeps, what the list holds and how it pages, refused input saving nothing, who may use drafts, publishing one, acting on an older revision, and ten members publishing one draft at once.
   - `publication_batches.rs`: a repeated batch leaves out another publication of the same content, even one with an older id. It was written first and seen to fail.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
@@ -26,7 +26,7 @@ Run on macOS, Darwin 27, at `7c87855`.
 
 ### Browser
 
-Checked at `7c87855`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
+Checked at `11c7f48`. `pnpm dev` ran from a separate copy of the checkout with its own data. A script drove headless Chrome, with 46 checks. The channels were rows inserted into the database with no stored access, so nothing was sent to Threads or Mastodon.
 
 - **Save.** With no channel connected, a draft was saved. No publication was created. The focus stayed on the button, and text typed during a save still counted as unsaved, and the page said so.
 - **Find.** A second browser session, signed in afresh, found the draft in the list, opened it and changed it.
@@ -34,7 +34,7 @@ Checked at `7c87855`. `pnpm dev` ran from a separate copy of the checkout with i
 - **The only channel.** It starts ticked, and can be left out of a draft.
 - **Times.** A draft planned in Kuala Lumpur was reworded in New York, in the hour New York's clock repeats. The shared time and a channel's own time stayed exactly the same, also once published.
 - **Publish.** The text on screen went out once to each channel, also after a lost answer was sent again. The draft then left the list.
-- **Two members.** A save or a publish from an older version was refused, and the form stopped with the text still there. The writer could take the latest version or keep their text as new writing. A draft one member had published could not be published again by the other.
+- **Two members.** A save or a publish from an older version was refused, and the form stopped with the text still there. The writer could take the latest version, as the list shows it, or keep their text as new writing. A draft one member had published could not be published again by the other.
 - **Lost answers to a save.** The form says to look under Drafts, or that the draft changed.
 - **Unsaved writing.** Opening another draft, or closing this one, asks first.
 - **Loading.** When only the drafts failed to load, the publications still showed, and the drafts loaded on request. The 10-second refresh does not load drafts.
