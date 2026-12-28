@@ -157,7 +157,9 @@ fn action_request(
             .request(Method::PATCH, &path, Some(token))
             .json(&json!({ "tolerance_seconds": 300 })),
         "cancel" => instance.request(Method::POST, &format!("{path}/cancel"), Some(token)),
-        "approve" => instance.request(Method::POST, &format!("{path}/approve"), Some(token)),
+        "approve" => instance
+            .request(Method::POST, &format!("{path}/approve"), Some(token))
+            .json(&json!({})),
         "retry" => retry_request(
             instance,
             organization_id,
@@ -290,7 +292,7 @@ async fn an_action_can_name_the_revision_it_was_written_for() {
         let path = path(&organization_id, id);
         let (method, path, mut body) = match action {
             "edit" => (Method::PATCH, path, json!({ "body": "Edited" })),
-            "retry" => (Method::POST, format!("{path}/retry"), json!({})),
+            "approve" | "retry" => (Method::POST, format!("{path}/{action}"), json!({})),
             _ => (
                 Method::POST,
                 format!("{path}/resolve"),
@@ -309,6 +311,7 @@ async fn an_action_can_name_the_revision_it_was_written_for() {
         ("edit", "awaiting_approval"),
         ("edit", "scheduled"),
         ("edit", "failed"),
+        ("approve", "awaiting_approval"),
         ("retry", "failed"),
         ("resolve", "outcome_unknown"),
     ] {

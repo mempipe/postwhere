@@ -50,6 +50,7 @@ async fn approve(
             &format!("/v1/orgs/{organization_id}/publications/{publication_id}/approve"),
             Some(token),
         )
+        .json(&json!({}))
         .send()
         .await
         .unwrap()

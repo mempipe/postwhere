@@ -658,7 +658,9 @@ function PublicationItem({
     if (approvalTooLate(publication, new Date())) {
       setProblem(TOO_LATE);
       onChanged(null);
-    } else send({ method: "POST" }, "/approve");
+    } else {
+      send({ method: "POST", body: { expected_revision: publication.revision } }, "/approve");
+    }
   }
 
   async function cancel() {

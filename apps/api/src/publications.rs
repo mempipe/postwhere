@@ -870,17 +870,30 @@ pub async fn cancel_publication(
     }
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Approval {
+    /// The `revision` that was reviewed. If the publication has changed since,
+    /// the answer is 409 and nothing is approved.
+    expected_revision: Option<i64>,
+}
+
 #[utoipa::path(
     post,
     path = "/v1/orgs/{organization_id}/publications/{publication_id}/approve",
     params(("organization_id" = String, Path), ("publication_id" = String, Path)),
+    request_body = Approval,
     security(("bearer" = [])),
     responses(
         (status = 200, body = Publication, description = "The publication is `scheduled`, for the time it already holds"),
+        (status = 400, body = ErrorBody, description = "The request body is not JSON"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "An API key cannot approve; only a member can"),
         (status = 404, body = ErrorBody, description = "No such publication in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`"),
+        (status = 409, body = ErrorBody, description = "The publication is not `awaiting_approval`, or is not at the `expected_revision`"),
+        (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
+        (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
+        (status = 422, body = ErrorBody, description = "The request body is not a valid approval"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
@@ -889,6 +902,7 @@ pub async fn approve_publication(
     State(state): State<AppState>,
     caller: OrgCaller,
     Path((_, publication_id)): Path<(String, String)>,
+    JsonBody(input): JsonBody<Approval>,
 ) -> Result<Json<Publication>, ApiError> {
     caller.require_member()?;
     if holds_nul(&publication_id) {
@@ -898,11 +912,13 @@ pub async fn approve_publication(
     let approved = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = 'scheduled'
          WHERE id = $1 AND organization_id = $2 AND state = 'awaiting_approval'
+             AND ($3::bigint IS NULL OR xmin::text::bigint = $3)
          RETURNING ",
         columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
+    .bind(input.expected_revision)
     .fetch_optional(&state.db)
     .await?;
     match approved {
