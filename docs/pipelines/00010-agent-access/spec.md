@@ -85,8 +85,6 @@ Drafts, channels, profiles, members and settings stay out. Nothing about them go
 
 Binding: 00005, 00006, 00020, and later pipelines that add an action through API on a publication or a manual record.
 
-Proposed: awaiting operator approval.
-
 This is how D3 and D8 are met. `pipewhere.activity` holds one row for each action on a publication or a manual record.
 
 - **What a row names.** Its organization, the publication or the manual record, the action, the actor's id, and the time. The id's prefix says whether the actor is a member or an API key, per [infrastructure D6](../00001-infrastructure/spec.md). The actions are `create`, `edit`, `cancel`, `approve`, `retry`, `resolve` and `remove`.
@@ -103,15 +101,11 @@ What would overturn this: a log large enough that copies of the text cost measur
 
 ### D10 — Any member reads the log; an API key does not
 
-Proposed: awaiting operator approval.
-
 `GET /v1/orgs/{organization_id}/activity` answers the newest 100 entries, with a cursor like the publication list's. `publication_id` narrows it to one publication. The answer also holds each publication the entries name, as it is now, so a client can say what an entry is about.
 
 Any member may read it, whatever their role, as with all publication work ([00012 D2](../00012-team-members/spec.md)). An API key gets 403 `forbidden`. D4 gives an agent nothing beyond publications, and the log holds what members did and wrote.
 
 ### D11 — Web shows the log on one page, narrowed to a publication from its card
-
-Proposed: awaiting operator approval.
 
 `/orgs/{organization_id}/activity` lists who did what and when, the latest first. Every publication's card has a "History" link to the same page, narrowed to that publication. One page serves both, so there is one way to read an entry.
 

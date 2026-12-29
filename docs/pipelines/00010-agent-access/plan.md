@@ -84,7 +84,7 @@ For #110. The operator widened it to posts recorded by hand, per D8.
 - [x] Web: the activity page, and a link to it from the list and from each publication's card.
 - [x] README and product page.
 - [x] Check each part of the outcome in a browser against `pnpm dev`.
-- [ ] The operator approves D9 to D11.
+- [x] The operator approves D9 to D11.
 
 ### Verified
 
