@@ -92,8 +92,8 @@ This is how D3 and D8 are met. `pipewhere.activity` holds one row for each actio
 - **What a row names.** Its organization, the publication or the manual record, the action, the actor's id, and the time. The id's prefix says whether the actor is a member or an API key, per [infrastructure D6](../00001-infrastructure/spec.md). The actions are `create`, `edit`, `cancel`, `approve`, `retry`, `resolve` and `remove`.
 - **What changed.** Each changed field, with its value before and after. A create goes from nothing to its first values, and a remove goes from the last values to nothing. A row can therefore be read without the others, and a removed record can still be read in full.
 - **The old values** come from the same conditional update that makes the change. PostgreSQL 18 returns a row as it was and as it is. [00002 D16](../00002-publication-contract/spec.md) stands: each action stays one conditional update, and API takes no lock of its own.
-- **One row for one effect.** A refused action writes nothing. Neither does a request repeated with its `Idempotency-Key`. An edit that leaves every field as it was is still an action, so its row names no change. "Send again" makes one of these when the text is not touched, per [00024 D3](../00024-fix-publications/spec.md).
-- **Append-only.** API's own database role may not update or delete a row.
+- **One row for one change.** D3 writes the log "with each change", so a request that changes nothing writes nothing. That covers a refused action, a request repeated with its `Idempotency-Key`, and an edit that leaves every field as it was. "Send again" makes such an edit when the text is not touched, per [00024 D3](../00024-fix-publications/spec.md), and the person took one step, not two.
+- **Append-only.** Nothing in Postwhere changes or deletes a row. The database does not enforce it. Taking the right to change rows from API's role was tried and dropped: PostgreSQL then refuses to delete any publication or organization by hand, because it locks the log's rows first, as the table's owner.
 
 Publications from before the log have no `create` row, and their earlier actions stay unknown. Nothing is filled in for them, because it would be a guess.
 
@@ -115,7 +115,8 @@ Proposed: awaiting operator approval.
 
 `/orgs/{organization_id}/activity` lists who did what and when, the latest first. Every publication's card has a "History" link to the same page, narrowed to that publication. One page serves both, so there is one way to read an entry.
 
-- **What an entry shows.** The person or key, the action in plain words, and what it changed. An edit shows the text before and after.
-- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left, or a key that was revoked, is also shown by id.
+- **What an entry shows.** The person or key, the action in plain words, and what it changed, in both views. An edit shows the text before and after. Where the page holds several publications, an entry that did not touch the text also shows the publication's text, labelled "Text now", because it may have changed since. Long texts are cut there and whole in History.
+- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left, or a key that was revoked, is also shown by id. If the names cannot be loaded, the entries still show, with ids.
 - **What Postwhere did.** The page says that it lists what people and agents did. Whether a post went out stays on the publication's card, because D3 keeps Worker's executions out of the log.
+- **Where the log starts.** The page says that anything done before Postwhere started the log is not in it. One publication's history leaves that out when it holds the creation, because it is then whole.
 - **Loading.** The page loads when it is opened and on "Refresh". It does not refresh by itself.

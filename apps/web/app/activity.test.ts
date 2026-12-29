@@ -38,14 +38,16 @@ describe("what an entry says was done", () => {
       entry("edit", { planned_at: [EARLY, LATE], body: ["a", "b"] }),
     ],
     ["changed the allowed delay", entry("edit", { tolerance_seconds: [300, 600] })],
-    ["saved this without changing it", entry("edit")],
     ["approved this", entry("approve", { state: ["awaiting_approval", "scheduled"] })],
     [
-      "cancelled this instead of approving it",
+      "cancelled this before it was approved",
       entry("cancel", { state: ["awaiting_approval", "cancelled"] }),
     ],
     ["cancelled this", entry("cancel", { state: ["scheduled", "cancelled"] })],
-    ["sent this again after it failed", entry("retry", { state: ["failed", "scheduled"] })],
+    [
+      "set this to be sent again after it failed",
+      entry("retry", { state: ["failed", "scheduled"] }),
+    ],
     ["said that the post is there", entry("resolve", { state: ["outcome_unknown", "published"] })],
     ["said that nothing was posted", entry("resolve", { state: ["outcome_unknown", "failed"] })],
     ["recorded a post published by hand", entry("create", {}, true)],
@@ -125,4 +127,5 @@ test("a person or key without a name is shown by id", () => {
   assert.equal(nameOf("key_1", names), "The API key Writer");
   assert.equal(nameOf("usr_2", names), "Someone not listed under Members (usr_2)");
   assert.equal(nameOf("key_2", names), "An API key (key_2)");
+  assert.equal(nameOf("usr_1", null), "usr_1", "names that could not be loaded");
 });

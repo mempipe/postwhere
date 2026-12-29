@@ -17,5 +17,3 @@ CREATE TABLE pipewhere.activity (
     changes jsonb NOT NULL,
     CONSTRAINT activity_subject_check CHECK (num_nonnulls(publication_id, manual_record_id) = 1)
 );
-
-REVOKE UPDATE, DELETE, TRUNCATE ON pipewhere.activity FROM CURRENT_USER;

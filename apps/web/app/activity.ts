@@ -38,18 +38,16 @@ export function describeAction({ action, changes, manual_record_id }: ActivityEn
       const changed = detailsOf({ changes })
         .filter(({ label }) => label.startsWith("New "))
         .map(({ label }) => `the ${label.slice("New ".length)}`);
-      return changed.length
-        ? `changed ${new Intl.ListFormat("en").format(changed)}`
-        : "saved this without changing it";
+      return `changed ${new Intl.ListFormat("en").format(changed)}`;
     }
     case "cancel":
       return changes.state?.from === "awaiting_approval"
-        ? "cancelled this instead of approving it"
+        ? "cancelled this before it was approved"
         : "cancelled this";
     case "approve":
       return "approved this";
     case "retry":
-      return "sent this again after it failed";
+      return "set this to be sent again after it failed";
     case "resolve":
       return changes.state?.to === "published"
         ? "said that the post is there"
@@ -101,8 +99,12 @@ export function recordOf({ changes }: Pick<ActivityEntry, "changes">): Omit<Manu
 /** Names by user id and API key id, as Auth knows them now. */
 export type Names = Map<string, string>;
 
-/** Who an id is. Someone who left or a revoked key keeps its id, to tell two apart. */
-export function nameOf(id: string, names: Names): string {
+/**
+ * Who an id is. Someone who left or a revoked key keeps its id, to tell two
+ * apart. Null names could not be loaded, so nothing more is known about the id.
+ */
+export function nameOf(id: string, names: Names | null): string {
+  if (!names) return id;
   const name = names.get(id);
   if (id.startsWith("key_")) return name ? `The API key ${name}` : `An API key (${id})`;
   return name ?? `Someone not listed under Members (${id})`;

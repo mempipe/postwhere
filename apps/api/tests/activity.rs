@@ -273,7 +273,7 @@ async fn a_publications_history_says_who_did_what_and_what_changed() {
         .await;
     ok_json(approved).await;
     worker_leaves(&instance, &id, "failed").await;
-    // The body is sent again as it is, as Web's "Send again" does.
+    // Web's "Send again" saves the text first, also when nobody touched it.
     let same = json!({ "body": "A person fixed this" });
     org.act(&instance, Method::PATCH, &path, same).await;
     let later = json!({ "planned_at": "2027-01-07T09:00:00Z" });
@@ -307,7 +307,6 @@ async fn a_publications_history_says_who_did_what_and_what_changed() {
             ["approve", teammate.id, {
                 "state": { "from": "awaiting_approval", "to": "scheduled" },
             }],
-            ["edit", owner, {}],
             ["retry", owner, {
                 "planned_at": { "from": "2027-01-06T09:00:00Z", "to": "2027-01-07T09:00:00Z" },
                 "state": { "from": "failed", "to": "scheduled" },
@@ -590,26 +589,5 @@ async fn the_log_is_read_newest_first_a_page_at_a_time() {
         assert_eq!(named, last);
         assert_eq!(page["next_cursor"], Value::Null);
     }
-    instance.close().await;
-}
-
-#[tokio::test]
-async fn apis_role_can_only_add_to_the_log() {
-    let instance = Instance::start().await;
-    let org = organization(&instance).await;
-    org.create(&instance, &org.token, "Hello").await;
-    for statement in [
-        "UPDATE pipewhere.activity SET actor_id = 'usr_x'",
-        "DELETE FROM pipewhere.activity",
-        "TRUNCATE pipewhere.activity",
-    ] {
-        let error = sqlx::query(statement)
-            .execute(&instance.api_db)
-            .await
-            .unwrap_err();
-        let code = error.as_database_error().unwrap().code();
-        assert_eq!(code.as_deref(), Some("42501"), "{statement}");
-    }
-    assert_eq!(count(&instance).await, 1);
     instance.close().await;
 }

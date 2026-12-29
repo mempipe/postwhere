@@ -56,7 +56,7 @@ pub struct ActivityEntry {
     actor_id: String,
     at: DateTime<Utc>,
     /// The fields the action changed, by the names the publication or manual
-    /// record gives them. Empty when an edit left every field as it was.
+    /// record gives them.
     #[sqlx(json)]
     #[schema(value_type = HashMap<String, Change>)]
     changes: Changes,
@@ -78,7 +78,8 @@ pub(crate) enum Subject<'a> {
 }
 
 /// Writes an action's one row, per 00010 D3 and D9. `before` and `after` hold
-/// the subject's fields as JSON objects, or null where it did not exist.
+/// the subject's fields as JSON objects, or null where it did not exist. An
+/// edit that changes no field writes nothing.
 pub(crate) async fn log(
     db: &mut PgConnection,
     caller: &OrgCaller,
@@ -87,6 +88,10 @@ pub(crate) async fn log(
     before: Value,
     after: Value,
 ) -> Result<(), sqlx::Error> {
+    let changes = changes(&before, &after);
+    if changes.is_empty() {
+        return Ok(());
+    }
     let (publication_id, manual_record_id) = match subject {
         Subject::Publication(id) => (Some(id), None),
         Subject::ManualRecord(id) => (None, Some(id)),
@@ -102,7 +107,7 @@ pub(crate) async fn log(
     .bind(manual_record_id)
     .bind(action)
     .bind(caller.actor.id())
-    .bind(sqlx::types::Json(changes(&before, &after)))
+    .bind(sqlx::types::Json(changes))
     .execute(db)
     .await?;
     Ok(())
