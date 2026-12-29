@@ -97,7 +97,7 @@ This is how D3 and D8 are met. `pipewhere.activity` holds one row for each actio
 
 Publications from before the log have no `create` row, and their earlier actions stay unknown. Nothing is filled in for them, because it would be a guess.
 
-A later pipeline is in violation if it adds an action through API that changes a publication or a manual record without writing its row in the same transaction. The test that D3 asks for reads the API schema, so a new endpoint under either path fails it until the endpoint is covered.
+A later pipeline is in violation if it adds an action through API that changes a publication or a manual record without writing its row in the same transaction, or lets an action change a field that the log does not compare. A change to that field alone would write nothing. The test that D3 asks for reads the API schema, so a new endpoint under either path fails it until the endpoint is covered.
 
 What would overturn this: a log large enough that copies of the text cost measurable storage, or a need to erase text from the history, such as a legal request.
 
@@ -116,7 +116,7 @@ Proposed: awaiting operator approval.
 `/orgs/{organization_id}/activity` lists who did what and when, the latest first. Every publication's card has a "History" link to the same page, narrowed to that publication. One page serves both, so there is one way to read an entry.
 
 - **What an entry shows.** The person or key, the action in plain words, and what it changed, in both views. An edit shows the text before and after. Where the page holds several publications, an entry that did not touch the text also shows the publication's text, labelled "Text now", because it may have changed since. Long texts are cut there and whole in History.
-- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left, or a key that was revoked, is also shown by id. If the names cannot be loaded, the entries still show, with ids.
+- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left, or a key that was revoked, is also shown by id. If the names cannot be loaded, the entries still show, with ids. If API refuses the log, such as after the reader left the organization, nothing of it stays on the page.
 - **What Postwhere did.** The page says that it lists what people and agents did. Whether a post went out stays on the publication's card, because D3 keeps Worker's executions out of the log.
 - **Where the log starts.** The page says that anything done before Postwhere started the log is not in it. One publication's history leaves that out when it holds the creation, because it is then whole.
 - **Loading.** The page loads when it is opened and on "Refresh". It does not refresh by itself.

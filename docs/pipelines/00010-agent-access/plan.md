@@ -90,18 +90,18 @@ For #110. The operator widened it to posts recorded by hand, per D8.
 
 Run on macOS, Darwin 27.
 
-- The Rust workspace's tests: 221 of 222 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as under PR 1. Worker's tests ran three at a time.
+- The Rust workspace's tests: 220 of 221 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as under PR 1. Worker's tests ran three at a time.
   - `activity.rs`: every endpoint in the API schema that changes a publication or a manual record writes one row, or one for each publication a batch creates. A publication's history names who did what, with the values before and after, also when another change commits while the action waits. A removed record can be read in full. A refused or repeated request, or an edit that changes nothing, writes nothing. An API key and a stranger cannot read the log.
   - The tests failed when a removal was not logged, when the publication actions were not logged, and when the list ignored the organization.
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
 - `pnpm --filter @postwhere/web test` and `typecheck`: pass, 106 tests.
-- In headless Chrome, a script with 31 checks against `pnpm dev`, from a separate copy of the checkout with its own data. The channel was a database row with no stored access, so nothing could be sent.
+- In headless Chrome, a script with 33 checks against `pnpm dev`, from a separate copy of the checkout with its own data. The channel was a database row with no stored access, so nothing could be sent.
   - An agent's publication was changed and approved by a teammate, then cancelled by the owner. Its history showed each step, and the text before and after.
   - The owner saw the key's name, and the teammate its id.
   - A record made by one member and removed by another still showed what it said, and both names.
   - The organization's page showed what the agent wrote and what the teammate changed. "Send again" with the text untouched made one entry.
   - Opening History kept what was being written on the organization's page.
-  - Older pages, a member who left, a failed refresh, names that could not load, and a stranger's visit each showed what D11 describes. The page fits a 380 px screen, also with a 300-character address. The console showed no error.
+  - Older pages, a member who left, a failed refresh, names that could not load, a reader removed from the organization while the page was open, and a stranger's visit each showed what D11 describes. The page fits a 380 px screen, also with a 300-character address. The console showed no error.
 
 ### Not verified
 

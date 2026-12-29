@@ -90,7 +90,9 @@ function ActivityLog({
       // Auth refuses anyone but an owner, and the log then shows the keys' ids.
       client.apiKey.list({ query: { organizationId } }),
     ]);
-    if (!found.data) throw new Error("The members could not be loaded.");
+    if (!found.data || (keys.error && keys.error.status !== 403)) {
+      throw new Error("Auth did not answer with the names.");
+    }
     const organization = found.data as unknown as Organization;
     const names: Names = new Map(
       organization.members.map(({ userId, user }) => [userId, user.name]),
@@ -99,6 +101,12 @@ function ActivityLog({
     const accounts = new Map(list.channels.map((channel) => [channel.id, accountOf(channel)]));
     return { organization: organization.name, names, accounts };
   }, [api, client, organizationId]);
+
+  const fail = useCallback((sent: Unanswered) => {
+    setProblem(loadProblem(sent));
+    // Refused, such as after leaving the organization, the page may no longer show it.
+    if (sent.kind === "refused") setPage(null);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,10 +118,10 @@ function ActivityLog({
     if (first.kind === "answered") {
       setPage(first.value);
       setProblem(null);
-    } else setProblem(loadProblem(first));
+    } else fail(first);
     if (named.kind === "answered") setLabels(named.value);
     setUnnamed(first.kind === "answered" && named.kind !== "answered");
-  }, [fetchLabels, fetchPage]);
+  }, [fail, fetchLabels, fetchPage]);
 
   useEffect(() => {
     load();
@@ -123,7 +131,7 @@ function ActivityLog({
     setLoading(true);
     const sent = await answer(() => fetchPage(cursor));
     setLoading(false);
-    if (sent.kind !== "answered") return setProblem(loadProblem(sent));
+    if (sent.kind !== "answered") return fail(sent);
     const older = sent.value;
     setProblem(null);
     setPage(
@@ -207,7 +215,9 @@ function ActivityLog({
   );
 }
 
-function loadProblem(sent: Parameters<typeof problemOf>[0]) {
+type Unanswered = Parameters<typeof problemOf>[0];
+
+function loadProblem(sent: Unanswered) {
   if (sent.kind === "unconfirmed") return `The activity could not be loaded: ${sent.reason}`;
   return sent.code === "not_found"
     ? "This organization does not exist, or you are not a member."
