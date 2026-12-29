@@ -443,3 +443,15 @@ p.channel {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+
+.publication.subject {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.detail {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}

@@ -4,7 +4,7 @@ The operator chose to ship 00010 as three PRs, in order. Each one is usable on i
 
 1. **Review gate** (#50). An API key's publications wait in `awaiting_approval` until a member approves or cancels them in Web, per D1 and D4. An agent can already post this way through the REST API with a key.
 2. **MCP server.** A stdio client package, `apps/mcp`, that calls the REST API with an organization's key. It is a client, not a fifth service, per the intent's constraint. Its create tool requires the agent's `Idempotency-Key`. D5 to D7.
-3. **Activity log.** D2 and D3, including who created each publication, which the intent asks for.
+3. **Activity log.** D2, D3 and D8 to D11, including who created each publication, which the intent asks for.
 
 ## PR 1 — Review gate
 
@@ -73,3 +73,36 @@ These were seen on the builder's machine, macOS on Darwin 27:
 - A real agent. No MCP client other than the SDK's has run the server, so how an agent reads the tool descriptions and errors is untested. The operator connecting Claude Code to their own organization would test it.
 - A create whose first call committed and whose answer was lost, retried against the real API. The fake covers the error message, and 00002's tests cover API returning the stored result.
 - Windows.
+
+## PR 3 — Activity log
+
+For #110. The operator widened it to posts recorded by hand, per D8.
+
+- [x] API: the `activity` table, and one row written with each action on a publication or a manual record, per D3 and D9.
+- [x] API: `GET …/activity`, for the organization or for one publication, per D10.
+- [x] Web: the words for each action and what it changed, with tests, per D11.
+- [x] Web: the activity page, and a link to it from the list and from each publication's card.
+- [x] README and product page.
+- [x] Check each part of the outcome in a browser against `pnpm dev`.
+- [ ] The operator approves D9 to D11.
+
+### Verified
+
+Run on macOS, Darwin 27.
+
+- The Rust workspace's tests: 221 of 222 pass. `an_instance_that_never_answers_the_connection_refuses` fails on this macOS version, as under PR 1. Worker's tests ran three at a time.
+  - `activity.rs`: every endpoint in the API schema that changes a publication or a manual record writes one row, or one for each publication a batch creates. A publication's history names who did what, with the values before and after, also when another change commits while the action waits. A removed record can be read in full. A refused or repeated request writes nothing. An API key and a stranger cannot read the log. API's database role cannot change it.
+  - The tests failed when a removal was not logged, when the publication actions were not logged, when the list ignored the organization, and when the database role kept its right to change rows.
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`: clean.
+- `pnpm --filter @postwhere/web test` and `typecheck`: pass, 107 tests.
+- In headless Chrome, a script with 24 checks against `pnpm dev`, from a separate copy of the checkout with its own data. The channel was a database row with no stored access, so nothing could be sent.
+  - An agent's publication was changed and approved by a teammate, then cancelled by the owner. Its history showed each step, and the text before and after.
+  - The owner saw the key's name, and the teammate its id.
+  - A record made by one member and removed by another still showed what it said, and both names.
+  - Opening History kept what was being written on the organization's page.
+  - Older pages, a member who left, a publication with no `create` row, a failed refresh, and a stranger's visit each showed what D11 describes. The page fits a 380 px screen. The console showed no error.
+
+### Not verified
+
+- A screen reader.
+- The page's speed with a very long log. The table has no index beyond its id.

@@ -13,7 +13,8 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - Web can [publish one piece of writing to several channels](pipelines/00023-several-channels/spec.md), each with its own text and time if it needs them.
 - Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. It can also [change a waiting publication, send a failed one again, and settle an unknown outcome](pipelines/00024-fix-publications/spec.md). Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
 - [My view](pipelines/00018-combined-schedule/spec.md) shows the schedules of every organization a person belongs to in one list. Each organization still decides who sees its work.
-- Agents can submit publications through the API or MCP. A person approves or rejects them. The [activity log](pipelines/00010-agent-access/spec.md) is designed but still missing.
+- Agents can submit publications through the API or MCP. A person approves or rejects them.
+- An [activity log](pipelines/00010-agent-access/spec.md) shows who did what to each publication, and to each post recorded by hand.
 - Web can [save a draft](pipelines/00017-find-drafts/spec.md) before a channel or time is chosen. Any member can find it, finish it and publish it. Drafts cannot be deleted yet.
 - Web can [record a post a person published themselves](pipelines/00019-manual-records/spec.md), on any network. The organization's list shows who reported it, apart from what Postwhere published.
 
@@ -91,7 +92,7 @@ Researched on 2026-12-26. Links are official. Recheck before building.
 ### Order of work
 
 1. **Make hosting safe.** Protect `main`, control sign-up, serve over HTTPS, keep Worker private, test backups and address [per-client rate limiting](https://github.com/mempipe/postwhere/issues/67).
-2. **Use Postwhere every day.** Finish the [activity log](pipelines/00010-agent-access/intent.md). Use the workflow below to test real publishing before refining the dashboard.
+2. **Use Postwhere every day.** Use the workflow below to test real publishing before refining the dashboard.
 3. **Connect external tools.** Send lifecycle webhooks so creative and agent workflows can react to changes. Keep media generation in external tools. A future asset could reference the workflow or model version that produced it.
 4. **Support media.** Add video upload and previews using the [media and channel limits](pipelines/00005-media-capabilities/intent.md) work.
 5. **Automate more destinations.** Start with YouTube, TikTok, Instagram and Facebook, then X.

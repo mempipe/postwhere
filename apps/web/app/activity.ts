@@ -1,0 +1,109 @@
+import { formatTime, type ManualRecord, type Publication } from "./publishing.ts";
+
+export type Action = "create" | "edit" | "cancel" | "approve" | "retry" | "resolve" | "remove";
+
+/** One action on a publication or on a post recorded by hand, per 00010 D9. */
+export interface ActivityEntry {
+  id: string;
+  publication_id: string | null;
+  manual_record_id: string | null;
+  action: Action;
+  /** A member's user id, or an API key's id. */
+  actor_id: string;
+  at: string;
+  /** Each changed field's value before and after. Null when it had none. */
+  changes: Record<string, { from: unknown; to: unknown }>;
+}
+
+export interface ActivityPage {
+  activity: ActivityEntry[];
+  /** The publications the entries name, as they are now. */
+  publications: Publication[];
+  next_cursor: string | null;
+}
+
+/** What the actor did, in words that follow their name. */
+export function describeAction({ action, changes, manual_record_id }: ActivityEntry): string {
+  if (manual_record_id) {
+    return action === "remove"
+      ? "removed the record of a post published by hand"
+      : "recorded a post published by hand";
+  }
+  switch (action) {
+    case "create":
+      return changes.state?.to === "awaiting_approval"
+        ? "created this, for a member to approve"
+        : "created this";
+    case "edit": {
+      const changed = detailsOf({ changes })
+        .filter(({ label }) => label.startsWith("New "))
+        .map(({ label }) => `the ${label.slice("New ".length)}`);
+      return changed.length
+        ? `changed ${new Intl.ListFormat("en").format(changed)}`
+        : "saved this without changing it";
+    }
+    case "cancel":
+      return changes.state?.from === "awaiting_approval"
+        ? "cancelled this instead of approving it"
+        : "cancelled this";
+    case "approve":
+      return "approved this";
+    case "retry":
+      return "sent this again after it failed";
+    case "resolve":
+      return changes.state?.to === "published"
+        ? "said that the post is there"
+        : "said that nothing was posted";
+    case "remove":
+      return "removed this";
+  }
+}
+
+export interface Detail {
+  label: string;
+  value: string;
+  field: string;
+}
+
+// In the order to show them. A state is left out, because the action says it.
+const FIELDS: [field: string, name: string, show: (value: never) => string][] = [
+  ["body", "text", String],
+  ["planned_at", "time", formatTime],
+  ["tolerance_seconds", "allowed delay", (seconds: number) => `${seconds / 60} minutes`],
+  ["remote_url", "link", String],
+  ["remote_id", "post id", String],
+];
+
+/** The values an entry changed: old and new where there were both. */
+export function detailsOf({ changes }: Pick<ActivityEntry, "changes">): Detail[] {
+  return FIELDS.flatMap(([field, name, show]) => {
+    const change = changes[field];
+    if (!change) return [];
+    const { from, to } = change;
+    const detail = (label: string, value: unknown) => ({
+      label,
+      value: show(value as never),
+      field,
+    });
+    if (from !== null && to !== null)
+      return [detail(`Old ${name}`, from), detail(`New ${name}`, to)];
+    return [detail(name[0].toUpperCase() + name.slice(1), to ?? from)];
+  });
+}
+
+/** What a post recorded by hand said, from the entry that made or removed its record. */
+export function recordOf({ changes }: Pick<ActivityEntry, "changes">): Omit<ManualRecord, "id"> {
+  return Object.fromEntries(
+    Object.entries(changes).map(([field, { from, to }]) => [field, to ?? from]),
+  ) as unknown as Omit<ManualRecord, "id">;
+}
+
+/** Names by user id and API key id, as Auth knows them now. */
+export type Names = Map<string, string>;
+
+/** Who an id is. Someone who left or a revoked key keeps its id, to tell two apart. */
+export function nameOf(id: string, names: Names): string {
+  const name = names.get(id);
+  if (id.startsWith("key_")) return name ? `The API key ${name}` : `An API key (${id})`;
+  return name ?? `Someone not listed under Members (${id})`;
+}
