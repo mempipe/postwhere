@@ -4,8 +4,6 @@
 
 ### D1 — A manual record is its own row, not a publication
 
-Proposed: awaiting operator approval.
-
 A **manual record** is a member's report of a post made outside Postwhere. It holds the network, the account, what was published, when, the post's link, and who reported it. It lives in its own table and has its own endpoints. The publication contract stays as it is: [00002 D1, D3, D4 and D8](../00002-publication-contract/spec.md) are neither changed nor overturned.
 
 - **Not a publication.** A publication needs a channel from the fixed provider list, a planned time and a state. `published` means that a remote post is confirmed. Storing a report there would need channels Postwhere cannot connect to, and would make a report look like a delivery. Every reader of publications, Worker and agents included, would then have to tell the two apart. A record has no state, so nothing can send it, retry it or settle it. An unknown outcome is still settled on its own publication.
@@ -22,8 +20,6 @@ Tolerated:
 
 ### D2 — Members record, read and remove; a record is not edited
 
-Proposed: awaiting operator approval.
-
 Any member may record a post, list the records and remove one, whatever their role, as with all publication work ([00012 D2](../00012-team-members/spec.md)). An API key gets 403 `forbidden` for each, because [00010 D4](../00010-agent-access/spec.md) gives an agent nothing beyond publications.
 
 A mistyped link or a post that was never made would mislead the team for good, so a record can be removed. To correct one, remove it and record the post again. An edit would need a rule for whose report it then is. Removing leaves no trace until the [activity log](../00010-agent-access/spec.md) exists.
@@ -31,8 +27,6 @@ A mistyped link or a post that was never made would mislead the team for good, s
 Creating takes no `Idempotency-Key`. When the answer is lost, Web says to look in the list first. A record made twice sends nothing, and one of them can be removed.
 
 ### D3 — Web shows records in the organization's list, marked as reported
-
-Proposed: awaiting operator approval.
 
 "Record a post" is above the organization's chronological list. A record appears in that list by the time the post went live, among the publications. It is labelled "Reported by hand", never "Published". It names who reported it, and says that Postwhere did not publish the post and has not checked it.
 

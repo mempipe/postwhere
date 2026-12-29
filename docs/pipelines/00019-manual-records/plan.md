@@ -9,7 +9,7 @@ One PR, for #98.
 3. Web: the form, the record in the list, and the sentence in My view, per D3. Done.
 4. README and product page. Done.
 5. Check each part of the outcome in a browser against `pnpm dev`. Done.
-6. The operator approves D1 to D3.
+6. The operator approves D1 to D3. Done.
 
 ## Verification
 
