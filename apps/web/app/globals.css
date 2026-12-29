@@ -355,6 +355,10 @@ p.channel {
   align-items: center;
 }
 
+.publication {
+  overflow-wrap: anywhere;
+}
+
 .list li.publication {
   display: grid;
   justify-content: stretch;
@@ -376,14 +380,12 @@ p.channel {
 .publication .head {
   display: flex;
   flex-wrap: wrap;
-  overflow-wrap: anywhere;
   align-items: center;
   gap: 8px;
 }
 
 .publication .body {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .state {
@@ -442,4 +444,15 @@ p.channel {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+.publication.subject {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.detail {
+  display: grid;
+  gap: 2px;
 }

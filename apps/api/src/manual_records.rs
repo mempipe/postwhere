@@ -5,10 +5,12 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::access::{Actor, OrgCaller};
+use crate::activity::{Action, Subject, log};
 use crate::contents::checked_body;
 use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::ids::new_id;
@@ -29,6 +31,20 @@ pub struct ManualRecord {
     remote_url: String,
     /// The user id of the member who reported it. They may have left since.
     reported_by: String,
+}
+
+impl ManualRecord {
+    /// What the activity log keeps of it.
+    fn fields(&self) -> Value {
+        json!({
+            "network": self.network,
+            "account": self.account,
+            "body": self.body,
+            "published_at": self.published_at,
+            "remote_url": self.remote_url,
+            "reported_by": self.reported_by,
+        })
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -153,7 +169,8 @@ pub async fn create_manual_record(
     if input.published_at > Utc::now() {
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
-    let record = sqlx::query_as(concat!(
+    let mut tx = state.db.begin().await?;
+    let record: ManualRecord = sqlx::query_as(concat!(
         "INSERT INTO pipewhere.manual_record (",
         columns!(),
         ") VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ",
@@ -167,8 +184,20 @@ pub async fn create_manual_record(
     .bind(checked_time(Some(input.published_at))?)
     .bind(checked_remote_url(&input.remote_url)?)
     .bind(reporter)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
+    let subject = Subject::ManualRecord(&record.id);
+    let fields = record.fields();
+    log(
+        &mut tx,
+        &caller,
+        Action::Create,
+        subject,
+        Value::Null,
+        fields,
+    )
+    .await?;
+    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(record)))
 }
 
@@ -195,14 +224,27 @@ pub async fn delete_manual_record(
     if holds_nul(&manual_record_id) {
         return Err(ApiError::NotFound);
     }
-    sqlx::query_as(concat!(
+    let mut tx = state.db.begin().await?;
+    let record: ManualRecord = sqlx::query_as(concat!(
         "DELETE FROM pipewhere.manual_record WHERE id = $1 AND organization_id = $2 RETURNING ",
         columns!()
     ))
     .bind(&manual_record_id)
     .bind(&caller.organization_id)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?
-    .map(Json)
-    .ok_or(ApiError::NotFound)
+    .ok_or(ApiError::NotFound)?;
+    let subject = Subject::ManualRecord(&record.id);
+    let fields = record.fields();
+    log(
+        &mut tx,
+        &caller,
+        Action::Remove,
+        subject,
+        fields,
+        Value::Null,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(record))
 }

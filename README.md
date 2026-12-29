@@ -59,6 +59,8 @@ You can save writing as a draft before it is ready, even before you connect a ch
 
 If you published something yourself, on any network, use **Record a post** above the organization's list. Give the network, the account, the text, when it went live and its link. Postwhere sends nothing. The record appears in the list as "Reported by hand" with the name of whoever recorded it, so nobody posts it again. Postwhere does not check the link. Any member can remove a record. To correct one, remove it and record the post again.
 
+**History** on a publication's card shows who created, changed, approved, cancelled, sent again or settled it, when, and the text and time before and after. **See who did what**, above the list, shows the same for the whole organization. It also shows who recorded or removed a post published by hand, and what a removed record said. Actions from before your copy of Postwhere had this log are not in it. Only an owner sees an API key's name there. Other members see its id.
+
 If you belong to several organizations, **My view**, at the top of every page, shows their schedules together. What is still waiting is first, including anything that needs you, then the finished posts planned since a week ago. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded. Posts recorded by hand are only in their organization's own list.
 
 Each publication, there and in its organization's list, can be put right from its own card:

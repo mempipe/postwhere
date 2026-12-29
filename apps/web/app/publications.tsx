@@ -223,7 +223,12 @@ export function Publications({
         />
       )}
       <h3>Chronological list</h3>
-      <p className="muted">Latest time first. Times are in your browser's time zone.</p>
+      <p className="muted">
+        Latest time first. Times are in your browser's time zone.{" "}
+        <a href={`/orgs/${organizationId}/activity`} target="_blank" rel="noreferrer">
+          See who did what
+        </a>
+      </p>
       <RecordPost organizationId={organizationId} records={records} />
       <ErrorLine problem={problem} />
       <ErrorLine problem={records.problem} />
@@ -953,6 +958,16 @@ export function PublicationItem({
             View the post
           </a>
         )}
+      <p>
+        {/* A new tab, so nothing being written on this page is lost. */}
+        <a
+          href={`/orgs/${organizationId}/activity?publication=${publication.id}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          History
+        </a>
+      </p>
       {open === "change" && <ChangeForm {...form} />}
       {open === "retry" && <RetryForm {...form} />}
       {open === "settle" && <SettleForm {...form} account={account ?? "the channel's account"} />}
