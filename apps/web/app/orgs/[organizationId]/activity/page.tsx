@@ -249,7 +249,7 @@ function Entry({
       {record ? (
         <>
           <p className="muted">
-            {formatTime(record.published_at)} · {record.account} on {record.network}
+            {record.account} on {record.network} · Went live {formatTime(record.published_at)}
           </p>
           <p className="body">{record.body}</p>
           <PostLink url={record.remote_url} />
