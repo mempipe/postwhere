@@ -19,6 +19,14 @@ pub enum Actor {
     ApiKey { id: String },
 }
 
+impl Actor {
+    pub fn id(&self) -> &str {
+        match self {
+            Actor::User { id, .. } | Actor::ApiKey { id } => id,
+        }
+    }
+}
+
 /// A request authorized to act in the organization its path names.
 ///
 /// Every organization-scoped handler takes this extractor, so the caller is
@@ -32,7 +40,8 @@ impl OrgCaller {
     /// Refuses an API key, per 00010 D4: a key may create, read, and cancel.
     /// Any other change could put text in front of Worker that no member
     /// approved. A key creates one publication at a time, per 00023 D1, and
-    /// uses no drafts, per 00017 D3, and no manual records, per 00019 D2.
+    /// uses no drafts, per 00017 D3, no manual records, per 00019 D2, and no
+    /// activity log, per 00010 D10.
     pub fn require_member(&self) -> Result<(), ApiError> {
         match self.actor {
             Actor::User { .. } => Ok(()),

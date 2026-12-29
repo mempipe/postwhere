@@ -3,6 +3,7 @@ use uuid::Uuid;
 /// Keyed by table name in the `pipewhere` schema. A table's migration checks
 /// its id with `pipewhere.is_typeid(id, '<prefix>')`.
 pub const PREFIXES: &[(&str, &str)] = &[
+    ("activity", "act"),
     ("channel", "chn"),
     ("content", "cnt"),
     ("manual_record", "rec"),

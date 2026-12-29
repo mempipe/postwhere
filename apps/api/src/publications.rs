@@ -6,12 +6,14 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use chrono::{DateTime, Datelike, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgExecutor, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgTransaction};
 use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::access::{Actor, OrgCaller};
+use crate::activity::{Action, Subject, log};
 use crate::contents::{checked_body, insert_content};
 use crate::drafts::claim_draft;
 use crate::error::{ApiError, ErrorBody, JsonBody};
@@ -35,6 +37,19 @@ macro_rules! columns {
             "id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds, ",
             deadline!(),
             " AS deadline, remote_id, remote_url, xmin::text::bigint AS revision"
+        )
+    };
+}
+
+// An action's update returns these too, for the activity log. The names without
+// `old.` are the row as the update left it.
+macro_rules! changed_columns {
+    () => {
+        concat!(
+            columns!(),
+            ", old.body AS old_body, old.state AS old_state, old.planned_at AS old_planned_at,
+             old.tolerance_seconds AS old_tolerance_seconds, old.remote_id AS old_remote_id,
+             old.remote_url AS old_remote_url"
         )
     };
 }
@@ -87,6 +102,45 @@ pub struct Publication {
     /// act only on what this answer shows. Its order means nothing.
     // PostgreSQL's own row version: the transaction that last wrote the row.
     revision: i64,
+}
+
+/// The fields an action can change, for the activity log.
+#[derive(Serialize, sqlx::FromRow)]
+struct Fields {
+    #[sqlx(rename = "old_body")]
+    body: String,
+    #[sqlx(rename = "old_state")]
+    state: PublicationState,
+    #[sqlx(rename = "old_planned_at")]
+    planned_at: DateTime<Utc>,
+    #[sqlx(rename = "old_tolerance_seconds")]
+    tolerance_seconds: i32,
+    #[sqlx(rename = "old_remote_id")]
+    remote_id: Option<String>,
+    #[sqlx(rename = "old_remote_url")]
+    remote_url: Option<String>,
+}
+
+impl From<&Publication> for Fields {
+    fn from(publication: &Publication) -> Self {
+        Self {
+            body: publication.body.clone(),
+            state: publication.state,
+            planned_at: publication.planned_at,
+            tolerance_seconds: publication.tolerance_seconds,
+            remote_id: publication.remote_id.clone(),
+            remote_url: publication.remote_url.clone(),
+        }
+    }
+}
+
+/// What an action's update answers, through `changed_columns!`.
+#[derive(sqlx::FromRow)]
+struct Changed {
+    #[sqlx(flatten)]
+    publication: Publication,
+    #[sqlx(flatten)]
+    before: Fields,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -266,6 +320,23 @@ async fn read_publication(
     .ok_or(ApiError::NotFound)
 }
 
+/// The organization's publications with these ids, in no order.
+pub(crate) async fn publications_by_id(
+    db: impl PgExecutor<'_>,
+    organization_id: &str,
+    ids: &[&str],
+) -> Result<Vec<Publication>, sqlx::Error> {
+    sqlx::query_as(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM pipewhere.publication WHERE organization_id = $1 AND id = ANY($2)"
+    ))
+    .bind(organization_id)
+    .bind(ids)
+    .fetch_all(db)
+    .await
+}
+
 struct NewPublication<'a> {
     id: &'a str,
     channel_id: &'a str,
@@ -279,9 +350,10 @@ struct NewPublication<'a> {
 
 async fn insert_publication(
     db: &mut PgConnection,
-    organization_id: &str,
+    caller: &OrgCaller,
     new: NewPublication<'_>,
 ) -> Result<Publication, ApiError> {
+    let organization_id = &caller.organization_id;
     if holds_nul(new.channel_id) {
         return Err(ApiError::ChannelNotFound);
     }
@@ -291,7 +363,7 @@ async fn insert_publication(
         .fetch_optional(&mut *db)
         .await?
         .ok_or(ApiError::ChannelNotFound)?;
-    let publication = sqlx::query_as(concat!(
+    let publication: Publication = sqlx::query_as(concat!(
         "INSERT INTO pipewhere.publication
              (id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds)
          VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $8)
@@ -306,8 +378,11 @@ async fn insert_publication(
     .bind(new.state)
     .bind(new.planned_at)
     .bind(new.tolerance_seconds)
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await?;
+    let subject = Subject::Publication(new.id);
+    let fields = json!(Fields::from(&publication));
+    log(db, caller, Action::Create, subject, Value::Null, fields).await?;
     Ok(publication)
 }
 
@@ -380,7 +455,7 @@ pub async fn create_publication(
     };
     let publication = insert_publication(
         &mut tx,
-        organization_id,
+        &caller,
         NewPublication {
             id: &id,
             channel_id: &input.channel_id,
@@ -548,7 +623,7 @@ pub async fn create_batch(
             planned_at: item.planned_at,
             tolerance_seconds,
         };
-        publications.push(insert_publication(&mut tx, organization_id, new).await?);
+        publications.push(insert_publication(&mut tx, &caller, new).await?);
     }
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(Batch { publications })))
@@ -759,20 +834,29 @@ pub async fn list_publication_attempts(
     Ok(Json(PublicationAttempts { attempts }))
 }
 
-// A conditional update that changed nothing found no publication, or found
-// one in a state the action does not allow.
-async fn refusal(db: &PgPool, organization_id: &str, publication_id: &str) -> ApiError {
-    let found =
-        sqlx::query("SELECT 1 FROM pipewhere.publication WHERE id = $1 AND organization_id = $2")
-            .bind(publication_id)
-            .bind(organization_id)
-            .fetch_optional(db)
-            .await;
-    match found {
-        Ok(Some(_)) => ApiError::StateConflict,
-        Ok(None) => ApiError::NotFound,
-        Err(error) => error.into(),
-    }
+/// Ends an action: logs what its conditional update changed, and commits both.
+/// An update that changed nothing found no publication, or found one in a state
+/// the action does not allow.
+async fn finish(
+    mut tx: PgTransaction<'_>,
+    caller: &OrgCaller,
+    action: Action,
+    publication_id: &str,
+    changed: Option<Changed>,
+) -> Result<Json<Publication>, ApiError> {
+    let Some(Changed {
+        publication,
+        before,
+    }) = changed
+    else {
+        read_publication(&mut *tx, &caller.organization_id, publication_id).await?;
+        return Err(ApiError::StateConflict);
+    };
+    let subject = Subject::Publication(publication_id);
+    let after = json!(Fields::from(&publication));
+    log(&mut tx, caller, action, subject, json!(before), after).await?;
+    tx.commit().await?;
+    Ok(Json(publication))
 }
 
 // A field the edit does not define, such as `channel_id`, would otherwise be
@@ -832,6 +916,7 @@ pub async fn update_publication(
         return Err(ApiError::NotFound);
     }
     let organization_id = &caller.organization_id;
+    let mut tx = state.db.begin().await?;
     let edited = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET body = COALESCE($3, body), planned_at = COALESCE($4, planned_at),
              tolerance_seconds = COALESCE($5, tolerance_seconds)
@@ -839,7 +924,7 @@ pub async fn update_publication(
              AND state IN ('awaiting_approval', 'scheduled', 'failed')
              AND ($6::bigint IS NULL OR xmin::text::bigint = $6)
          RETURNING ",
-        columns!()
+        changed_columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
@@ -847,12 +932,9 @@ pub async fn update_publication(
     .bind(planned_at)
     .bind(tolerance_seconds)
     .bind(input.expected_revision)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-    match edited {
-        Some(publication) => Ok(Json(publication)),
-        None => Err(refusal(&state.db, organization_id, &publication_id).await),
-    }
+    finish(tx, &caller, Action::Edit, &publication_id, edited).await
 }
 
 #[utoipa::path(
@@ -882,38 +964,27 @@ pub async fn cancel_publication(
     // 00010 D4: a key may withdraw a waiting draft, but not stop a post a member
     // scheduled or approved.
     let by_key = matches!(caller.actor, Actor::ApiKey { .. });
-    let cancelled = sqlx::query_as(concat!(
+    let mut tx = state.db.begin().await?;
+    let cancelled: Option<Changed> = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = 'cancelled'
          WHERE id = $1 AND organization_id = $2
              AND (state = 'awaiting_approval' OR (NOT $3 AND state IN ('scheduled', 'preparing')))
          RETURNING ",
-        columns!()
+        changed_columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
     .bind(by_key)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-    match cancelled {
-        Some(publication) => Ok(Json(publication)),
-        None if by_key => {
-            let current: Option<PublicationState> = sqlx::query_scalar(
-                "SELECT state FROM pipewhere.publication WHERE id = $1 AND organization_id = $2",
-            )
-            .bind(&publication_id)
-            .bind(organization_id)
-            .fetch_optional(&state.db)
-            .await?;
-            Err(match current {
-                None => ApiError::NotFound,
-                Some(PublicationState::Scheduled | PublicationState::Preparing) => {
-                    ApiError::Forbidden
-                }
-                Some(_) => ApiError::StateConflict,
-            })
-        }
-        None => Err(refusal(&state.db, organization_id, &publication_id).await),
+    if by_key && cancelled.is_none() {
+        let current = read_publication(&mut *tx, organization_id, &publication_id).await?;
+        return Err(match current.state {
+            PublicationState::Scheduled | PublicationState::Preparing => ApiError::Forbidden,
+            _ => ApiError::StateConflict,
+        });
     }
+    finish(tx, &caller, Action::Cancel, &publication_id, cancelled).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -955,22 +1026,20 @@ pub async fn approve_publication(
         return Err(ApiError::NotFound);
     }
     let organization_id = &caller.organization_id;
+    let mut tx = state.db.begin().await?;
     let approved = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = 'scheduled'
          WHERE id = $1 AND organization_id = $2 AND state = 'awaiting_approval'
              AND ($3::bigint IS NULL OR xmin::text::bigint = $3)
          RETURNING ",
-        columns!()
+        changed_columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
     .bind(input.expected_revision)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-    match approved {
-        Some(publication) => Ok(Json(publication)),
-        None => Err(refusal(&state.db, organization_id, &publication_id).await),
-    }
+    finish(tx, &caller, Action::Approve, &publication_id, approved).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1059,7 +1128,7 @@ pub async fn retry_publication(
          WHERE id = $1 AND organization_id = $2 AND state = 'failed'
              AND ($4::bigint IS NULL OR xmin::text::bigint = $4)
          RETURNING ",
-        columns!()
+        changed_columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
@@ -1067,16 +1136,7 @@ pub async fn retry_publication(
     .bind(input.expected_revision)
     .fetch_optional(&mut *tx)
     .await?;
-    match retried {
-        Some(publication) => {
-            tx.commit().await?;
-            Ok(Json(publication))
-        }
-        None => {
-            tx.rollback().await?;
-            Err(refusal(&state.db, organization_id, &publication_id).await)
-        }
-    }
+    finish(tx, &caller, Action::Retry, &publication_id, retried).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1153,12 +1213,13 @@ pub async fn resolve_publication(
         return Err(ApiError::NotFound);
     }
     let organization_id = &caller.organization_id;
+    let mut tx = state.db.begin().await?;
     let resolved = sqlx::query_as(concat!(
         "UPDATE pipewhere.publication SET state = $3, remote_id = $4, remote_url = $5
          WHERE id = $1 AND organization_id = $2 AND state = 'outcome_unknown'
              AND ($6::bigint IS NULL OR xmin::text::bigint = $6)
          RETURNING ",
-        columns!()
+        changed_columns!()
     ))
     .bind(&publication_id)
     .bind(organization_id)
@@ -1166,10 +1227,7 @@ pub async fn resolve_publication(
     .bind(remote_id)
     .bind(remote_url)
     .bind(input.expected_revision)
-    .fetch_optional(&state.db)
+    .fetch_optional(&mut *tx)
     .await?;
-    match resolved {
-        Some(publication) => Ok(Json(publication)),
-        None => Err(refusal(&state.db, organization_id, &publication_id).await),
-    }
+    finish(tx, &caller, Action::Resolve, &publication_id, resolved).await
 }

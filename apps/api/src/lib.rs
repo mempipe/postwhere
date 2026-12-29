@@ -21,6 +21,7 @@ use crate::threads::Threads;
 use crate::tokens::TokenVerifier;
 
 pub mod access;
+pub mod activity;
 pub mod channels;
 pub mod contents;
 pub mod credentials;
@@ -117,6 +118,7 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(publications::retry_publication))
         .routes(routes!(publications::resolve_publication))
         .routes(routes!(publications::list_publication_attempts))
+        .routes(routes!(activity::list_activity))
         .routes(routes!(settings::get_settings, settings::update_settings))
         .routes(routes!(scheduler::get_scheduler))
 }
@@ -206,6 +208,7 @@ mod tests {
             [
                 "/health",
                 "/v1/orgs/{organization_id}",
+                "/v1/orgs/{organization_id}/activity",
                 "/v1/orgs/{organization_id}/channels",
                 "/v1/orgs/{organization_id}/channels/mastodon",
                 "/v1/orgs/{organization_id}/channels/mastodon/authorizations",

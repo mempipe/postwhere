@@ -72,3 +72,50 @@ A repeated create with the same `Idempotency-Key` returns the first publication 
 - A dropped connection, a 5xx, or a success whose body cannot be read is a tool error saying that API did not confirm whether the publication was created. It tells the agent to call again with the same key and arguments, and not to report the publication as created until a call returns it. For a read, the same cases say to call again.
 - If Auth issues no token, or the request cannot be built, the error says nothing was sent to API. A key holding a character fetch cannot send in a header, such as `€`, is the case that reaches the second.
 - A refused repeat, `idempotency_key_reused`, means an earlier call with the key created a publication. API stores nothing for a refused request, per [publication contract D13](../00002-publication-contract/spec.md). The tool's description tells the agent to check `list_publications` before sending the text again under a new key. It does not claim the earlier publication is this request's, because two agents' home-made keys can collide.
+
+### D8 — The log also covers posts recorded by hand, with a page for the organization
+
+D2 and D3 cover publications. The operator chose on 2026-12-30 to cover [posts recorded by hand](../00019-manual-records/spec.md) too. Removing such a record deletes it, so until now nothing showed who removed it or what it said.
+
+A removed record has no card to open a history from. The operator therefore also chose one page that shows the activity of the whole organization.
+
+Drafts, channels, profiles, members and settings stay out. Nothing about them goes out by itself, and no present need asks who changed them.
+
+### D9 — One table, whose rows can be read on their own
+
+Binding: 00005, 00006, 00020, and later pipelines that add an action through API on a publication or a manual record.
+
+Proposed: awaiting operator approval.
+
+This is how D3 and D8 are met. `pipewhere.activity` holds one row for each action on a publication or a manual record.
+
+- **What a row names.** Its organization, the publication or the manual record, the action, the actor's id, and the time. The id's prefix says whether the actor is a member or an API key, per [infrastructure D6](../00001-infrastructure/spec.md). The actions are `create`, `edit`, `cancel`, `approve`, `retry`, `resolve` and `remove`.
+- **What changed.** Each changed field, with its value before and after. A create goes from nothing to its first values, and a remove goes from the last values to nothing. A row can therefore be read without the others, and a removed record can still be read in full.
+- **The old values** come from the same conditional update that makes the change. PostgreSQL 18 returns a row as it was and as it is. [00002 D16](../00002-publication-contract/spec.md) stands: each action stays one conditional update, and API takes no lock of its own.
+- **One row for one effect.** A refused action writes nothing. Neither does a request repeated with its `Idempotency-Key`. An edit that leaves every field as it was is still an action, so its row names no change. "Send again" makes one of these when the text is not touched, per [00024 D3](../00024-fix-publications/spec.md).
+- **Append-only.** API's own database role may not update or delete a row.
+
+Publications from before the log have no `create` row, and their earlier actions stay unknown. Nothing is filled in for them, because it would be a guess.
+
+A later pipeline is in violation if it adds an action through API that changes a publication or a manual record without writing its row in the same transaction. The test that D3 asks for reads the API schema, so a new endpoint under either path fails it until the endpoint is covered.
+
+What would overturn this: a log large enough that copies of the text cost measurable storage, or a need to erase text from the history, such as a legal request.
+
+### D10 — Any member reads the log; an API key does not
+
+Proposed: awaiting operator approval.
+
+`GET /v1/orgs/{organization_id}/activity` answers the newest 100 entries, with a cursor like the publication list's. `publication_id` narrows it to one publication. The answer also holds each publication the entries name, as it is now, so a client can say what an entry is about.
+
+Any member may read it, whatever their role, as with all publication work ([00012 D2](../00012-team-members/spec.md)). An API key gets 403 `forbidden`. D4 gives an agent nothing beyond publications, and the log holds what members did and wrote.
+
+### D11 — Web shows the log on one page, narrowed to a publication from its card
+
+Proposed: awaiting operator approval.
+
+`/orgs/{organization_id}/activity` lists who did what and when, the latest first. Every publication's card has a "History" link to the same page, narrowed to that publication. One page serves both, so there is one way to read an entry.
+
+- **What an entry shows.** The person or key, the action in plain words, and what it changed. An edit shows the text before and after.
+- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left, or a key that was revoked, is also shown by id.
+- **What Postwhere did.** The page says that it lists what people and agents did. Whether a post went out stays on the publication's card, because D3 keeps Worker's executions out of the log.
+- **Loading.** The page loads when it is opened and on "Refresh". It does not refresh by itself.
