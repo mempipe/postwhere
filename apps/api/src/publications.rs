@@ -134,20 +134,28 @@ pub(crate) fn rfc3339<'de, D: Deserializer<'de>>(
         .transpose()
 }
 
-/// Refuses a planned time outside the years 00002 D12 allows.
-pub(crate) fn checked_planned_at(
-    planned_at: Option<DateTime<Utc>>,
-) -> Result<Option<DateTime<Utc>>, ApiError> {
+/// Refuses a time outside the years 00002 D12 allows.
+pub(crate) fn checked_time(time: Option<DateTime<Utc>>) -> Result<Option<DateTime<Utc>>, ApiError> {
     // RFC 3339 has four-digit years, and the schema publishes `date-time`.
     // The year checked is that of the whole microseconds sqlx stores, into
     // which a leap second carries.
-    if planned_at.is_some_and(|time| {
+    if time.is_some_and(|time| {
         DateTime::from_timestamp_micros(time.timestamp_micros())
             .is_none_or(|stored| !(0..=9999).contains(&stored.year()))
     }) {
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
-    Ok(planned_at)
+    Ok(time)
+}
+
+/// A post's address as API stores it, per 00002 D18. A client shows it as a
+/// link, so a `javascript:` one would run in it. A parsed URL never holds
+/// U+0000.
+pub(crate) fn checked_remote_url(text: &str) -> Result<String, ApiError> {
+    match reqwest::Url::parse(text) {
+        Ok(url) if matches!(url.scheme(), "http" | "https") => Ok(url.into()),
+        _ => Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY)),
+    }
 }
 
 impl PublicationInput {
@@ -336,7 +344,7 @@ pub async fn create_publication(
         (None, Some(content_id)) => Source::Content(content_id),
         _ => return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY)),
     };
-    let planned_at = checked_planned_at(input.planned_at)?;
+    let planned_at = checked_time(input.planned_at)?;
     let tolerance_seconds = input.tolerance_seconds.map(checked_tolerance).transpose()?;
     if matches!(&source, Source::Content(content_id) if holds_nul(content_id)) {
         return Err(ApiError::ContentNotFound);
@@ -493,7 +501,7 @@ pub async fn create_batch(
         }
         items.push(BatchItem {
             body: item.body.map(checked_body).transpose()?,
-            planned_at: checked_planned_at(item.planned_at)?,
+            planned_at: checked_time(item.planned_at)?,
             ..item
         });
     }
@@ -818,7 +826,7 @@ pub async fn update_publication(
 ) -> Result<Json<Publication>, ApiError> {
     caller.require_member()?;
     let body = input.body.map(checked_body).transpose()?;
-    let planned_at = checked_planned_at(input.planned_at)?;
+    let planned_at = checked_time(input.planned_at)?;
     let tolerance_seconds = input.tolerance_seconds.map(checked_tolerance).transpose()?;
     if holds_nul(&publication_id) {
         return Err(ApiError::NotFound);
@@ -1024,7 +1032,7 @@ pub async fn retry_publication(
     JsonBody(input): JsonBody<RetryInput>,
 ) -> Result<Json<Publication>, ApiError> {
     caller.require_member()?;
-    let planned_at = checked_planned_at(input.planned_at)?;
+    let planned_at = checked_time(input.planned_at)?;
     if holds_nul(&publication_id) {
         return Err(ApiError::NotFound);
     }
@@ -1137,15 +1145,7 @@ pub async fn resolve_publication(
             {
                 return Err(invalid);
             }
-            // A client shows the address as a link, so a `javascript:` one
-            // would run in it. A parsed URL never holds U+0000.
-            let remote_url = match remote_url {
-                Some(text) => match reqwest::Url::parse(&text) {
-                    Ok(url) if matches!(url.scheme(), "http" | "https") => Some(String::from(url)),
-                    _ => return Err(invalid),
-                },
-                None => None,
-            };
+            let remote_url = remote_url.as_deref().map(checked_remote_url).transpose()?;
             (PublicationState::Published, remote_id, remote_url)
         }
     };

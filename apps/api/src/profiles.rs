@@ -32,14 +32,14 @@ pub struct ProfileInput {
     channel_ids: Vec<String>,
 }
 
-impl ProfileInput {
-    fn checked_name(&self) -> Result<&str, ApiError> {
-        let name = self.name.trim();
-        if name.is_empty() || name.contains('\0') {
-            return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
-        }
-        Ok(name)
+/// A name without the whitespace around it. Refuses one that holds nothing else
+/// or a NUL character.
+pub(crate) fn checked_name(name: &str) -> Result<&str, ApiError> {
+    let name = name.trim();
+    if name.is_empty() || name.contains('\0') {
+        return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
+    Ok(name)
 }
 
 pub(crate) async fn read_profiles(
@@ -112,7 +112,7 @@ pub async fn create_profile(
     JsonBody(input): JsonBody<ProfileInput>,
 ) -> Result<(StatusCode, Json<Profile>), ApiError> {
     caller.require_manager()?;
-    let name = input.checked_name()?.to_owned();
+    let name = checked_name(&input.name)?.to_owned();
     let id = new_id("profile");
     let mut tx = state.db.begin().await?;
     sqlx::query("INSERT INTO pipewhere.profile (id, organization_id, name) VALUES ($1, $2, $3)")
@@ -161,7 +161,7 @@ pub async fn update_profile(
     JsonBody(input): JsonBody<ProfileInput>,
 ) -> Result<Json<Profile>, ApiError> {
     caller.require_manager()?;
-    let name = input.checked_name()?.to_owned();
+    let name = checked_name(&input.name)?.to_owned();
     if profile_id.contains('\0') {
         return Err(ApiError::NotFound);
     }

@@ -1,47 +1,10 @@
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 
-import { useApi } from "./api-client";
 import { accountOf, type ChannelList } from "./channels";
-import { describeDraft, loadDrafts, type SavedDraft } from "./publishing";
+import { describeDraft, type SavedDraft } from "./publishing";
+import type { WholeList } from "./whole-list";
 
 const SHOWN = 5;
-
-/**
- * The organization's drafts, loaded apart from its publications, so neither
- * hides the other when it fails.
- */
-export function useDrafts(organizationId: string) {
-  const api = useApi();
-  const [loaded, setLoaded] = useState<SavedDraft[] | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const latest = useRef(0);
-
-  /** Answers the drafts, or null when they could not be loaded. */
-  const refresh = useCallback(async () => {
-    const request = ++latest.current;
-    try {
-      const drafts = await loadDrafts((cursor) =>
-        api(
-          `/v1/orgs/${organizationId}/drafts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-        ),
-      );
-      if (request === latest.current) {
-        setLoaded(drafts);
-        setProblem(null);
-      }
-      return drafts;
-    } catch (caught) {
-      if (request === latest.current) {
-        setProblem(
-          `Drafts could not be loaded: ${caught instanceof Error ? caught.message : String(caught)}`,
-        );
-      }
-      return null;
-    }
-  }, [api, organizationId]);
-
-  return { loaded, problem, refresh };
-}
 
 export function DraftList({
   drafts: { loaded, problem },
@@ -51,7 +14,7 @@ export function DraftList({
   busy,
   onOpen,
 }: {
-  drafts: ReturnType<typeof useDrafts>;
+  drafts: WholeList<SavedDraft>;
   list: ChannelList;
   /** The draft in the composer, if any. */
   openId: string | undefined;

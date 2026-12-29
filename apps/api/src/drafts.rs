@@ -12,7 +12,7 @@ use crate::AppState;
 use crate::access::OrgCaller;
 use crate::contents::{checked_body, insert_content};
 use crate::error::{ApiError, ErrorBody, JsonBody};
-use crate::publications::{PAGE_SIZE, checked_planned_at, holds_nul, rfc3339};
+use crate::publications::{PAGE_SIZE, checked_time, holds_nul, rfc3339};
 
 /// Content that has no publication yet, with what is planned for it. Nothing
 /// goes out until a member publishes it.
@@ -61,7 +61,7 @@ impl Timing {
         if self.when == When::Now && self.planned_at.is_some() {
             return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
         }
-        checked_planned_at(self.planned_at)?;
+        checked_time(self.planned_at)?;
         Ok(self)
     }
 }

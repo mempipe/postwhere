@@ -57,7 +57,9 @@ To publish the same news to several channels, write it once and tick each channe
 
 You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under Drafts, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
 
-If you belong to several organizations, **My view**, at the top of every page, shows their schedules together. What is still waiting is first, including anything that needs you, then the finished posts planned since a week ago. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded.
+If you published something yourself, on any network, use **Record a post** above the organization's list. Give the network, the account, the text, when it went live and its link. Postwhere sends nothing. The record appears in the list as "Reported by hand" with the name of whoever recorded it, so nobody posts it again. Postwhere does not check the link. Any member can remove a record. To correct one, remove it and record the post again.
+
+If you belong to several organizations, **My view**, at the top of every page, shows their schedules together. What is still waiting is first, including anything that needs you, then the finished posts planned since a week ago. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded. Posts recorded by hand are only in their organization's own list.
 
 Each publication, there and in its organization's list, can be put right from its own card:
 
@@ -69,7 +71,7 @@ To add someone to an organization, invite their email address on its page, and s
 
 Each member has one of three roles:
 
-- A **member** writes, schedules, edits, cancels, retries, resolves, and approves publications.
+- A **member** writes, schedules, edits, cancels, retries, resolves, and approves publications, and records posts published by hand.
 - An **admin** also connects channels, manages profiles, changes the organization's settings, invites people, changes roles, removes members, and renames the organization.
 - An **owner** also manages API keys, and is the only role that can make someone an owner. An organization always keeps an owner.
 

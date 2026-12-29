@@ -15,6 +15,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - [My view](pipelines/00018-combined-schedule/spec.md) shows the schedules of every organization a person belongs to in one list. Each organization still decides who sees its work.
 - Agents can submit publications through the API or MCP. A person approves or rejects them. The [activity log](pipelines/00010-agent-access/spec.md) is designed but still missing.
 - Web can [save a draft](pipelines/00017-find-drafts/spec.md) before a channel or time is chosen. Any member can find it, finish it and publish it. Drafts cannot be deleted yet.
+- Web can [record a post a person published themselves](pipelines/00019-manual-records/spec.md), on any network. The organization's list shows who reported it, apart from what Postwhere published.
 
 ## Decided
 
@@ -57,7 +58,7 @@ For example, a feature launch could include an announcement, a walkthrough and a
 3. Distinguish a person's report from delivery confirmed by Postwhere.
 4. Agents and automations never approve their own work.
 
-Principles 2 and 3 need new decisions. Today every publication needs a channel from a fixed provider list. A person can report a post only to settle an unknown outcome ([00002 D1, D3 and D8](pipelines/00002-publication-contract/spec.md)). An agent cannot report one ([00010 D4](pipelines/00010-agent-access/spec.md)).
+Principles 2 and 3 are partly built. A person can [record a finished post](pipelines/00019-manual-records/spec.md) on any network, and the record is marked as their report. Planning such a post still needs a [new decision](pipelines/00020-manual-reminders/intent.md), because every publication needs a channel from a fixed provider list ([00002 D1 and D8](pipelines/00002-publication-contract/spec.md)). An unknown outcome that a person settles still reads as published. An agent cannot report a post ([00010 D4](pipelines/00010-agent-access/spec.md)).
 
 ### One operator, several profiles
 

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useAuth } from "../../auth-client";
 import { useApi } from "../../api-client";
 import { Channels, type ChannelList, type Profile } from "../../channels";
-import { OrganizationCard, type Organization } from "../../members";
+import { OrganizationCard, type Member, type Organization } from "../../members";
 import { Profiles } from "../../profiles";
 import { Publications } from "../../publications";
 import { withProfile } from "../../publishing";
@@ -102,6 +102,7 @@ export default function OrganizationPage() {
       <Publishing
         key={`${organization.id} ${userId}`}
         organizationId={organization.id}
+        members={organization.members}
         canManage={manages(me.role)}
       />
       {isOwner(me.role) ? (
@@ -118,7 +119,15 @@ export default function OrganizationPage() {
 
 // One list for the three cards, so the composer offers a channel as soon as it is
 // connected. Publications loads it with every refresh, the first included.
-function Publishing({ organizationId, canManage }: { organizationId: string; canManage: boolean }) {
+function Publishing({
+  organizationId,
+  members,
+  canManage,
+}: {
+  organizationId: string;
+  members: Member[];
+  canManage: boolean;
+}) {
   const api = useApi();
   const [list, setList] = useState<ChannelList | null>(null);
   // Counts the requests and changes, so an answer that a later one has overtaken
@@ -151,7 +160,12 @@ function Publishing({ organizationId, canManage }: { organizationId: string; can
           onChanged={showProfile}
         />
       )}
-      <Publications organizationId={organizationId} list={list} reloadChannels={reload} />
+      <Publications
+        organizationId={organizationId}
+        members={members}
+        list={list}
+        reloadChannels={reload}
+      />
     </>
   );
 }
