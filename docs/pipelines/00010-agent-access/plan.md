@@ -107,3 +107,15 @@ Run on macOS, Darwin 27.
 
 - A screen reader.
 - The page's speed with a very long log. The table has no index beyond its id.
+
+## PR 4 — A revoked key keeps its name
+
+- [x] Web turns a key off instead of deleting it, and lists it as revoked, per D12.
+- [x] A test that Auth still lists a disabled key by name.
+- [x] Check it in a browser against `pnpm dev`.
+
+### Verified
+
+- `pnpm --filter @postwhere/auth test`: 25 tests pass. `pnpm --filter @postwhere/web test`: 106 pass. Both type checks are clean.
+- API's `a_disabled_expired_or_deleted_key_is_unauthorized_while_its_token_is_valid`, from 00001, already covers a token issued before the key was turned off.
+- In headless Chrome, 8 checks from a separate copy of the checkout. An owner revoked a key that had created a publication. Auth refused the key and API refused its earlier token. The key was listed last, marked "Revoked", also after a reload. The activity log still named it. The page fits a 380 px screen, and the console showed no error.
