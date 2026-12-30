@@ -39,6 +39,18 @@ macro_rules! tagged {
 }
 pub(crate) use tagged;
 
+// What is equal for two names that differ only in case. `lower()` keeps some
+// such pairs apart, such as "ΟΣ" and "ος". The outer collation only sorts.
+macro_rules! folded {
+    ($name:literal) => {
+        concat!(
+            "(casefold(",
+            $name,
+            " COLLATE pg_unicode_fast) COLLATE \"default\")"
+        )
+    };
+}
+
 // Whether some list still shows the content. An ended reminder keeps its row
 // and leaves every list, per 00020 D1, so its tags could not be taken off.
 macro_rules! listed {
@@ -52,9 +64,8 @@ macro_rules! listed {
 }
 
 /// The tags to store on content, each once, or `None` when the request left
-/// them out. This is the only place that compares them whatever their case: one
-/// that the organization's other content has takes its spelling there, per 00021
-/// D1.
+/// them out. One that the organization's other content has, whatever its case,
+/// takes its spelling there, per 00021 D1.
 pub(crate) async fn settled_tags(
     db: &mut PgConnection,
     organization_id: &str,
@@ -74,14 +85,21 @@ pub(crate) async fn settled_tags(
         return Ok(Some(Vec::new()));
     }
     let settled = sqlx::query_scalar(concat!(
-        "SELECT DISTINCT ON (lower(given)) COALESCE((
+        "SELECT DISTINCT ON (",
+        folded!("given"),
+        ") COALESCE((
              SELECT used FROM pipewhere.content, unnest(content.tags) AS used
-             WHERE organization_id = $1 AND content.id IS DISTINCT FROM $2
-                 AND lower(used) = lower(given) AND ",
+             WHERE organization_id = $1 AND content.id IS DISTINCT FROM $2 AND ",
+        folded!("used"),
+        " = ",
+        folded!("given"),
+        " AND ",
         listed!(),
         " ORDER BY content.id LIMIT 1
          ), given)
-         FROM unnest($3::text[]) AS given ORDER BY lower(given), given",
+         FROM unnest($3::text[]) AS given ORDER BY ",
+        folded!("given"),
+        ", given",
     ))
     .bind(organization_id)
     .bind(content_id)
@@ -117,7 +135,9 @@ pub async fn list_tags(
         "SELECT tag FROM pipewhere.content, unnest(tags) AS tag
          WHERE organization_id = $1 AND ",
         listed!(),
-        " GROUP BY tag ORDER BY lower(tag), tag",
+        " GROUP BY tag ORDER BY ",
+        folded!("tag"),
+        ", tag",
     ))
     .bind(&caller.organization_id)
     .fetch_all(&state.db)
@@ -181,18 +201,22 @@ pub async fn update_content_tags(
     if change.remove.iter().any(|tag| holds_nul(tag)) {
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "UPDATE pipewhere.content SET tags = ARRAY(
-             SELECT DISTINCT ON (lower(tag)) tag FROM (
+             SELECT DISTINCT ON (",
+        folded!("tag"),
+        ") tag FROM (
                  SELECT tag, false AS added FROM unnest(content.tags) AS tag
                  WHERE tag <> ALL($4)
                  UNION ALL SELECT tag, true FROM unnest($3::text[]) AS tag
              ) AS labels
-             ORDER BY lower(tag), added
+             ORDER BY ",
+        folded!("tag"),
+        ", added
          )
          WHERE id = $1 AND organization_id = $2
          RETURNING id, organization_id, body, tags",
-    )
+    ))
     .bind(&content_id)
     .bind(organization_id)
     .bind(add)

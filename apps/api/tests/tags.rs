@@ -249,6 +249,17 @@ async fn one_tag_has_one_spelling_and_goes_with_its_last_use() {
     let draft = team.created("/drafts", &draft).await;
     assert_eq!(draft["tags"], json!(["Onboarding"]));
 
+    // Pairs that differ only in case, which lower-casing alone keeps apart.
+    for (first, second) in [("ΟΣ", "ος"), ("Straße", "STRASSE")] {
+        let tag = |tag: &str| json!({ "body": "Four", "tags": [tag] });
+        team.created("/drafts", &tag(first)).await;
+        let second = team.created("/drafts", &tag(second)).await;
+        assert_eq!(second["tags"], json!([first]));
+        let both = json!({ "add": [first.to_uppercase()] });
+        let changed = team.change_tags(&second["content_id"], both).await;
+        assert_eq!(ok_json(changed).await["tags"], json!([first]));
+    }
+
     for tags in [json!([" "]), json!(["a\0b"]), json!(["Launch, Q1"])] {
         let refused = team
             .change_tags(content_id, json!({ "add": tags.clone() }))
@@ -531,12 +542,12 @@ async fn every_tag_listed_finds_its_own_content_as_it_is_spelled() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;
     let team = Team::new(&instance, &owner, "team").await;
-    for tag in ["ΟΣ", "ος", "Tutorial"] {
+    for tag in ["Launch", "Webinar", "Tutorial"] {
         team.created("/drafts", &json!({ "body": tag, "tags": [tag] }))
             .await;
     }
     // Two people who first used one name at the same moment, per 00021 D1.
-    sqlx::query("UPDATE pipewhere.content SET tags = '{tutorial}' WHERE body = 'ος'")
+    sqlx::query("UPDATE pipewhere.content SET tags = '{tutorial}' WHERE body = 'Webinar'")
         .execute(&instance.api_db)
         .await
         .unwrap();

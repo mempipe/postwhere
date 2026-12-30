@@ -197,15 +197,13 @@ export function TagFilter({
   tag: string;
   onChoose: (tag: string) => void;
 }) {
-  if (!known.length && !tag) return null;
-  // Its last use can go while it is chosen.
-  const gone = tag && !known.includes(tag);
+  if (!known.length) return null;
   return (
     <label className="filter">
       Show only what is tagged
       <select value={tag} onChange={(event) => onChoose(event.target.value)}>
         <option value="">Everything, tagged or not</option>
-        {[...known, ...(gone ? [tag] : [])].map((name) => (
+        {known.map((name) => (
           <option key={name} value={name}>
             {name}
           </option>

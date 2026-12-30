@@ -239,6 +239,11 @@ export function Publications({
     refresh();
   }
 
+  // The chosen tag's last use can go, or change its spelling.
+  useEffect(() => {
+    if (tag && tags.loaded && !tags.loaded.includes(tag)) choose("");
+  }, [tag, tags.loaded]);
+
   /** Stops narrowing when that would hide what was just made. */
   function reveal(made: { tags: string[] }[]) {
     const tag = chosenTag.current;
@@ -252,6 +257,8 @@ export function Publications({
     records.change((items) => retagged(items, contentId, tags));
     reminders.change((items) => retagged(items, contentId, tags));
     refreshTags();
+    // A tag just added can bring in posts that this narrowed list never loaded.
+    refresh();
   };
 
   /** Loads the tags again too, because the last use of one can go with an item. */
@@ -515,8 +522,11 @@ function Compose({
           }),
     );
     if (sent.kind === "answered") {
+      // API settles two tags that differ only in case. What was typed since stays.
+      const saved = { ...draft, tags: { names: sent.value.tags, typed: "" } };
       setOpened(sent.value);
-      setKept(draft);
+      setKept(saved);
+      setDraft((now) => (now === draft ? saved : now));
       const left =
         !draft.byHand &&
         draft.places.some(
