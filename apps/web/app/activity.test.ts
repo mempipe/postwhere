@@ -20,6 +20,7 @@ function entry(
     id: "act_1",
     publication_id: manual ? null : "pub_1",
     manual_record_id: manual ? "rec_1" : null,
+    reminder_id: null,
     action,
     actor_id: "usr_1",
     at: "2026-12-30T09:00:00Z",
@@ -140,4 +141,19 @@ test("a person or key without a name is shown by id", () => {
 test("keys that share a name are told apart by how they start", () => {
   assert.equal(keyName("Writer", "TmQOmZ"), "Writer (TmQOmZ…)");
   assert.equal(keyName("Writer", null), "Writer");
+});
+
+test("a post planned by hand is told apart from one Postwhere sends", () => {
+  const planned = { publication_id: null, reminder_id: "rem_1" };
+  const said = (made: ActivityEntry) => describeAction({ ...made, ...planned });
+  assert.equal(said(entry("create")), "planned a post to publish by hand");
+  assert.equal(
+    said(entry("edit", { network: ["Redit", "Reddit"], planned_at: [EARLY, LATE] })),
+    "changed the network and the time of a post to publish by hand",
+  );
+  assert.equal(said(entry("cancel")), "cancelled a post planned to be published by hand");
+  assert.equal(
+    said(entry("create", {}, true)),
+    "recorded a post that was planned to be published by hand",
+  );
 });

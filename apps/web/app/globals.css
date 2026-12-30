@@ -427,6 +427,19 @@ p.channel {
   overflow-wrap: anywhere;
 }
 
+.places {
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+.places p {
+  margin: 0;
+}
+
+.places .row {
+  align-items: end;
+}
+
 .older {
   margin-top: 12px;
 }
@@ -437,6 +450,10 @@ p.channel {
 
 .record {
   margin: 12px 0 16px;
+}
+
+p[role="status"]:empty {
+  margin: 0;
 }
 
 .publication .body.clamped {

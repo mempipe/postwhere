@@ -20,7 +20,7 @@ A reminder that has ended keeps its row but leaves every list. The row stays bec
 
 The operator chose this on 2026-12-30, over a form of its own.
 
-"By hand" can be ticked beside the channels. It asks for the network and the account, both free text, and more than one place can be added. Each place follows the shared text and time until it has its own, as a channel does under [00023 D4](../00023-several-channels/spec.md). "Publish now" makes a reminder that is due at once.
+"By hand" can be ticked beside the channels. It asks for the network and the account, both free text, and more than one place can be added. Each place follows the shared text and time until it has its own, as a channel does under [00023 D4](../00023-several-channels/spec.md). "Publish now" makes a reminder that is due at once. The places stay in the composer afterwards, as the ticked channels do under 00023 D3.
 
 `POST …/publications/batch` takes an optional `reminders` list beside `publications`:
 

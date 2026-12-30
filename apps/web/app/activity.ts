@@ -1,12 +1,16 @@
-import { formatTime, type ManualRecord, type Publication } from "./publishing.ts";
+import { formatTime, type ManualRecord, type Publication, type Reminder } from "./publishing.ts";
 
 export type Action = "create" | "edit" | "cancel" | "approve" | "retry" | "resolve" | "remove";
 
-/** One action on a publication or on a post recorded by hand, per 00010 D9. */
+/**
+ * One action on a publication, on a post recorded by hand, or on one planned to
+ * be, per 00010 D9 and 00020 D7. A record that finished a reminder names both.
+ */
 export interface ActivityEntry {
   id: string;
   publication_id: string | null;
   manual_record_id: string | null;
+  reminder_id: string | null;
   action: Action;
   /** A member's user id, or an API key's id. */
   actor_id: string;
@@ -19,16 +23,26 @@ export interface ActivityPage {
   activity: ActivityEntry[];
   /** The publications the entries name, as they are now. */
   publications: Publication[];
+  /** The reminders the entries name, as they are now. */
+  reminders: Reminder[];
   next_cursor: string | null;
 }
 
 /** What the actor did, in words that follow their name. */
-export function describeAction({ action, changes, manual_record_id }: ActivityEntry): string {
+export function describeAction({
+  action,
+  changes,
+  manual_record_id,
+  reminder_id,
+}: ActivityEntry): string {
   if (manual_record_id) {
-    return action === "remove"
-      ? "removed the record of a post published by hand"
+    if (action === "remove") return "removed the record of a post published by hand";
+    return reminder_id
+      ? "recorded a post that was planned to be published by hand"
       : "recorded a post published by hand";
   }
+  if (reminder_id && action === "create") return "planned a post to publish by hand";
+  if (reminder_id && action === "cancel") return "cancelled a post planned to be published by hand";
   switch (action) {
     case "create":
       return changes.state?.to === "awaiting_approval"
@@ -38,7 +52,8 @@ export function describeAction({ action, changes, manual_record_id }: ActivityEn
       const changed = detailsOf({ changes })
         .filter(({ label }) => label.startsWith("New "))
         .map(({ label }) => `the ${label.slice("New ".length)}`);
-      return `changed ${new Intl.ListFormat("en").format(changed)}`;
+      const what = new Intl.ListFormat("en").format(changed);
+      return `changed ${what}${reminder_id ? " of a post to publish by hand" : ""}`;
     }
     case "cancel":
       return changes.state?.from === "awaiting_approval"
@@ -65,6 +80,8 @@ export interface Detail {
 
 // In the order to show them. A state is left out, because the action says it.
 const FIELDS: [field: string, name: string, show: (value: never) => string][] = [
+  ["network", "network", String],
+  ["account", "account", String],
   ["body", "text", String],
   ["planned_at", "time", formatTime],
   ["tolerance_seconds", "allowed delay", (seconds: number) => `${seconds / 60} minutes`],

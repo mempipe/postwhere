@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import type { Answer } from "../api.ts";
-import type { Publication, PublicationState } from "../publishing.ts";
+import type { Publication, PublicationState, Reminder } from "../publishing.ts";
 import {
   answered,
   byProgress,
@@ -11,6 +11,7 @@ import {
   listed,
   loadSchedule,
   narrowed,
+  remindersChanged,
   type Part,
   type Schedule,
 } from "./schedules.ts";
@@ -38,11 +39,25 @@ function publication(
   };
 }
 
+function reminder(id: string, planned_at: string, organization_id = "org_a"): Reminder {
+  return {
+    id,
+    organization_id,
+    network: "Reddit",
+    account: "u/acme",
+    body: "x",
+    planned_at,
+    state: "waiting",
+    revision: 1,
+  };
+}
+
 const from = new Date("2026-12-22T00:00:00Z");
 
-function schedule(publications: Publication[] = []): Schedule {
+function schedule(publications: Publication[] = [], reminders: Reminder[] = []): Schedule {
   return {
     publications,
+    reminders,
     list: { channels: [], profiles: [], threads_redirect: false },
     from,
   };
@@ -73,28 +88,32 @@ describe("loadSchedule", () => {
   const old = "2026-12-01T10:00:00Z";
   const unknown = publication("pub_1", "outcome_unknown", old);
   const settled = publication("pub_1", "failed", old);
+  const late = reminder("rem_1", old);
 
   test("keeps what it has shown unfinished once that leaves API's list", async () => {
     const waited = new Map([["pub_9", "org_b"]]);
     const before = serve({
       [`${ORG_A}/publications`]: page(unknown, publication("pub_2", "published", old)),
       [`${ORG_A}/channels`]: list,
+      [`${ORG_A}/reminders`]: { reminders: [], next_cursor: null },
     });
     await loadSchedule(before.api, "org_a", from, waited);
     assert.deepEqual(before.requests, [
       `${ORG_A}/publications?history_from=2026-12-22T00%3A00%3A00.000Z`,
       `${ORG_A}/channels`,
+      `${ORG_A}/reminders`,
     ]);
 
     // Nothing is asked about one that was finished, or another organization's.
     const after = serve({
       [`${ORG_A}/publications`]: page(),
       [`${ORG_A}/channels`]: list,
+      [`${ORG_A}/reminders`]: { reminders: [late], next_cursor: null },
       [`${ORG_A}/publications/pub_1`]: settled,
     });
     const loaded = await loadSchedule(after.api, "org_a", from, waited);
-    assert.deepEqual(loaded, { publications: [settled], list, from });
-    assert.equal(after.requests.length, 3);
+    assert.deepEqual(loaded, { publications: [settled], reminders: [late], list, from });
+    assert.equal(after.requests.length, 4);
   });
 });
 
@@ -148,20 +167,23 @@ describe("answered", () => {
 
 describe("byProgress", () => {
   test("puts what is unfinished first, soonest first, and the rest latest first", () => {
-    const { unfinished, finished } = byProgress([
-      publication("pub_1", "published", "2026-12-27T10:00:00Z"),
-      publication("pub_2", "scheduled", "2027-01-15T10:00:00Z"),
-      publication("pub_3", "failed", "2026-12-28T10:00:00Z", "org_b"),
-      publication("pub_4", "awaiting_approval", "2026-12-28T09:00:00Z", "org_b"),
-      publication("pub_5", "scheduled", "2026-12-30T10:00:00Z", "org_b"),
-      publication("pub_6", "cancelled", "2026-12-26T10:00:00Z"),
-      publication("pub_7", "publishing", "2026-12-29T10:00:00Z"),
-      publication("pub_8", "outcome_unknown", "2026-12-01T10:00:00Z"),
-      publication("pub_9", "preparing", "2026-12-29T10:01:00Z"),
-    ]);
+    const { unfinished, finished } = byProgress(
+      [
+        publication("pub_1", "published", "2026-12-27T10:00:00Z"),
+        publication("pub_2", "scheduled", "2027-01-15T10:00:00Z"),
+        publication("pub_3", "failed", "2026-12-28T10:00:00Z", "org_b"),
+        publication("pub_4", "awaiting_approval", "2026-12-28T09:00:00Z", "org_b"),
+        publication("pub_5", "scheduled", "2026-12-30T10:00:00Z", "org_b"),
+        publication("pub_6", "cancelled", "2026-12-26T10:00:00Z"),
+        publication("pub_7", "publishing", "2026-12-29T10:00:00Z"),
+        publication("pub_8", "outcome_unknown", "2026-12-01T10:00:00Z"),
+        publication("pub_9", "preparing", "2026-12-29T10:01:00Z"),
+      ],
+      [reminder("rem_1", "2026-12-01T09:00:00Z"), reminder("rem_2", "2026-12-31T10:00:00Z")],
+    );
     assert.deepEqual(
       unfinished.map(({ id }) => id),
-      ["pub_8", "pub_4", "pub_7", "pub_9", "pub_5", "pub_2"],
+      ["rem_1", "pub_8", "pub_4", "pub_7", "pub_9", "pub_5", "rem_2", "pub_2"],
     );
     assert.deepEqual(
       finished.map(({ id }) => id),
@@ -184,6 +206,18 @@ describe("narrowed", () => {
     assert.deepEqual(ids([support, other], "", ""), ["pub_1", "pub_2", "pub_3"]);
     assert.deepEqual(ids([support, other], "org_a", ""), ["pub_1", "pub_2"]);
     assert.deepEqual(ids([support, other], "org_a", "prof_1"), ["pub_2"]);
+  });
+
+  test("shows a reminder under any profile, but only in its organization", () => {
+    const due = reminder("rem_1", "2026-12-01T09:00:00Z");
+    const parts = remindersChanged([support, other], "org_a", () => [due], 5);
+    assert.deepEqual(
+      parts.map(({ seen }) => seen),
+      [5, 1],
+    );
+    assert.deepEqual(narrowed(parts, "org_a", "prof_1").reminders, [due]);
+    assert.deepEqual(narrowed(parts, "", "").reminders, [due]);
+    assert.deepEqual(narrowed(parts, "org_b", "").reminders, []);
   });
 
   test("chooses the only organization, so its profiles can be chosen", () => {

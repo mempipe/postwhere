@@ -24,14 +24,18 @@ import {
   problemOf,
   publicationRequest,
   recordRequest,
+  reminderEdit,
   retryRequest,
   schedulerWarning,
   submitLabel,
+  withPlace,
   withProfile,
   type Draft,
   type ManualRecord,
   type Page,
+  type Place,
   type Publication,
+  type Reminder,
   type SavedDraft,
   type Sent,
 } from "./publishing.ts";
@@ -95,15 +99,15 @@ describe("Submitter", () => {
     const first = submitter.submit(request);
     const second = submitter.submit(request);
     assert.equal(calls.length, 1);
-    answer({ kind: "created", publications: [created] });
-    assert.deepEqual(await first, { kind: "created", publications: [created] });
+    answer({ kind: "created", publications: [created], reminders: [] });
+    assert.deepEqual(await first, { kind: "created", publications: [created], reminders: [] });
     assert.equal(await second, null);
   });
 
   test("an unconfirmed submission is sent again with its key and its first request", async () => {
     const { calls, send } = recorder([
       { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "created", publications: [created] },
+      { kind: "created", publications: [created], reminders: [] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -117,7 +121,7 @@ describe("Submitter", () => {
   test("a refused submission created nothing, so the next one takes a new key", async () => {
     const { calls, send } = recorder([
       { kind: "refused", status: 422, code: "invalid_body" },
-      { kind: "created", publications: [created] },
+      { kind: "created", publications: [created], reminders: [] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -130,7 +134,7 @@ describe("Submitter", () => {
     const { calls, send } = recorder([
       { kind: "unconfirmed", reason: "Failed to fetch" },
       { kind: "refused", status: 401, code: "unauthorized" },
-      { kind: "created", publications: [created] },
+      { kind: "created", publications: [created], reminders: [] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -143,8 +147,8 @@ describe("Submitter", () => {
 
   test("a created publication ends its key, so the next submission is a new publication", async () => {
     const { calls, send } = recorder([
-      { kind: "created", publications: [created] },
-      { kind: "created", publications: [created] },
+      { kind: "created", publications: [created], reminders: [] },
+      { kind: "created", publications: [created], reminders: [] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -155,7 +159,7 @@ describe("Submitter", () => {
   test("discarding an unconfirmed submission lets the next one start over", async () => {
     const { calls, send } = recorder([
       { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "created", publications: [created] },
+      { kind: "created", publications: [created], reminders: [] },
     ]);
     const submitter = new Submitter(send);
     await submitter.submit(request);
@@ -228,6 +232,28 @@ describe("chronological", () => {
     assert.deepEqual(
       list.map((item) => item.id),
       ["pub_02", "rec_01", "pub_01"],
+    );
+  });
+
+  test("places a reminder by its planned time", () => {
+    const reminder: Reminder = {
+      id: "rem_01",
+      organization_id: "org_01",
+      network: "Reddit",
+      account: "u/acme",
+      body: "Hello",
+      planned_at: "2026-11-19T10:00:00Z",
+      state: "waiting",
+      revision: 1,
+    };
+    const list = chronological([
+      reminder,
+      publication({ id: "pub_01", planned_at: "2026-11-18T10:00:00Z" }),
+      publication({ id: "pub_02", planned_at: "2026-11-20T10:00:00Z" }),
+    ]);
+    assert.deepEqual(
+      list.map((item) => item.id),
+      ["pub_02", "rem_01", "pub_01"],
     );
   });
 });
@@ -504,6 +530,8 @@ describe("publicationRequest", () => {
     timing: { when: "now", local: "" },
     bodies: {},
     timings: {},
+    byHand: false,
+    places: [],
   };
   const later = (local: string) => ({ when: "later" as const, local });
 
@@ -577,6 +605,124 @@ describe("publicationRequest", () => {
       problem({ timings: { chn_help: later("") } }) ?? "",
       /^@help on Threads: Choose a date/,
     );
+  });
+});
+
+describe("posts to publish by hand", () => {
+  const now = new Date("2026-11-18T12:00:00Z");
+  const help = { id: "chn_help", name: "@help on Threads" };
+  const reddit: Place = { id: "place-1", network: "Reddit", account: "u/acme" };
+  const tiktok: Place = { id: "place-2", network: "TikTok", account: "@acme" };
+  const later = (local: string) => ({ when: "later" as const, local });
+  const draft: Draft = {
+    picked: [],
+    body: "News",
+    timing: later("2026-11-19T09:00"),
+    bodies: { "place-1": "Hello, r/acme" },
+    timings: { "place-2": { when: "now", local: "" } },
+    byHand: true,
+    places: [reddit, tiktok],
+  };
+  const planned_at = "2026-11-19T14:00:00.000Z";
+
+  test("follow the shared text and time until they have their own", () => {
+    assert.deepEqual(publicationRequest(draft, [help], now), {
+      request: {
+        body: "News",
+        publications: [{ channel_id: "chn_help", planned_at }],
+        reminders: [
+          { network: "Reddit", account: "u/acme", body: "Hello, r/acme", planned_at },
+          { network: "TikTok", account: "@acme" },
+        ],
+      },
+    });
+  });
+
+  test("need no channel, and are left out while unticked", () => {
+    const alone = publicationRequest(draft, [], now);
+    assert.ok("request" in alone);
+    assert.deepEqual(alone.request.publications, []);
+    const unticked = { ...draft, byHand: false };
+    assert.deepEqual(publicationRequest(unticked, [help], now), {
+      request: { body: "News", publications: [{ channel_id: "chn_help", planned_at }] },
+    });
+    assert.ok("problem" in publicationRequest(unticked, [], now));
+  });
+
+  test("say what is missing, and for which place", () => {
+    const problem = (changed: Partial<Draft>) => {
+      const read = publicationRequest({ ...draft, ...changed }, [help], now);
+      return "problem" in read ? read.problem : "";
+    };
+    assert.match(problem({ places: [{ ...reddit, network: " " }] }), /which network/);
+    assert.match(problem({ places: [{ ...reddit, account: "" }] }), /which account/);
+    assert.match(problem({ bodies: { "place-1": " " } }), /^u\/acme on Reddit: Write some text/);
+    assert.match(problem({ timings: { "place-2": later("") } }), /^@acme on TikTok: Choose a date/);
+  });
+
+  test("come back with a saved draft, even half filled in", () => {
+    const half = { ...draft, places: [{ ...reddit, account: "" }, tiktok] };
+    const read = draftRequest(half, []);
+    assert.ok("request" in read);
+    assert.deepEqual(read.request.channels, []);
+    assert.deepEqual(read.request.reminders, [
+      { network: "Reddit", account: "", body: "Hello, r/acme", timing: null },
+      {
+        network: "TikTok",
+        account: "@acme",
+        body: null,
+        timing: { when: "now", planned_at: null },
+      },
+    ]);
+    assert.deepEqual(openDraft(read.request), {
+      ...half,
+      timing: { ...draft.timing, exact: planned_at },
+    });
+    const unticked = draftRequest({ ...draft, byHand: false }, []);
+    assert.ok("request" in unticked);
+    assert.deepEqual([unticked.request.channels, unticked.request.reminders], [[], []]);
+    assert.match(
+      describeDraft(read.request, ["@help on Threads"]),
+      /^@help on Threads, Reddit by hand, @acme on TikTok by hand · each at its own time$/,
+    );
+  });
+
+  test("never share an id, so one place's text cannot pass to another", () => {
+    const [, second] = withPlace(withPlace([]));
+    assert.deepEqual(second, { id: "place-2", network: "", account: "" });
+    assert.equal(withPlace([second])[1].id, "place-3");
+  });
+
+  test("are named on the button", () => {
+    const timing = { timing: draft.timing, timings: {} };
+    assert.equal(submitLabel(timing, [], [reddit]), "Add reminder");
+    assert.equal(submitLabel(timing, [], [reddit, tiktok]), "Add 2 reminders");
+    assert.equal(submitLabel(timing, [help], [reddit]), "Schedule, and add reminder");
+  });
+});
+
+describe("reminderEdit", () => {
+  const now = new Date("2026-11-18T12:00:00Z");
+
+  test("sends only what the member touched, so a late reminder's text can change", () => {
+    assert.deepEqual(reminderEdit({}, now), { edit: null });
+    assert.deepEqual(reminderEdit({ body: "Shorter" }, now), { edit: { body: "Shorter" } });
+    assert.deepEqual(
+      reminderEdit({ network: "X", account: "@acme", local: "2026-11-19T09:00" }, now),
+      { edit: { network: "X", account: "@acme", planned_at: "2026-11-19T14:00:00.000Z" } },
+    );
+  });
+
+  test("says what cannot be saved", () => {
+    for (const [touched, problem] of [
+      [{ network: " " }, /which network/],
+      [{ account: "" }, /which account/],
+      [{ body: " " }, /^Write some text/],
+      [{ local: "2026-11-17T09:00" }, /^That time has passed/],
+    ] as const) {
+      const read = reminderEdit(touched, now);
+      assert.match("problem" in read ? read.problem : "", problem);
+    }
   });
 });
 
@@ -746,6 +892,7 @@ function savedDraft(fields: Partial<SavedDraft> = {}): SavedDraft {
     body: "News",
     timing: { when: "now", planned_at: null },
     channels: [],
+    reminders: [],
     revision: 1,
     ...fields,
   };
@@ -760,11 +907,18 @@ describe("draftRequest", () => {
     timing: { when: "now", local: "" },
     bodies: {},
     timings: {},
+    byHand: false,
+    places: [],
   };
 
   test("saves text alone", () => {
     assert.deepEqual(draftRequest({ ...draft, picked: [] }, []), {
-      request: { body: "News", timing: { when: "now", planned_at: null }, channels: [] },
+      request: {
+        body: "News",
+        timing: { when: "now", planned_at: null },
+        channels: [],
+        reminders: [],
+      },
     });
   });
 
@@ -788,6 +942,7 @@ describe("draftRequest", () => {
             timing: { when: "now", planned_at: null },
           },
         ],
+        reminders: [],
       },
     });
   });
@@ -841,6 +996,8 @@ describe("draftRequest", () => {
       timing: { when: "later", local: "" },
       bodies: { chn_help: "Shorter" },
       timings: { chn_news: { when: "later", local: "2026-11-19T09:00" } },
+      byHand: false,
+      places: [],
     };
     const read = draftRequest(written, [help, news]);
     assert.ok("request" in read);
@@ -856,12 +1013,12 @@ describe("draftRequest", () => {
     const planned_at = "2027-11-07T06:30:00Z";
     const timing = { when: "later" as const, planned_at };
     const channels = [{ channel_id: "chn_help", chosen: true, body: null, timing }];
-    const opened = openDraft({ body: "News", timing, channels });
+    const opened = openDraft({ body: "News", timing, channels, reminders: [] });
     assert.equal(opened.timing.local, "2027-11-07T01:30");
 
     const read = draftRequest(opened, [help]);
     assert.ok("request" in read);
-    assert.deepEqual(read.request, { body: "News", timing, channels });
+    assert.deepEqual(read.request, { body: "News", timing, channels, reminders: [] });
     const sent = publicationRequest(opened, [help, news], new Date("2026-11-18T12:00:00Z"));
     assert.ok("request" in sent);
     for (const publication of sent.request.publications) {

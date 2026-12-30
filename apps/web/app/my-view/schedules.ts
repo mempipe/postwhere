@@ -1,6 +1,14 @@
 import type { Answer, ApiRequest } from "../api.ts";
 import type { ChannelList, Profile } from "../channels.tsx";
-import { chronological, loadThrough, merged, type Page, type Publication } from "../publishing.ts";
+import {
+  chronological,
+  loadAll,
+  loadThrough,
+  merged,
+  type Page,
+  type Publication,
+  type Reminder,
+} from "../publishing.ts";
 
 export interface Organization {
   id: string;
@@ -9,6 +17,8 @@ export interface Organization {
 
 export interface Schedule {
   publications: Publication[];
+  /** Those a person still has to publish by hand. */
+  reminders: Reminder[];
   list: ChannelList;
   /** Finished publications planned before this are left out. */
   from: Date;
@@ -41,13 +51,20 @@ export async function loadSchedule(
   waited: Map<string, string>,
 ): Promise<Schedule> {
   const path = `/v1/orgs/${organizationId}`;
-  const [{ publications }, list] = await Promise.all([
+  const [{ publications }, list, reminders] = await Promise.all([
     loadThrough((cursor) => {
       const query = new URLSearchParams({ history_from: from.toISOString() });
       if (cursor) query.set("cursor", cursor);
       return api<Page>(`${path}/publications?${query}`);
     }, null),
     api<ChannelList>(`${path}/channels`),
+    loadAll(async (cursor) => {
+      const { reminders: items, next_cursor } = await api<{
+        reminders: Reminder[];
+        next_cursor: string | null;
+      }>(`${path}/reminders${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+      return { items, next_cursor };
+    }),
   ]);
   for (const publication of publications) {
     if (!isFinished(publication)) waited.set(publication.id, organizationId);
@@ -58,7 +75,7 @@ export async function loadSchedule(
       .filter(([id, owner]) => owner === organizationId && !ids.has(id))
       .map(([id]) => api<Publication>(`${path}/publications/${id}`)),
   );
-  return { publications: [...publications, ...settled], list, from };
+  return { publications: [...publications, ...settled], reminders, list, from };
 }
 
 /**
@@ -106,15 +123,40 @@ export function changed(parts: Part[], publication: Publication, request: number
   );
 }
 
+/** The parts after an action changed one organization's reminders. */
+export function remindersChanged(
+  parts: Part[],
+  organizationId: string,
+  update: (reminders: Reminder[]) => Reminder[],
+  request: number,
+): Part[] {
+  return parts.map((part) =>
+    part.schedule && part.organization.id === organizationId
+      ? {
+          ...part,
+          seen: request,
+          schedule: { ...part.schedule, reminders: update(part.schedule.reminders) },
+        }
+      : part,
+  );
+}
+
 /**
  * The parts of one organization, and of one of its profiles. The only
- * organization is always chosen. A choice that is gone narrows nothing.
+ * organization is always chosen. A choice that is gone narrows nothing. A
+ * reminder is in no profile, so none is left out by one, per 00020 D6.
  */
 export function narrowed(
   parts: Part[],
   organizationId: string,
   profileId: string,
-): { chosen?: Part; profile?: Profile; shown: Part[]; publications: Publication[] } {
+): {
+  chosen?: Part;
+  profile?: Profile;
+  shown: Part[];
+  publications: Publication[];
+  reminders: Reminder[];
+} {
   const chosen =
     parts.length === 1 ? parts[0] : parts.find((part) => part.organization.id === organizationId);
   const profile = chosen?.schedule?.list.profiles.find(({ id }) => id === profileId);
@@ -127,18 +169,25 @@ export function narrowed(
     publications: profile
       ? publications.filter(({ channel_id }) => profile.channel_ids.includes(channel_id))
       : publications,
+    reminders: shown.flatMap((part) => part.schedule?.reminders ?? []),
   };
 }
 
-/** Unfinished publications, soonest first, and finished ones, latest first, per 00018 D3. */
-export function byProgress(publications: Publication[]): {
-  unfinished: Publication[];
+/**
+ * What is unfinished, soonest first, and the finished publications, latest
+ * first, per 00018 D3. A reminder is unfinished for as long as it is listed.
+ */
+export function byProgress(
+  publications: Publication[],
+  reminders: Reminder[],
+): {
+  unfinished: (Publication | Reminder)[];
   finished: Publication[];
 } {
-  const latestFirst = chronological(publications);
+  const waiting = publications.filter((publication) => !isFinished(publication));
   return {
-    unfinished: latestFirst.filter((publication) => !isFinished(publication)).reverse(),
-    finished: latestFirst.filter(isFinished),
+    unfinished: chronological([...waiting, ...reminders]).reverse(),
+    finished: chronological(publications.filter(isFinished)),
   };
 }
 
