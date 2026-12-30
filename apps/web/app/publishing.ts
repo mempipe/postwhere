@@ -239,7 +239,7 @@ export interface DraftRequest {
   }[];
 }
 
-/** Content with no publication yet, and what is planned for it. */
+/** Content with no publication or reminder yet, and what is planned for it. */
 export interface SavedDraft extends DraftRequest {
   content_id: string;
   /** Differs after every save, per 00017 D4. */

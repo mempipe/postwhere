@@ -25,20 +25,21 @@ Run on macOS, Darwin 27.
 
 ### Browser
 
-`pnpm dev` ran from a separate copy of the checkout with its own data. Scripts drove headless Chrome, with 43 checks. An owner and a teammate shared one organization, and the owner had a second one. The channel was a row inserted into the database with no stored access, so nothing could be sent.
+`pnpm dev` ran from a separate copy of the checkout with its own data. Scripts drove headless Chrome, with 58 checks. An owner and a teammate shared one organization, and the owner had a second one. The channel was a row inserted into the database with no stored access, so nothing could be sent.
 
 - **Plan.** With no channel connected, a post by hand could be planned alone. With one, a single request scheduled the publication and two reminders, one with its own text and time. A blank network was refused before anything was sent.
-- **Draft.** A draft with two places came back whole after a reload, and left the list once it was published.
-- **Lost answer.** Sending again planned nothing twice. A post whose recording was not confirmed had one record, and the page said how to tell.
+- **Draft.** A draft with two places came back whole after a reload, and left the list once it was published. When a teammate planned an open draft by hand, saving it was refused, and the list showed the plan at once. A save with "By hand" unticked said that it left the places out.
+- **Lost answer.** Sending again planned nothing twice. The list showed each reminder once, and one cancelled in between did not come back. When a request to record a post was lost and a teammate had cancelled its reminder, the page sent the member to the organization's list to check.
 - **Let the time pass.** A reminder turned due without a click. It was first in My view, a month late. No publication attempt was ever made.
-- **Act.** Change, copy, cancel and record worked in place. A teammate saw a change within one refresh. When both recorded the same post, there was one record, and the second person was told why. A change to a reminder that a teammate had changed was refused, and the typed text stayed.
+- **Act.** Change, copy, cancel and record worked in place. A teammate saw a change within one refresh. When both recorded the same post, there was one record, and the second person was told why. The page also said so when a change or a cancel came after a teammate had ended the reminder. A change to a reminder that a teammate had changed was refused, and the typed text stayed.
 - **My view.** It showed reminders from both organizations, under any profile, and one was finished there.
-- **The log** named who planned, changed, cancelled and recorded each post.
+- **The log** named who planned, changed, cancelled and recorded each post. It showed the whole text of a cancelled one.
 - **Failure.** When reminders could not load, both pages said so. The organization's page still showed the rest.
 - "Record a post" on its own still works, because its form now serves both.
 - Both schedules and the activity page fit 380 px. The console showed no error beyond the refusals and lost answers the scripts caused.
 
 ### Not verified
 
+- What the page shows after a repeated request, a lost answer or a teammate's action, by an automated test. Web has no component tests, so only the browser checks cover it. If these pages grow, add one for a repeated batch request.
 - A screen reader.
 - The lists with thousands of reminders. Web loads them all, 100 to a request, on every refresh.

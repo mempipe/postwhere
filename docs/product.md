@@ -21,7 +21,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 ## Decided
 
-**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). A draft comes before all of these, and is content with no publication yet ([00017 D1](pipelines/00017-find-drafts/spec.md)). Results after delivery are a proposed product stage.
+**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). A draft comes before all of these, and is content with no publication yet ([00017 D1](pipelines/00017-find-drafts/spec.md)). Content that is planned to be published by hand is no longer a draft either (proposed in [00020 D3](pipelines/00020-manual-reminders/spec.md)). Results after delivery are a proposed product stage.
 
 **Ownership.** An organization owns its records and controls access. A channel links one external account to one organization. A person can belong to several organizations. Each request acts in one organization ([00002 D6 and D7](pipelines/00002-publication-contract/spec.md)).
 

@@ -320,7 +320,8 @@ function Entry({
               {field === "remote_url" ? (
                 <PostLink url={value} />
               ) : (
-                <p className={`body ${current ? "clamped" : ""}`}>{value}</p>
+                // Only a publication has a History, which shows the whole text.
+                <p className={`body ${publication ? "clamped" : ""}`}>{value}</p>
               )}
             </div>
           ))}

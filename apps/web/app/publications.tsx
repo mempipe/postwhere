@@ -237,9 +237,10 @@ export function Publications({
           drafts={drafts}
           onCreated={(publications, planned) => {
             show(publications);
-            if (planned.length) reminders.change((items) => [...planned, ...items]);
+            // A repeated request can answer reminders that are listed already, or have ended.
+            if (planned.length) refreshReminders();
           }}
-          refresh={refresh}
+          refresh={refreshHistory}
         />
       )}
       <h3>Chronological list</h3>
@@ -283,9 +284,7 @@ export function Publications({
                 reminder={entry}
                 change={reminders.change}
                 say={setSaid}
-                onRecorded={(record) =>
-                  records.change((items) => (record ? [record, ...items] : items))
-                }
+                onRecorded={refreshRecords}
               />
             ) : (
               <PublicationItem
@@ -348,9 +347,9 @@ function Compose({
   const text = useRef<HTMLTextAreaElement>(null);
   // The saved draft being written, as it was opened or last saved.
   const [opened, setOpened] = useState<SavedDraft | null>(null);
-  // API refused the open draft, because somebody saved or published it since.
+  // API refused the open draft, because somebody saved, published or planned it since.
   const [stopped, setStopped] = useState(false);
-  // Not among the drafts, it was published.
+  // Not among the drafts, it was published or planned.
   const newest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
   // The draft as it was last saved, opened or cleared.
   const [kept, setKept] = useState(draft);
@@ -421,7 +420,12 @@ function Compose({
     if (sent.kind === "answered") {
       setOpened(sent.value);
       setKept(draft);
-      setDone("Draft saved. Nothing goes out until you publish it.");
+      const left =
+        !draft.byHand &&
+        draft.places.some(({ id, network, account }) => network || account || draft.bodies[id]);
+      setDone(
+        `Draft saved${left ? ", without the places under “By hand”, because it is not ticked" : ""}. Nothing goes out until you publish it.`,
+      );
       drafts.refresh();
     } else {
       setProblem(
@@ -716,7 +720,7 @@ function Compose({
             <p>
               {newest
                 ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
-                : "A publication was already made from this draft. Check the list below before you publish this text again."}
+                : "This draft was already published, or planned for someone to publish by hand. Check the list below before you use this text again."}
             </p>
             <div className="row">
               {newest && (

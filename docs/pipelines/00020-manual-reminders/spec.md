@@ -49,9 +49,9 @@ Proposed: awaiting operator approval.
 
 A draft's plan gains `reminders`: each place's network, account, and its own text and time if it has them. Either name may be blank until the writer publishes, like a time that is not chosen yet under [00017 D3](../00017-find-drafts/spec.md).
 
-Content with a reminder is no longer a draft, as content with a publication is not. It leaves the list, and [00017 D4](../00017-find-drafts/spec.md)'s check refuses to save or publish it again.
+This extends [00017 D1](../00017-find-drafts/spec.md), which defines a draft as content with no publication. Content with a reminder is no longer a draft either. It leaves the list, and [00017 D4](../00017-find-drafts/spec.md)'s check refuses to save or publish it again.
 
-A place that is unticked is not saved. An unticked channel keeps its own text there because the channel is still offered. A place is only what was typed.
+A place that is unticked is not saved. An unticked channel keeps its own text there because the channel is still offered. A place is only what was typed. The page says so when a save leaves places out.
 
 ### D4 — Recording the live post finishes the reminder
 
@@ -84,7 +84,7 @@ The operator chose on 2026-12-30 that My view shows them. [00019 D3](../00019-ma
 - **The organization's list.** Reminders are in it by their time, latest first, per [00011 D3](../00011-web-publishing-one-account/spec.md). A late one would sink below later posts, so the page says above the list how many are due and links to My view.
 - **Refreshing.** Both pages refresh every 10 seconds while a reminder waits, as they do for a scheduled post. A reminder then turns due, or goes when a teammate finishes it, without a click.
 
-Tolerated: if a teammate ends a reminder while someone is typing in its card, the card goes with what they typed. The live post can still be recorded with "Record a post".
+Tolerated: if a teammate ends a reminder while someone is typing in its card, the card goes with what they typed. If they had just tried to save it, the page says why nothing was saved. The live post can still be recorded with "Record a post".
 
 ### D7 — The activity log covers reminders
 

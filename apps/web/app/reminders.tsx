@@ -11,7 +11,6 @@ import {
   placeName,
   problemOf,
   reminderEdit,
-  type ManualRecord,
   type Reminder,
   type ReminderEdit,
 } from "./publishing";
@@ -26,12 +25,6 @@ interface Props {
   say: (said: string | null) => void;
 }
 
-const ENDED =
-  "That reminder was already finished or cancelled, so nothing was recorded. If your post is not in the organization's list, use “Record a post” there.";
-
-const UNCONFIRMED =
-  "Postwhere did not confirm that the post was recorded. If its reminder is gone, it was.";
-
 /** A post that a person still has to publish by hand, per 00020 D6. */
 export function ReminderItem({
   organizationId,
@@ -43,8 +36,8 @@ export function ReminderItem({
 }: Props & {
   /** Given where a list holds several organizations. */
   organizationName?: string;
-  /** Null when API did not confirm the record, so it may be there. */
-  onRecorded?: (record: ManualRecord | null) => void;
+  /** Loads the records again. Not every call means that there is a new one. */
+  onRecorded?: () => void;
 }) {
   const api = useApi();
   const [open, setOpen] = useState<"record" | "change" | "cancel" | null>(null);
@@ -52,6 +45,7 @@ export function ReminderItem({
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const due = isDue(reminder, new Date());
+  const list = organizationName ? `${organizationName}'s own list` : "the list below";
   const without = (reminders: Reminder[]) => reminders.filter(({ id }) => id !== reminder.id);
 
   function show(next: typeof open) {
@@ -87,7 +81,13 @@ export function ReminderItem({
       );
       if (value.state === "cancelled") say(`Cancelled the reminder for ${placeName(value)}.`);
     } else {
-      setProblem(problemOf(sent));
+      if (sent.kind === "refused" && sent.code === "state_conflict") {
+        say(
+          `The reminder for ${placeName(reminder)} was already changed, finished or cancelled, so nothing was saved. The organization's activity page says who did it.`,
+        );
+      } else {
+        setProblem(problemOf(sent));
+      }
       change((reminders) => reminders);
     }
   }
@@ -122,15 +122,19 @@ export function ReminderItem({
           onRecorded={(record) => {
             change(without);
             say(recorded(record));
-            onRecorded?.(record);
+            onRecorded?.();
           }}
           onUnconfirmed={async () => {
-            say(UNCONFIRMED);
+            say(
+              `Postwhere did not confirm that the post was recorded. Look for it in ${list}. If it is not there, record it again. If its reminder is gone too, use “Record a post” there.`,
+            );
             change((reminders) => reminders);
-            onRecorded?.(null);
+            onRecorded?.();
           }}
           onEnded={() => {
-            say(ENDED);
+            say(
+              `That reminder was already finished or cancelled, so nothing was recorded. If your post is not in ${list}, use “Record a post” there.`,
+            );
             change(without);
           }}
           close={() => show(null)}
