@@ -6,8 +6,6 @@ The intent has no open questions.
 
 ### D1 — A reminder is its own row, never a publication
 
-Proposed: awaiting operator approval.
-
 A **reminder** is a post that a person plans to publish outside Postwhere. It holds the network, the account, the text and the time. It is `waiting` until a member finishes or cancels it, and then `done` or `cancelled`.
 
 It has its own table, for the reasons [00019 D1](../00019-manual-records/spec.md) gives for records. A publication needs a channel from the fixed list, and Worker acts on it when its time comes. A reminder has no channel, attempt or outcome, and Worker never reads it, so its time can pass without anything being sent. [00002 D1, D3 and D8](../00002-publication-contract/spec.md) stay as they are.
@@ -45,8 +43,6 @@ Either list may be empty, but not both, so a post that only a person publishes n
 
 ### D3 — A draft keeps the places too
 
-Proposed: awaiting operator approval.
-
 A draft's plan gains `reminders`: each place's network, account, and its own text and time if it has them. Either name may be blank until the writer publishes, like a time that is not chosen yet under [00017 D3](../00017-find-drafts/spec.md).
 
 This extends [00017 D1](../00017-find-drafts/spec.md), which defines a draft as content with no publication. Content with a reminder is no longer a draft either. It leaves the list, and [00017 D4](../00017-find-drafts/spec.md)'s check refuses to save or publish it again.
@@ -54,8 +50,6 @@ This extends [00017 D1](../00017-find-drafts/spec.md), which defines a draft as 
 A place that is unticked is not saved. An unticked channel keeps its own text there because the channel is still offered. A place is only what was typed. The page says so when a save leaves places out.
 
 ### D4 — Recording the live post finishes the reminder
-
-Proposed: awaiting operator approval.
 
 `POST …/manual-records` takes an optional `reminder_id`. In one transaction, it marks that reminder `done` and creates the record. The record is then in the organization's list, as [00019 D3](../00019-manual-records/spec.md) describes, and the reminder is not. The team sees the result once.
 
@@ -67,15 +61,11 @@ Proposed: awaiting operator approval.
 
 ### D5 — Members only
 
-Proposed: awaiting operator approval.
-
 Any member plans, lists, changes, finishes and cancels reminders, whatever their role, as with all publication work ([00012 D2](../00012-team-members/spec.md)). An API key gets 403 `forbidden` for each. [00010 D4](../00010-agent-access/spec.md) gives an agent nothing beyond publications, and a reminder made by an agent would put text in front of a person as if a member had approved it.
 
 A reminder has no assignee. Anyone who sees it can publish it. Assigning work is task management, which the intent leaves out.
 
 ### D6 — Reminders are in both schedules, and a late one stays first
-
-Proposed: awaiting operator approval.
 
 The operator chose on 2026-12-30 that My view shows them. [00019 D3](../00019-manual-records/spec.md) left that to this pipeline.
 
@@ -87,8 +77,6 @@ The operator chose on 2026-12-30 that My view shows them. [00019 D3](../00019-ma
 Tolerated: if a teammate ends a reminder while someone is typing in its card, the card goes with what they typed. If they had just tried to save it, the page says why nothing was saved. The live post can still be recorded with "Record a post".
 
 ### D7 — The activity log covers reminders
-
-Proposed: awaiting operator approval.
 
 [00010 D9](../00010-agent-access/spec.md) binds this pipeline to log every action on a record. Planning, changing and cancelling a reminder are logged the same way, with `reminder_id` in the row. An ended reminder is in no list, so without the log nobody could see who cancelled it or what it said.
 

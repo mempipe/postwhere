@@ -9,7 +9,7 @@ One PR, for #99.
 3. Web: "By hand" in the composer, the reminder's card on both pages, and the activity page. Done.
 4. README and product page. Done.
 5. Check each part of the outcome in a browser against `pnpm dev`. Done.
-6. The operator approves D1 and D3 to D7.
+6. The operator approves D1 and D3 to D7. Done on 2026-12-30.
 
 ## Verification
 
