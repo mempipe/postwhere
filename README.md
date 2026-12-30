@@ -218,10 +218,11 @@ claude mcp add postwhere \
   -- node "$PWD/apps/mcp/src/server.ts"
 ```
 
-Run it from this checkout, so `$PWD` names it. The server runs on the Node version pinned in `.prototools`, which runs its TypeScript directly. Claude Code adds it for this checkout only. To use it from every project, add `-s user` after `claude mcp add`. The agent gets four tools:
+Run it from this checkout, so `$PWD` names it. The server runs on the Node version pinned in `.prototools`, which runs its TypeScript directly. Claude Code adds it for this checkout only. To use it from every project, add `-s user` after `claude mcp add`. The agent gets five tools:
 
 - `list_channels`: the organization's channels, whether each can publish, and the profiles that group them.
-- `create_publication`: one post to one channel, now or at a set time. It waits for a member's approval in Web, like any publication made with a key. The agent must send its own `idempotency_key`, and the same one when it repeats the call, so a retry never creates a second publication.
+- `create_publication`: one post to one channel, now or at a set time. It waits for a member's approval in Web, like any publication made with a key. The agent must send its own `idempotency_key`, and the same one when it repeats the call, so a retry never creates a second publication. It can carry tags.
+- `list_tags`: the tags in use in the organization, so the agent picks a name that exists.
 - `list_publications` and `get_publication`: each publication's state, and its attempts with the reason any attempt failed.
 
 Revoking the key in Web stops the agent at its next call, because API checks the key on every request. The key stays in the list, marked as revoked, so the activity log can still name the agent.

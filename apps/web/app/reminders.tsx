@@ -15,6 +15,7 @@ import {
   type ReminderEdit,
 } from "./publishing";
 import { NetworkInput, RecordForm, recorded } from "./records";
+import { ContentTags, type OnTagged } from "./tags";
 
 interface Props {
   organizationId: string;
@@ -33,11 +34,16 @@ export function ReminderItem({
   change,
   say,
   loadRecords,
+  known,
+  onTagged,
 }: Props & {
   /** Given where a list holds several organizations. */
   organizationName?: string;
   /** Given where the organization's records are listed too. */
   loadRecords?: () => Promise<unknown>;
+  known?: string[];
+  /** Given where its tags can be changed. */
+  onTagged?: OnTagged;
 }) {
   const api = useApi();
   const [open, setOpen] = useState<"record" | "change" | "cancel" | null>(null);
@@ -109,6 +115,7 @@ export function ReminderItem({
         </span>
       </div>
       <p className="body">{reminder.body}</p>
+      <ContentTags {...{ organizationId, known, onTagged }} item={reminder} />
       {open !== "record" && (
         <p className="muted">
           Postwhere does not send this. Publish it yourself, then record the post here.
@@ -117,7 +124,11 @@ export function ReminderItem({
       {open === "record" && (
         <RecordForm
           organizationId={organizationId}
-          initial={reminder}
+          initial={{
+            network: reminder.network,
+            account: reminder.account,
+            body: reminder.body,
+          }}
           reminderId={reminder.id}
           onRecorded={(record) => {
             change(without);

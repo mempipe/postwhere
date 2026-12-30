@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
@@ -21,6 +29,7 @@ import {
   editRequest,
   fixFor,
   formatTime,
+  hasTag,
   canStillGoOut,
   isDue,
   loadThrough,
@@ -45,6 +54,7 @@ import {
   type SavedDraft,
   type Scheduler,
   type Timing,
+  retagged,
   retryRequest,
   schedulerWarning,
   sendCreate,
@@ -53,6 +63,7 @@ import {
 } from "./publishing";
 import { NetworkInput, RecordItem, RecordPost } from "./records";
 import { ReminderItem } from "./reminders";
+import { ContentTags, TagFields, TagFilter, type OnTagged } from "./tags";
 import { useWholeList, type WholeList } from "./whole-list";
 
 // Worker looks for due work every 5 seconds, so a publication sent now shows
@@ -115,6 +126,12 @@ export function Publications({
   const changes = useRef(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [scheduler, setScheduler] = useState<Scheduler | null>(null);
+  // The organization's tags, and the one the page is narrowed to. The ref lets
+  // a refresh that is running read a new choice.
+  const [known, setKnown] = useState<string[]>([]);
+  const [tag, setTag] = useState("");
+  const chosenTag = useRef("");
+  const [loadedTag, setLoadedTag] = useState("");
   const drafts = useWholeList<SavedDraft>(`/v1/orgs/${organizationId}/drafts`, "drafts", "Drafts");
   const records = useWholeList<ManualRecord>(
     `/v1/orgs/${organizationId}/manual-records`,
@@ -135,7 +152,10 @@ export function Publications({
   const fetchPage = useCallback(
     (cursor: string | null) =>
       api<Page>(
-        `/v1/orgs/${organizationId}/publications${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+        `/v1/orgs/${organizationId}/publications?${new URLSearchParams({
+          ...(cursor && { cursor }),
+          ...(chosenTag.current && { tag: chosenTag.current }),
+        })}`,
       ),
     [api, organizationId],
   );
@@ -143,19 +163,22 @@ export function Publications({
   const refresh = useCallback(async () => {
     const seen = changes.current;
     try {
-      const [loaded, health] = await Promise.all([
+      const [loaded, health, { tags }] = await Promise.all([
         loadThrough(fetchPage, shownThrough.current),
         api<Scheduler>(`/v1/orgs/${organizationId}/scheduler`),
+        api<{ tags: string[] }>(`/v1/orgs/${organizationId}/tags`),
         reloadChannels(),
       ]);
-      // A create, a cancel, or "Show older" was answered while this refresh
-      // ran. Its answer may predate that change, and replacing the list with it
+      // A create, a cancel, a new tag or "Show older" was answered, or another
+      // tag chosen, while this refresh ran. Its answer may predate that change, and replacing the list with it
       // would undo the change, so load again.
       if (changes.current !== seen) {
         await refresh();
         return;
       }
       setScheduler(health);
+      setKnown(tags);
+      setLoadedTag(chosenTag.current);
       setPublications(loaded.publications);
       shownThrough.current = loaded.older;
       setOlder(loaded.older);
@@ -190,6 +213,7 @@ export function Publications({
     if (!cursor) return;
     try {
       const page = await fetchPage(cursor);
+      if (chosenTag.current !== tag) return;
       changes.current++;
       setPublications((loaded) => merged(loaded ?? [], page.publications));
       shownThrough.current = page.next_cursor;
@@ -206,14 +230,37 @@ export function Publications({
     setPublications((loaded) => merged(loaded ?? [], created));
   }
 
+  function choose(tag: string) {
+    changes.current++;
+    chosenTag.current = tag;
+    setTag(tag);
+    shownThrough.current = undefined;
+    setOlder(undefined);
+    refresh();
+  }
+
+  /** Stops narrowing when that would hide what was just made. */
+  function reveal(made: { tags: string[] }[]) {
+    if (tag && made.some(({ tags }) => !hasTag(tags, tag))) choose("");
+  }
+
+  const onTagged: OnTagged = (contentId, tags) => {
+    changes.current++;
+    setPublications((loaded) => loaded && retagged(loaded, contentId, tags));
+    records.change((items) => retagged(items, contentId, tags));
+    reminders.change((items) => retagged(items, contentId, tags));
+    refresh();
+  };
+
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
   const entries = chronological([
     ...(publications ?? []),
     ...(records.loaded ?? []),
     ...(reminders.loaded ?? []),
-  ]);
-  const loading = (!publications && !problem) || records.loading || reminders.loading;
+  ]).filter(({ tags }) => !tag || hasTag(tags, tag));
+  const loading =
+    ((!publications || loadedTag !== tag) && !problem) || records.loading || reminders.loading;
   const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
 
   return (
@@ -235,10 +282,15 @@ export function Publications({
           organizationId={organizationId}
           list={list}
           drafts={drafts}
+          known={known}
+          tag={tag}
+          filter={<TagFilter known={known} tag={tag} onChoose={choose} />}
           onCreated={(publications, planned) => {
+            reveal([...publications, ...planned]);
             show(publications);
             // A repeated request can answer reminders that are listed already, or have ended.
             if (planned.length) refreshReminders();
+            refresh();
           }}
           refresh={refreshHistory}
         />
@@ -250,7 +302,15 @@ export function Publications({
           See who did what
         </a>
       </p>
-      <RecordPost organizationId={organizationId} records={records} />
+      <RecordPost
+        organizationId={organizationId}
+        records={records}
+        known={known}
+        onRecorded={(record) => {
+          reveal([record]);
+          refresh();
+        }}
+      />
       {due > 0 && (
         <div className="notice">
           <p>
@@ -276,6 +336,8 @@ export function Publications({
                 record={entry}
                 reporter={members.find(({ userId }) => userId === entry.reported_by)?.user.name}
                 records={records}
+                known={known}
+                onTagged={onTagged}
               />
             ) : "network" in entry ? (
               <ReminderItem
@@ -285,6 +347,8 @@ export function Publications({
                 change={reminders.change}
                 say={setSaid}
                 loadRecords={refreshRecords}
+                known={known}
+                onTagged={onTagged}
               />
             ) : (
               <PublicationItem
@@ -292,6 +356,8 @@ export function Publications({
                 organizationId={organizationId}
                 publication={entry}
                 channel={handles.get(entry.channel_id)}
+                known={known}
+                onTagged={onTagged}
                 onChanged={(changed) => {
                   if (changed) show([changed]);
                   refresh();
@@ -301,7 +367,12 @@ export function Publications({
           )}
         </ul>
       ) : (
-        publications && records.loaded && reminders.loaded && <p>No publications yet.</p>
+        !loading &&
+        publications &&
+        records.loaded &&
+        reminders.loaded && (
+          <p>{tag ? `Nothing in this list is tagged “${tag}”.` : "No publications yet."}</p>
+        )
       )}
       {older && (
         <button className="ghost older" onClick={loadOlder}>
@@ -320,18 +391,27 @@ const BLANK: Draft = {
   timings: {},
   byHand: false,
   places: [],
+  tags: { names: [], typed: "" },
 };
 
 function Compose({
   organizationId,
   list: latest,
   drafts,
+  known,
+  tag,
+  filter,
   onCreated,
   refresh,
 }: {
   organizationId: string;
   list: ChannelList;
   drafts: WholeList<SavedDraft>;
+  known: string[];
+  /** The tag the page is narrowed to. */
+  tag: string;
+  /** Sits above everything it narrows. */
+  filter: ReactNode;
   onCreated: (publications: Publication[], reminders: Reminder[]) => void;
   refresh: () => void;
 }) {
@@ -430,6 +510,7 @@ function Compose({
         `Draft saved${left ? ", without the places under “By hand”, because it is not ticked" : ""}. Nothing goes out until you publish it.`,
       );
       drafts.refresh();
+      refresh();
     } else {
       setProblem(
         sent.kind === "unconfirmed" && !opened
@@ -594,6 +675,7 @@ function Compose({
               }
             />
           </label>
+          <TagFields value={draft.tags} known={known} onChange={(tags) => change({ tags })} />
           <fieldset className="stack tight">
             <legend>Channels</legend>
             {!shown.length ? (
@@ -753,8 +835,10 @@ function Compose({
           </p>
         )}
       </form>
+      {filter}
       <DraftList
         drafts={drafts}
+        tag={tag}
         list={latest}
         openId={opened?.content_id}
         unsaved={unsaved}
@@ -997,6 +1081,8 @@ export function PublicationItem({
   publication,
   channel,
   onChanged,
+  known,
+  onTagged,
 }: {
   organizationId: string;
   /** Given where a list holds several organizations. */
@@ -1004,6 +1090,9 @@ export function PublicationItem({
   publication: Publication;
   channel: Channel | undefined;
   onChanged: (publication: Publication | null) => void;
+  known?: string[];
+  /** Given where its tags can be changed. */
+  onTagged?: OnTagged;
 }) {
   const api = useApi();
   const account = channel && accountOf(channel);
@@ -1096,6 +1185,7 @@ export function PublicationItem({
         </span>
       </div>
       <p className="body">{publication.body}</p>
+      <ContentTags {...{ organizationId, known, onTagged }} item={publication} />
       {view.detail && <p className="muted">{view.detail}</p>}
       {blocked && <p className="error">{blocked}</p>}
       {(publication.state === "failed" || publication.state === "outcome_unknown") && (

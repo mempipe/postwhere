@@ -13,6 +13,7 @@ import {
   editRequest,
   fixFor,
   formatTime,
+  hasTag,
   loadAll,
   loadThrough,
   localTime,
@@ -25,9 +26,12 @@ import {
   publicationRequest,
   recordRequest,
   reminderEdit,
+  retagged,
   retryRequest,
   schedulerWarning,
   submitLabel,
+  tagChange,
+  tagsOf,
   withPlace,
   withProfile,
   type Draft,
@@ -57,12 +61,15 @@ function publication(fields: Partial<Publication> = {}): Publication {
     deadline: "2026-11-18T10:30:00Z",
     remote_id: null,
     remote_url: null,
+    tags: [],
     revision: 1,
     ...fields,
   };
 }
 
 const created = publication();
+
+const NO_TAGS = { names: [], typed: "" };
 
 describe("newIdempotencyKey", () => {
   test("holds 128 random bits in the 22 base64url characters API accepts", () => {
@@ -223,6 +230,8 @@ describe("chronological", () => {
       published_at: "2026-11-19T10:00:00Z",
       remote_url: "https://www.reddit.com/r/acme/comments/1",
       reported_by: "usr_01",
+      content_id: "cnt_01",
+      tags: [],
     };
     const list = chronological([
       record,
@@ -244,6 +253,8 @@ describe("chronological", () => {
       body: "Hello",
       planned_at: "2026-11-19T10:00:00Z",
       state: "waiting",
+      content_id: "cnt_01",
+      tags: [],
       revision: 1,
     };
     const list = chronological([
@@ -532,6 +543,7 @@ describe("publicationRequest", () => {
     timings: {},
     byHand: false,
     places: [],
+    tags: NO_TAGS,
   };
   const later = (local: string) => ({ when: "later" as const, local });
 
@@ -540,6 +552,7 @@ describe("publicationRequest", () => {
       request: {
         body: "News",
         publications: [{ channel_id: "chn_help" }, { channel_id: "chn_news" }],
+        tags: [],
       },
     });
     const planned_at = "2026-11-19T14:00:00.000Z";
@@ -552,6 +565,7 @@ describe("publicationRequest", () => {
             { channel_id: "chn_help", planned_at },
             { channel_id: "chn_news", planned_at },
           ],
+          tags: [],
         },
       },
     );
@@ -571,6 +585,7 @@ describe("publicationRequest", () => {
           { channel_id: "chn_help", body: "Shorter", planned_at: "2026-11-19T14:00:00.000Z" },
           { channel_id: "chn_news" },
         ],
+        tags: [],
       },
     });
   });
@@ -578,14 +593,14 @@ describe("publicationRequest", () => {
   test("ignores what was written for a channel no longer chosen", () => {
     const own = { ...draft, bodies: { chn_news: " " }, timings: { chn_news: later("") } };
     assert.deepEqual(publicationRequest(own, [help], now), {
-      request: { body: "News", publications: [{ channel_id: "chn_help" }] },
+      request: { body: "News", publications: [{ channel_id: "chn_help" }], tags: [] },
     });
   });
 
   test("ignores a shared time that no chosen channel uses", () => {
     const own = { ...draft, timing: later(""), timings: { chn_help: draft.timing } };
     assert.deepEqual(publicationRequest(own, [help], now), {
-      request: { body: "News", publications: [{ channel_id: "chn_help" }] },
+      request: { body: "News", publications: [{ channel_id: "chn_help" }], tags: [] },
     });
   });
 
@@ -621,6 +636,7 @@ describe("posts to publish by hand", () => {
     bodies: { "place-1": "Hello, r/acme" },
     timings: { "place-2": { when: "now", local: "" } },
     byHand: true,
+    tags: NO_TAGS,
     places: [reddit, tiktok],
   };
   const planned_at = "2026-11-19T14:00:00.000Z";
@@ -634,6 +650,7 @@ describe("posts to publish by hand", () => {
           { network: "Reddit", account: "u/acme", body: "Hello, r/acme", planned_at },
           { network: "TikTok", account: "@acme" },
         ],
+        tags: [],
       },
     });
   });
@@ -644,7 +661,7 @@ describe("posts to publish by hand", () => {
     assert.deepEqual(alone.request.publications, []);
     const unticked = { ...draft, byHand: false };
     assert.deepEqual(publicationRequest(unticked, [help], now), {
-      request: { body: "News", publications: [{ channel_id: "chn_help", planned_at }] },
+      request: { body: "News", publications: [{ channel_id: "chn_help", planned_at }], tags: [] },
     });
     assert.ok("problem" in publicationRequest(unticked, [], now));
   });
@@ -893,6 +910,7 @@ function savedDraft(fields: Partial<SavedDraft> = {}): SavedDraft {
     timing: { when: "now", planned_at: null },
     channels: [],
     reminders: [],
+    tags: [],
     revision: 1,
     ...fields,
   };
@@ -909,6 +927,7 @@ describe("draftRequest", () => {
     timings: {},
     byHand: false,
     places: [],
+    tags: NO_TAGS,
   };
 
   test("saves text alone", () => {
@@ -918,6 +937,7 @@ describe("draftRequest", () => {
         timing: { when: "now", planned_at: null },
         channels: [],
         reminders: [],
+        tags: [],
       },
     });
   });
@@ -943,6 +963,7 @@ describe("draftRequest", () => {
           },
         ],
         reminders: [],
+        tags: [],
       },
     });
   });
@@ -998,6 +1019,7 @@ describe("draftRequest", () => {
       timings: { chn_news: { when: "later", local: "2026-11-19T09:00" } },
       byHand: false,
       places: [],
+      tags: NO_TAGS,
     };
     const read = draftRequest(written, [help, news]);
     assert.ok("request" in read);
@@ -1013,12 +1035,12 @@ describe("draftRequest", () => {
     const planned_at = "2027-11-07T06:30:00Z";
     const timing = { when: "later" as const, planned_at };
     const channels = [{ channel_id: "chn_help", chosen: true, body: null, timing }];
-    const opened = openDraft({ body: "News", timing, channels, reminders: [] });
+    const opened = openDraft({ body: "News", timing, channels, reminders: [], tags: [] });
     assert.equal(opened.timing.local, "2027-11-07T01:30");
 
     const read = draftRequest(opened, [help]);
     assert.ok("request" in read);
-    assert.deepEqual(read.request, { body: "News", timing, channels, reminders: [] });
+    assert.deepEqual(read.request, { body: "News", timing, channels, reminders: [], tags: [] });
     const sent = publicationRequest(opened, [help, news], new Date("2026-11-18T12:00:00Z"));
     assert.ok("request" in sent);
     for (const publication of sent.request.publications) {
@@ -1068,3 +1090,78 @@ describe("loadAll", () => {
     assert.deepEqual(await loadAll(async (cursor) => pages[cursor ?? ""]), ["cnt_03", "cnt_01"]);
   });
 });
+
+describe("tags", () => {
+  test("count one that is typed and not added yet, and split at commas", () => {
+    assert.deepEqual(tagsOf({ names: ["Tutorial"], typed: " Onboarding, , Launch " }), [
+      "Tutorial",
+      "Onboarding",
+      "Launch",
+    ]);
+    assert.deepEqual(tagsOf({ names: ["Tutorial"], typed: "tutorial" }), ["Tutorial"]);
+  });
+
+  test("match whatever their case", () => {
+    assert.equal(hasTag(["Onboarding"], "onboarding"), true);
+    assert.equal(hasTag(["Onboarding"], "Onboard"), false);
+  });
+
+  test("change by what was added and taken off, never as a whole set", () => {
+    const before = ["Onboarding", "Tutorial"];
+    assert.deepEqual(tagChange(before, { names: ["Tutorial"], typed: "Launch" }), {
+      add: ["Launch"],
+      remove: ["Onboarding"],
+    });
+    assert.equal(tagChange(before, { names: ["Tutorial", "Onboarding"], typed: "" }), null);
+  });
+
+  test("show on everything made from the same content", () => {
+    const items = [
+      { id: 1, content_id: "cnt_01", tags: [] },
+      { id: 2, content_id: "cnt_02", tags: ["Launch"] },
+    ];
+    assert.deepEqual(
+      retagged(items, "cnt_01", ["Tutorial"]).map(({ tags }) => tags),
+      [["Tutorial"], ["Launch"]],
+    );
+  });
+
+  test("are saved with a draft, come back with it, and go out with a publication", () => {
+    const channels = [{ id: "chn_news", name: "News" }];
+    const tags = { names: ["Tutorial"], typed: "Launch" };
+    const saved = draftRequest({ ...openDraft({ ...EMPTY_DRAFT, tags: [] }), tags }, channels);
+    assert.ok("request" in saved);
+    assert.deepEqual(saved.request.tags, ["Tutorial", "Launch"]);
+    const opened = openDraft(saved.request);
+    assert.deepEqual(opened.tags, { names: ["Tutorial", "Launch"], typed: "" });
+    const sent = publicationRequest(opened, channels, new Date());
+    assert.ok("request" in sent);
+    assert.deepEqual(sent.request.tags, ["Tutorial", "Launch"]);
+    const cleared = publicationRequest({ ...opened, tags: NO_TAGS }, channels, new Date());
+    assert.ok("request" in cleared);
+    assert.deepEqual(cleared.request.tags, [], "a draft's own tags would stay otherwise");
+  });
+
+  test("are sent with a recorded post, but not with one that finishes a reminder", () => {
+    const post = {
+      network: "Reddit",
+      account: "u/acme",
+      body: "Hi",
+      local: "2026-01-01T09:00",
+      link: "https://www.reddit.com/1",
+    };
+    const tagged = recordRequest({ ...post, tags: { names: [], typed: "Launch" } }, new Date());
+    assert.ok("request" in tagged);
+    assert.deepEqual(tagged.request.tags, ["Launch"]);
+    const finishing = recordRequest(post, new Date());
+    assert.ok("request" in finishing);
+    assert.equal("tags" in finishing.request, false);
+  });
+});
+
+const EMPTY_DRAFT = {
+  body: "News",
+  timing: { when: "now" as const, planned_at: null },
+  channels: [],
+  reminders: [],
+};

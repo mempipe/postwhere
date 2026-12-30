@@ -35,6 +35,7 @@ function publication(
     deadline: planned_at,
     remote_id: null,
     remote_url: null,
+    tags: [],
     revision: 1,
   };
 }
@@ -48,6 +49,8 @@ function reminder(id: string, planned_at: string, organization_id = "org_a"): Re
     body: "x",
     planned_at,
     state: "waiting",
+    content_id: "cnt_01",
+    tags: [],
     revision: 1,
   };
 }
