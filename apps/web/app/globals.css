@@ -109,6 +109,16 @@ h2 {
   color: var(--muted);
 }
 
+/* A card can go from anywhere in a long list, so what became of it stays in view. */
+.said:not(:empty) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
 .error {
   color: var(--error);
   margin: 8px 0 0;

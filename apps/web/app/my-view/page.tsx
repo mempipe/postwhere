@@ -234,7 +234,7 @@ function MyView() {
               Posts to publish by hand are in no profile, so all of them show.
             </p>
           )}
-          <p className="muted" role="status">
+          <p className="muted said" role="status">
             {said}
           </p>
           {loading.length > 0 && <p className="muted">Loading {names(loading)}…</p>}

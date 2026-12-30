@@ -259,7 +259,7 @@ export function Publications({
           </p>
         </div>
       )}
-      <p className="muted" role="status">
+      <p className="muted said" role="status">
         {said}
       </p>
       <ErrorLine problem={problem} />
@@ -284,7 +284,7 @@ export function Publications({
                 reminder={entry}
                 change={reminders.change}
                 say={setSaid}
-                onRecorded={refreshRecords}
+                loadRecords={refreshRecords}
               />
             ) : (
               <PublicationItem
@@ -422,7 +422,10 @@ function Compose({
       setKept(draft);
       const left =
         !draft.byHand &&
-        draft.places.some(({ id, network, account }) => network || account || draft.bodies[id]);
+        draft.places.some(
+          ({ id, network, account }) =>
+            network || account || id in draft.bodies || id in draft.timings,
+        );
       setDone(
         `Draft saved${left ? ", without the places under “By hand”, because it is not ticked" : ""}. Nothing goes out until you publish it.`,
       );

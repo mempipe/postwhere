@@ -32,12 +32,12 @@ export function ReminderItem({
   reminder,
   change,
   say,
-  onRecorded,
+  loadRecords,
 }: Props & {
   /** Given where a list holds several organizations. */
   organizationName?: string;
-  /** Loads the records again. Not every call means that there is a new one. */
-  onRecorded?: () => void;
+  /** Given where the organization's records are listed too. */
+  loadRecords?: () => Promise<unknown>;
 }) {
   const api = useApi();
   const [open, setOpen] = useState<"record" | "change" | "cancel" | null>(null);
@@ -122,16 +122,17 @@ export function ReminderItem({
           onRecorded={(record) => {
             change(without);
             say(recorded(record));
-            onRecorded?.();
+            loadRecords?.();
           }}
           onUnconfirmed={async () => {
+            await loadRecords?.();
             say(
-              `Postwhere did not confirm that the post was recorded. Look for it in ${list}. If it is not there, record it again. If its reminder is gone too, use “Record a post” there.`,
+              `Postwhere did not confirm that the post was recorded. If its reminder is gone, look for the post in ${list}, and use “Record a post” there if it is missing.`,
             );
             change((reminders) => reminders);
-            onRecorded?.();
           }}
-          onEnded={() => {
+          onEnded={async () => {
+            await loadRecords?.();
             say(
               `That reminder was already finished or cancelled, so nothing was recorded. If your post is not in ${list}, use “Record a post” there.`,
             );

@@ -118,8 +118,8 @@ export function RecordForm({
   onRecorded: (record: ManualRecord) => void;
   /** Loads the list that says whether the post was recorded. */
   onUnconfirmed: () => Promise<unknown>;
-  /** The reminder was finished or cancelled before this. */
-  onEnded?: () => void;
+  /** The reminder was finished or cancelled before this. Loads that list too. */
+  onEnded?: () => Promise<unknown>;
   close: () => void;
 }) {
   const api = useApi();
@@ -144,9 +144,11 @@ export function RecordForm({
     );
     // What to say next sends the member to the list.
     if (sent.kind === "unconfirmed") await onUnconfirmed();
+    const ended = sent.kind === "refused" && sent.code === "state_conflict";
+    if (ended) await onEnded?.();
     setSaving(false);
+    if (ended) return;
     if (sent.kind === "answered") return onRecorded(sent.value);
-    if (sent.kind === "refused" && sent.code === "state_conflict") return onEnded?.();
     setProblem(
       sent.kind === "unconfirmed"
         ? reminderId
