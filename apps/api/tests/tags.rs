@@ -189,14 +189,13 @@ async fn either_tag_finds_the_content_in_every_list_and_removing_one_leaves_the_
         texts(&["First project", "First project", "Shortcuts", "Shortcuts"]),
     )];
     assert_eq!(team.found("Tutorial").await, tutorials);
-    assert_eq!(team.found("tutorial").await, tutorials);
     assert_eq!(team.found("Nothing").await, []);
     assert_eq!(team.found("%00").await, []);
     assert_eq!(team.tags().await, json!(["Onboarding", "Tutorial"]));
 
     let content_id = &publications[0]["content_id"];
     let changed = team
-        .change_tags(content_id, json!({ "remove": ["onboarding"] }))
+        .change_tags(content_id, json!({ "remove": ["Onboarding"] }))
         .await;
     assert_eq!(changed.status(), StatusCode::OK);
     assert_eq!(ok_json(changed).await["tags"], json!(["Tutorial"]));
@@ -250,7 +249,7 @@ async fn one_tag_has_one_spelling_and_goes_with_its_last_use() {
     let draft = team.created("/drafts", &draft).await;
     assert_eq!(draft["tags"], json!(["Onboarding"]));
 
-    for tags in [json!([" "]), json!(["a\0b"])] {
+    for tags in [json!([" "]), json!(["a\0b"]), json!(["Launch, Q1"])] {
         let refused = team
             .change_tags(content_id, json!({ "add": tags.clone() }))
             .await;
@@ -303,6 +302,11 @@ async fn a_draft_keeps_its_tags_and_publishes_with_them() {
         json!({ "body": "One", "tags": ["C", "B"], "expected_revision": listed["revision"] });
     let changed = ok_json(save(change).await).await;
     assert_eq!(changed["tags"], json!(["B", "C"]));
+
+    let kept =
+        save(json!({ "body": "One, again", "expected_revision": changed["revision"] })).await;
+    let changed = ok_json(kept).await;
+    assert_eq!(changed["tags"], json!(["B", "C"]), "left out, they stay");
 
     let publish = |draft: &Value, tags: Option<Value>| {
         let mut body = json!({
@@ -450,13 +454,15 @@ async fn an_agent_tags_what_it_submits_and_changes_no_other_tags() {
     assert_eq!(refusal(refused).await.0, StatusCode::FORBIDDEN);
 
     // Naming content that exists already takes its tags as they are.
-    let mut again = submit(json!(["Launch"]));
-    again.as_object_mut().unwrap().remove("body");
-    again["content_id"] = first["content_id"].clone();
-    let refused = team
-        .send_as(&key, Method::POST, "/publications", &new_key(), &again)
-        .await;
-    assert_eq!(refusal(refused).await, invalid_body());
+    for tags in [json!(["Launch"]), json!([])] {
+        let mut again = submit(tags);
+        again.as_object_mut().unwrap().remove("body");
+        again["content_id"] = first["content_id"].clone();
+        let refused = team
+            .send_as(&key, Method::POST, "/publications", &new_key(), &again)
+            .await;
+        assert_eq!(refusal(refused).await, invalid_body());
+    }
     instance.close().await;
 }
 
@@ -484,5 +490,64 @@ async fn the_same_tag_elsewhere_reveals_nothing() {
         .await;
     assert_eq!(refusal(refused).await.0, StatusCode::NOT_FOUND);
     assert_eq!(team.tags().await, json!(["ONBOARDING", "Secret"]));
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_tag_that_nothing_shows_is_not_in_use() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let team = Team::new(&instance, &owner, "team").await;
+    let plan = async |tag: &str| {
+        let body =
+            json!({ "body": tag, "tags": [tag], "publications": [], "reminders": [reddit()] });
+        team.created("/publications/batch", &body).await["reminders"][0].take()
+    };
+    let cancelled = plan("onbording").await;
+    let finished = plan("wEbInAr").await;
+    assert_eq!(team.tags().await, json!(["onbording", "wEbInAr"]));
+    let path = format!("/reminders/{}/cancel", cancelled["id"].as_str().unwrap());
+    assert_eq!(team.post(&path, &json!({})).await.status(), StatusCode::OK);
+    let mut finish = live("Webinar");
+    finish["reminder_id"] = finished["id"].clone();
+    let record = team.created("/manual-records", &finish).await;
+    assert_eq!(team.tags().await, json!(["wEbInAr"]), "a record shows it");
+    let path = format!("/manual-records/{}", record["id"].as_str().unwrap());
+    team.send_as(&team.token, Method::DELETE, &path, &new_key(), &json!({}))
+        .await;
+    assert_eq!(team.tags().await, json!([]));
+
+    let next = team.publish("Next", json!(["Webinar"])).await;
+    assert_eq!(
+        next[0]["tags"],
+        json!(["Webinar"]),
+        "nor does it set the spelling"
+    );
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn every_tag_listed_finds_its_own_content_as_it_is_spelled() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let team = Team::new(&instance, &owner, "team").await;
+    for tag in ["ΟΣ", "ος", "Tutorial"] {
+        team.created("/drafts", &json!({ "body": tag, "tags": [tag] }))
+            .await;
+    }
+    // Two people who first used one name at the same moment, per 00021 D1.
+    sqlx::query("UPDATE pipewhere.content SET tags = '{tutorial}' WHERE body = 'ος'")
+        .execute(&instance.api_db)
+        .await
+        .unwrap();
+    let tags = team.tags().await;
+    assert_eq!(tags.as_array().unwrap().len(), 3, "{tags}");
+    for tag in tags.as_array().unwrap() {
+        let tag = tag.as_str().unwrap();
+        for (_, bodies) in team.found(tag).await {
+            assert_eq!(bodies.len(), 1, "{tag}");
+        }
+        assert_eq!(team.found(tag).await.len(), 1, "{tag}");
+    }
     instance.close().await;
 }

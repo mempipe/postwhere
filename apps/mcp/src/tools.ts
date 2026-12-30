@@ -69,7 +69,7 @@ export function createServer(env: McpEnv): McpServer {
           .array(z.string())
           .optional()
           .describe(
-            "Private labels to find this work by, such as `Tutorial`. Prefer names from list_tags. You cannot change them afterwards; a member can.",
+            "Private labels to find this work by, such as `Tutorial`, each without a comma. Prefer names from list_tags. You cannot change them afterwards; a member can.",
           ),
         idempotency_key: z
           .string()

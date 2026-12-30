@@ -209,17 +209,15 @@ export interface Tagging {
   typed: string;
 }
 
-/** A tag's case never matters, per 00021 D1. */
-export function hasTag(tags: string[], tag: string): boolean {
-  return tags.some((other) => other.toLowerCase() === tag.toLowerCase());
-}
-
-/** The tags chosen. One that is typed and not added yet counts too. */
+/**
+ * The tags chosen. One that is typed and not added yet counts too. API settles
+ * two that differ only in case, per 00021 D1.
+ */
 export function tagsOf({ names, typed }: Tagging): string[] {
   return typed
     .split(",")
     .map((name) => name.trim())
-    .reduce((tags, name) => (name && !hasTag(tags, name) ? [...tags, name] : tags), names);
+    .reduce((tags, name) => (name && !tags.includes(name) ? [...tags, name] : tags), names);
 }
 
 /** What to change so that content tagged `before` has the chosen tags. Null for nothing. */

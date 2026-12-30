@@ -180,11 +180,10 @@ pub struct PublicationInput {
     #[schema(minimum = 300, maximum = 86400)]
     tolerance_seconds: Option<i32>,
     /// Names to find the new content by, not sent with `content_id`. Each must
-    /// hold a character other than whitespace, and no NUL character. Whitespace
-    /// around it is dropped, and one already used in the organization keeps its
-    /// spelling there. Defaults to none.
-    #[serde(default)]
-    tags: Vec<String>,
+    /// hold a character other than whitespace, and no comma or NUL character.
+    /// Whitespace around it is dropped, and one already used in the organization
+    /// keeps its spelling there. Defaults to none.
+    tags: Option<Vec<String>>,
 }
 
 // chrono's own deserializer also accepts forms RFC 3339 does not, such as
@@ -241,9 +240,9 @@ impl PublicationInput {
             Some(tolerance_seconds) => serde_json::to_vec(&(request, tolerance_seconds)),
         };
         let mut hash = Sha256::new_with_prefix(request.expect("the request serializes"));
-        // Left out when empty, so keys stored before tags existed match.
-        if !self.tags.is_empty() {
-            hash.update(serde_json::to_vec(&self.tags).expect("the tags serialize"));
+        // Keys stored before tags existed match a request without them.
+        if let Some(tags) = &self.tags {
+            hash.update(serde_json::to_vec(tags).expect("the tags serialize"));
         }
         hash.finalize().to_vec()
     }
@@ -446,7 +445,7 @@ pub async fn create_publication(
     let request_hash = input.request_hash();
     let source = match (input.body, input.content_id) {
         (Some(body), None) => Source::Body(checked_body(body)?),
-        (None, Some(content_id)) if input.tags.is_empty() => Source::Content(content_id),
+        (None, Some(content_id)) if input.tags.is_none() => Source::Content(content_id),
         _ => return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY)),
     };
     let planned_at = checked_time(input.planned_at)?;
@@ -478,7 +477,8 @@ pub async fn create_publication(
 
     let (content_id, body): (String, String) = match source {
         Source::Body(body) => {
-            let tags = settled_tags(&mut tx, organization_id, None, &input.tags).await?;
+            let tags = settled_tags(&mut tx, organization_id, None, input.tags.as_deref()).await?;
+            let tags = tags.unwrap_or_default();
             let content_id = insert_content(&mut tx, organization_id, &body, &tags).await?;
             (content_id, body)
         }
@@ -531,9 +531,9 @@ pub struct BatchInput {
     /// content.
     draft: Option<OpenDraft>,
     /// Names to find the content by. Each must hold a character other than
-    /// whitespace, and no NUL character. Whitespace around it is dropped, and
-    /// one already used in the organization keeps its spelling there. Defaults
-    /// to the draft's own, or to none without a draft.
+    /// whitespace, and no comma or NUL character. Whitespace around it is
+    /// dropped, and one already used in the organization keeps its spelling
+    /// there. Defaults to the draft's own, or to none without a draft.
     tags: Option<Vec<String>>,
 }
 
@@ -662,10 +662,7 @@ pub async fn create_batch(
     if open.is_some_and(holds_nul) {
         return Err(ApiError::ContentNotFound);
     }
-    let tags = match &input.tags {
-        Some(tags) => Some(settled_tags(&mut tx, organization_id, open, tags).await?),
-        None => None,
-    };
+    let tags = settled_tags(&mut tx, organization_id, open, input.tags.as_deref()).await?;
     let content_id = match input.draft {
         None => {
             let tags = tags.unwrap_or_default();
@@ -764,7 +761,7 @@ async fn read_batch(
     params(
         ("organization_id" = String, Path),
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same filters with it, because the cursor does not carry them."),
-        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag. Its case does not matter."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
         ("overdue" = Option<bool>, Query, description = "`true` lists only `scheduled` publications whose planned time has passed. A publication appears as soon as that time passes, so work about to start is listed too. `false`, or leaving this out, lists every publication. Any other value answers 422 `invalid_query`."),
         ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
     ),

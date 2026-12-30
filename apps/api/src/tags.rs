@@ -1,5 +1,6 @@
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -19,54 +20,75 @@ macro_rules! content_tags {
 }
 pub(crate) use content_tags;
 
-/// Whether a row's content has the tag bound as `$name`, whatever its case.
-/// Null asks for no tag. `$content_id` is the row's column.
+/// Whether a row's content has the tag bound as `$name`, spelled as it is
+/// stored. Null asks for no tag. `$content_id` is the row's column.
 macro_rules! tagged {
     ($name:literal, $content_id:literal) => {
         concat!(
             "(",
             $name,
             "::text IS NULL OR EXISTS (
-                 SELECT 1 FROM pipewhere.content AS labelled, unnest(labelled.tags) AS tag
+                 SELECT 1 FROM pipewhere.content AS labelled
                  WHERE labelled.id = ",
             $content_id,
-            " AND lower(tag) = lower(",
+            " AND ",
             $name,
-            ")))"
+            " = ANY(labelled.tags)))"
         )
     };
 }
 pub(crate) use tagged;
 
-/// The tags to store on content, each once. One that the organization's other
-/// content has takes its spelling there, per 00021 D1.
+// Whether some list still shows the content. An ended reminder keeps its row
+// and leaves every list, per 00020 D1, so its tags could not be taken off.
+macro_rules! listed {
+    () => {
+        "(NOT EXISTS (SELECT 1 FROM pipewhere.reminder WHERE content_id = content.id)
+          OR EXISTS (SELECT 1 FROM pipewhere.reminder
+                     WHERE content_id = content.id AND state = 'waiting')
+          OR EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)
+          OR EXISTS (SELECT 1 FROM pipewhere.manual_record WHERE content_id = content.id))"
+    };
+}
+
+/// The tags to store on content, each once, or `None` when the request left
+/// them out. This is the only place that compares them whatever their case: one
+/// that the organization's other content has takes its spelling there, per 00021
+/// D1.
 pub(crate) async fn settled_tags(
     db: &mut PgConnection,
     organization_id: &str,
     content_id: Option<&str>,
-    tags: &[String],
-) -> Result<Vec<String>, ApiError> {
+    tags: Option<&[String]>,
+) -> Result<Option<Vec<String>>, ApiError> {
+    let Some(tags) = tags else { return Ok(None) };
     let tags = tags
         .iter()
         .map(|tag| checked_name(tag))
         .collect::<Result<Vec<_>, _>>()?;
-    if tags.is_empty() {
-        return Ok(Vec::new());
+    // Web's tag field ends a name at a comma.
+    if tags.iter().any(|tag| tag.contains(',')) {
+        return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
-    Ok(sqlx::query_scalar(
+    if tags.is_empty() {
+        return Ok(Some(Vec::new()));
+    }
+    let settled = sqlx::query_scalar(concat!(
         "SELECT DISTINCT ON (lower(given)) COALESCE((
              SELECT used FROM pipewhere.content, unnest(content.tags) AS used
              WHERE organization_id = $1 AND content.id IS DISTINCT FROM $2
-                 AND lower(used) = lower(given)
-             ORDER BY content.id LIMIT 1
+                 AND lower(used) = lower(given) AND ",
+        listed!(),
+        " ORDER BY content.id LIMIT 1
          ), given)
          FROM unnest($3::text[]) AS given ORDER BY lower(given), given",
-    )
+    ))
     .bind(organization_id)
     .bind(content_id)
     .bind(tags)
     .fetch_all(db)
-    .await?)
+    .await?;
+    Ok(Some(settled))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -80,7 +102,7 @@ pub struct Tags {
     params(("organization_id" = String, Path)),
     security(("bearer" = [])),
     responses(
-        (status = 200, body = Tags, description = "Every tag that some content in the organization has, in alphabetical order"),
+        (status = 200, body = Tags, description = "Every tag in use in the organization, in alphabetical order. A tag whose last content has left every list is not in use"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
@@ -91,27 +113,29 @@ pub async fn list_tags(
     State(state): State<AppState>,
     caller: OrgCaller,
 ) -> Result<Json<Tags>, ApiError> {
-    let tags = sqlx::query_scalar(
-        "SELECT DISTINCT ON (lower(tag)) tag FROM pipewhere.content, unnest(tags) AS tag
-         WHERE organization_id = $1 ORDER BY lower(tag), content.id",
-    )
+    let tags = sqlx::query_scalar(concat!(
+        "SELECT tag FROM pipewhere.content, unnest(tags) AS tag
+         WHERE organization_id = $1 AND ",
+        listed!(),
+        " GROUP BY tag ORDER BY lower(tag), tag",
+    ))
     .bind(&caller.organization_id)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(Tags { tags }))
 }
 
-/// A tag's case never matters, and one the content already has, or lacks, is
-/// left as it is.
+/// Adding a tag the content already has, or removing one it lacks, changes
+/// nothing.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TagChange {
-    /// Each must hold a character other than whitespace, and no NUL character.
-    /// Whitespace around it is dropped. Defaults to none.
+    /// Each must hold a character other than whitespace, and no comma or NUL
+    /// character. Whitespace around it is dropped. Defaults to none.
     #[serde(default)]
     add: Vec<String>,
-    /// Under the same rules as `add`, which wins for a tag in both. Defaults to
-    /// none.
+    /// Spelled as the content has them. `add` wins for a tag in both. Defaults
+    /// to none.
     #[serde(default)]
     remove: Vec<String>,
 }
@@ -147,17 +171,21 @@ pub async fn update_content_tags(
     }
     let organization_id = &caller.organization_id;
     let mut db = state.db.acquire().await?;
-    let add = settled_tags(&mut db, organization_id, Some(&content_id), &change.add).await?;
-    let remove = change
-        .remove
-        .iter()
-        .map(|tag| checked_name(tag))
-        .collect::<Result<Vec<_>, _>>()?;
+    let add = settled_tags(
+        &mut db,
+        organization_id,
+        Some(&content_id),
+        Some(&change.add),
+    )
+    .await?;
+    if change.remove.iter().any(|tag| holds_nul(tag)) {
+        return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
+    }
     sqlx::query_as(
         "UPDATE pipewhere.content SET tags = ARRAY(
              SELECT DISTINCT ON (lower(tag)) tag FROM (
                  SELECT tag, false AS added FROM unnest(content.tags) AS tag
-                 WHERE lower(tag) NOT IN (SELECT lower(gone) FROM unnest($4::text[]) AS gone)
+                 WHERE tag <> ALL($4)
                  UNION ALL SELECT tag, true FROM unnest($3::text[]) AS tag
              ) AS labels
              ORDER BY lower(tag), added
@@ -168,7 +196,7 @@ pub async fn update_content_tags(
     .bind(&content_id)
     .bind(organization_id)
     .bind(add)
-    .bind(remove)
+    .bind(change.remove)
     .fetch_optional(&mut *db)
     .await?
     .map(Json)

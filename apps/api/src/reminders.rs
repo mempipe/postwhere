@@ -277,7 +277,7 @@ async fn commit(
     params(
         ("organization_id" = String, Path),
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same `tag` with it, because the cursor does not carry it."),
-        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag. Its case does not matter."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
     ),
     security(("bearer" = [])),
     responses(

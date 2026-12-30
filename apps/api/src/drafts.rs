@@ -141,14 +141,13 @@ pub struct DraftInput {
     #[serde(default)]
     reminders: Vec<DraftReminder>,
     /// Names to find the content by. Each must hold a character other than
-    /// whitespace, and no NUL character. Whitespace around it is dropped, and
-    /// one already used in the organization keeps its spelling there. Defaults
-    /// to none.
-    #[serde(default)]
-    tags: Vec<String>,
+    /// whitespace, and no comma or NUL character. Whitespace around it is
+    /// dropped, and one already used in the organization keeps its spelling
+    /// there. Defaults to none.
+    tags: Option<Vec<String>>,
 }
 
-/// Replaces the draft's text and its whole plan.
+/// Replaces the draft's text and its whole plan, and its tags when given.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DraftChange {
@@ -164,11 +163,10 @@ pub struct DraftChange {
     #[serde(default)]
     reminders: Vec<DraftReminder>,
     /// Names to find the content by. Each must hold a character other than
-    /// whitespace, and no NUL character. Whitespace around it is dropped, and
-    /// one already used in the organization keeps its spelling there. Defaults
-    /// to none.
-    #[serde(default)]
-    tags: Vec<String>,
+    /// whitespace, and no comma or NUL character. Whitespace around it is
+    /// dropped, and one already used in the organization keeps its spelling
+    /// there. Defaults to the tags the draft has.
+    tags: Option<Vec<String>>,
     /// The `revision` this change was written for.
     expected_revision: i64,
 }
@@ -319,8 +317,8 @@ async fn store_plan(
         .execute(&mut *db)
         .await?;
     }
-    let revision =
-        sqlx::query_scalar("SELECT xmin::text::bigint FROM pipewhere.content WHERE id = $1")
+    let (tags, revision) =
+        sqlx::query_as("SELECT tags, xmin::text::bigint FROM pipewhere.content WHERE id = $1")
             .bind(&content_id)
             .fetch_one(db)
             .await?;
@@ -331,7 +329,7 @@ async fn store_plan(
         timing: input.timing,
         channels: input.channels,
         reminders: input.reminders,
-        tags: input.tags,
+        tags,
         revision,
     })
 }
@@ -372,7 +370,7 @@ struct ReminderRow {
     params(
         ("organization_id" = String, Path),
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same `tag` with it, because the cursor does not carry it."),
-        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag. Its case does not matter."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
     ),
     security(("bearer" = [])),
     responses(
@@ -510,11 +508,12 @@ pub async fn create_draft(
     JsonBody(input): JsonBody<DraftInput>,
 ) -> Result<(StatusCode, Json<Draft>), ApiError> {
     caller.require_member()?;
-    let mut input = input.checked()?;
+    let input = input.checked()?;
     let organization_id = &caller.organization_id;
     let mut tx = state.db.begin().await?;
-    input.tags = settled_tags(&mut tx, organization_id, None, &input.tags).await?;
-    let content_id = insert_content(&mut tx, organization_id, &input.body, &input.tags).await?;
+    let tags = settled_tags(&mut tx, organization_id, None, input.tags.as_deref()).await?;
+    let tags = tags.unwrap_or_default();
+    let content_id = insert_content(&mut tx, organization_id, &input.body, &tags).await?;
     let draft = store_plan(&mut tx, caller.organization_id, content_id, input).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(draft)))
@@ -547,7 +546,7 @@ pub async fn update_draft(
     JsonBody(change): JsonBody<DraftChange>,
 ) -> Result<Json<Draft>, ApiError> {
     caller.require_member()?;
-    let mut input = DraftInput {
+    let input = DraftInput {
         body: change.body,
         timing: change.timing,
         channels: change.channels,
@@ -560,14 +559,15 @@ pub async fn update_draft(
         return Err(ApiError::NotFound);
     }
     let mut tx = state.db.begin().await?;
-    input.tags = settled_tags(&mut tx, organization_id, Some(&content_id), &input.tags).await?;
+    let open = Some(content_id.as_str());
+    let tags = settled_tags(&mut tx, organization_id, open, input.tags.as_deref()).await?;
     claim_draft(
         &mut tx,
         organization_id,
         &content_id,
         change.expected_revision,
         &input.body,
-        Some(&input.tags),
+        tags.as_deref(),
     )
     .await?;
     let draft = store_plan(&mut tx, caller.organization_id, content_id, input).await?;

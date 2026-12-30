@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { answer } from "./api";
 import { useApi } from "./api-client";
 import { ErrorLine } from "./forms";
-import { hasTag, problemOf, tagChange, tagsOf, type Tagging } from "./publishing";
+import { problemOf, tagChange, tagsOf, type Tagging } from "./publishing";
 
 export function TagFields({
   value: { names, typed },
@@ -18,13 +18,20 @@ export function TagFields({
   onChange: (tagging: Tagging) => void;
 }) {
   const id = useId();
-  const add = () => onChange({ names: tagsOf({ names, typed }), typed: "" });
+  const field = useRef<HTMLInputElement>(null);
+  // The button pressed goes or turns off, so the keyboard would lose its place.
+  function change(tagging: Tagging) {
+    onChange(tagging);
+    field.current?.focus();
+  }
+  const add = () => change({ names: tagsOf({ names, typed }), typed: "" });
   return (
     <div className="stack tight">
       <div className="row tight add">
         <label className="grow">
           Tags
           <input
+            ref={field}
             autoFocus={autoFocus}
             list={id}
             value={typed}
@@ -46,7 +53,7 @@ export function TagFields({
           />
           <datalist id={id}>
             {known
-              .filter((tag) => !hasTag(names, tag))
+              .filter((tag) => !names.includes(tag))
               .map((tag) => (
                 <option key={tag} value={tag} />
               ))}
@@ -64,7 +71,7 @@ export function TagFields({
               type="button"
               className="tag"
               aria-label={`Remove the tag ${tag}`}
-              onClick={() => onChange({ names: names.filter((name) => name !== tag), typed })}
+              onClick={() => change({ names: names.filter((name) => name !== tag), typed })}
             >
               {tag} ×
             </button>
@@ -192,12 +199,11 @@ export function TagFilter({
 }) {
   if (!known.length && !tag) return null;
   // Its last use can go while it is chosen.
-  const gone = tag && !hasTag(known, tag);
-  const value = known.find((name) => hasTag([name], tag)) ?? tag;
+  const gone = tag && !known.includes(tag);
   return (
     <label className="filter">
       Show only what is tagged
-      <select value={value} onChange={(event) => onChoose(event.target.value)}>
+      <select value={tag} onChange={(event) => onChoose(event.target.value)}>
         <option value="">Everything, tagged or not</option>
         {[...known, ...(gone ? [tag] : [])].map((name) => (
           <option key={name} value={name}>

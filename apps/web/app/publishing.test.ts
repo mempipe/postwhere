@@ -13,7 +13,6 @@ import {
   editRequest,
   fixFor,
   formatTime,
-  hasTag,
   loadAll,
   loadThrough,
   localTime,
@@ -1098,12 +1097,7 @@ describe("tags", () => {
       "Onboarding",
       "Launch",
     ]);
-    assert.deepEqual(tagsOf({ names: ["Tutorial"], typed: "tutorial" }), ["Tutorial"]);
-  });
-
-  test("match whatever their case", () => {
-    assert.equal(hasTag(["Onboarding"], "onboarding"), true);
-    assert.equal(hasTag(["Onboarding"], "Onboard"), false);
+    assert.deepEqual(tagsOf({ names: ["Tutorial"], typed: "Tutorial" }), ["Tutorial"]);
   });
 
   test("change by what was added and taken off, never as a whole set", () => {

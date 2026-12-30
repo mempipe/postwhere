@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { accountOf, type ChannelList } from "./channels";
-import { describeDraft, hasTag, type SavedDraft } from "./publishing";
+import { describeDraft, type SavedDraft } from "./publishing";
 import { TagNames } from "./tags";
 import type { WholeList } from "./whole-list";
 
@@ -29,10 +29,7 @@ export function DraftList({
 }) {
   const [every, setEvery] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
-  // The one being written stays, so a save never seems to lose it.
-  const loaded = all?.filter(
-    ({ content_id, tags }) => !tag || content_id === openId || hasTag(tags, tag),
-  );
+  const loaded = all?.filter(({ tags }) => !tag || tags.includes(tag));
 
   function open(draft: SavedDraft) {
     setAsking(null);

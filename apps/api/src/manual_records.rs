@@ -82,9 +82,9 @@ pub struct ManualRecordInput {
     remote_url: String,
     /// The `waiting` reminder that this post finishes, per 00020 D4.
     reminder_id: Option<String>,
-    /// Names to find the post by, under the same rules as `network`. One already
-    /// used in the organization keeps its spelling there. Not sent with
-    /// `reminder_id`: the record then has the reminder's tags.
+    /// Names to find the post by, under the same rules as `network` and with no
+    /// comma. One already used in the organization keeps its spelling there. Not
+    /// sent with `reminder_id`: the record then has the reminder's tags.
     tags: Option<Vec<String>>,
 }
 
@@ -108,7 +108,7 @@ macro_rules! columns {
     params(
         ("organization_id" = String, Path),
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same `tag` with it, because the cursor does not carry it."),
-        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag. Its case does not matter."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
     ),
     security(("bearer" = [])),
     responses(
@@ -202,9 +202,8 @@ pub async fn create_manual_record(
     let content_id = match &input.reminder_id {
         Some(reminder_id) => finish_reminder(&mut tx, organization_id, reminder_id).await?,
         None => {
-            let tags = input.tags.unwrap_or_default();
-            let tags = settled_tags(&mut tx, organization_id, None, &tags).await?;
-            insert_content(&mut tx, organization_id, &body, &tags).await?
+            let tags = settled_tags(&mut tx, organization_id, None, input.tags.as_deref()).await?;
+            insert_content(&mut tx, organization_id, &body, &tags.unwrap_or_default()).await?
         }
     };
     let record: ManualRecord = sqlx::query_as(concat!(
