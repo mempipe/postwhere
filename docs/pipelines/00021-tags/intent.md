@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Intent 00021 — Find related work with tags
@@ -14,9 +14,13 @@ An operator can label the same piece of content with both **Onboarding** and **T
 
 Removing **Onboarding** leaves **Tutorial** in place. Untagged content can still be scheduled and published.
 
+Posts that a person publishes by hand get tags too, and so do the [reminders](../00020-manual-reminders/intent.md) to publish them. The same filter finds them beside the publications.
+
+An agent can tag the posts it submits.
+
 ## Affected users and systems
 
-Writers and teammates finding related drafts, schedules and history in Web and through the API.
+Writers and teammates finding related drafts, schedules and history in Web and through the API. Agents submitting posts.
 
 ## Constraints
 
