@@ -526,7 +526,10 @@ function Compose({
       const saved = { ...draft, tags: { names: sent.value.tags, typed: "" } };
       setOpened(sent.value);
       setKept(saved);
-      setDraft((now) => (now === draft ? saved : now));
+      setDraft((now) => {
+        if (now === draft) return saved;
+        return now.tags === draft.tags ? { ...now, tags: saved.tags } : now;
+      });
       const left =
         !draft.byHand &&
         draft.places.some(

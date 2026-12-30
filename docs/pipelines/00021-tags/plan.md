@@ -25,7 +25,7 @@ Run on macOS, Darwin 27.
 
 ### Browser
 
-`pnpm dev` ran from a separate copy of the checkout with its own data. Two scripts drove headless Chrome, with 45 checks. An owner and a teammate shared one organization. The channels were rows inserted into the database with no stored access, so nothing could be sent.
+`pnpm dev` ran from a separate copy of the checkout with its own data. Two scripts drove headless Chrome, with 47 checks. An owner and a teammate shared one organization. The channels were rows inserted into the database with no stored access, so nothing could be sent.
 
 - **Both tags.** One piece of writing went to two channels and a place by hand with Onboarding and Tutorial. Either tag found all three. Onboarding also found a draft and a recorded post, and left out a guide tagged only Tutorial.
 - **Take one off.** Removing Onboarding from one card changed all three and left Tutorial. A tag that a teammate added in the meantime stayed. The publications' rows in the database did not change.
