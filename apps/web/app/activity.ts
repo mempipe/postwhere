@@ -99,9 +99,14 @@ export function recordOf({ changes }: Pick<ActivityEntry, "changes">): Omit<Manu
 /** Names by user id and API key id, as Auth knows them now. */
 export type Names = Map<string, string>;
 
+/** An API key's name with its first characters, because two keys may share a name. */
+export function keyName(name: string, start: string | null): string {
+  return start ? `${name} (${start}…)` : name;
+}
+
 /**
- * Who an id is. Someone who left or a revoked key keeps its id, to tell two
- * apart. Null names could not be loaded, so nothing more is known about the id.
+ * Who an id is. An id without a name is shown as it is, to tell two apart. Null
+ * names could not be loaded, so nothing more is known about the id.
  */
 export function nameOf(id: string, names: Names | null): string {
   if (!names) return id;

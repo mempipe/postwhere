@@ -98,6 +98,22 @@ test("a missing, unknown, disabled, or expired key is refused", async () => {
   assert.equal((await exchangeKey(expired.key)).status, 401);
 });
 
+// Web revokes a key this way, so the activity log can still name it.
+test("a disabled key is still listed by name", async () => {
+  const created = await createKey(owner, "Retired agent");
+  await json(
+    await owner.request("/api/auth/api-key/update", {
+      method: "POST",
+      body: JSON.stringify({ keyId: created.id, enabled: false }),
+    }),
+  );
+  const { apiKeys } = await json<{ apiKeys: { id: string; name: string; enabled: boolean }[] }>(
+    await owner.request(`/api/auth/api-key/list?organizationId=${organizationId}`),
+  );
+  const listed = apiKeys.find(({ id }) => id === created.id);
+  assert.deepEqual([listed?.name, listed?.enabled], ["Retired agent", false]);
+});
+
 test("a key keeps working after the member who created it is removed", async () => {
   // Better Auth's default roles let only an owner create an organization's keys.
   const coOwner = await signUp(instance, "co-owner@example.com");

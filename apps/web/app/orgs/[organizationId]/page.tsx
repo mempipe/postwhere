@@ -17,6 +17,8 @@ interface ApiKey {
   id: string;
   name: string | null;
   start: string | null;
+  /** False once revoked, per 00010 D12. */
+  enabled: boolean;
   createdAt: string | Date;
 }
 
@@ -179,7 +181,10 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
   const { pending, error, run } = useAction();
 
   const load = useCallback(async () => {
-    const result = await client.apiKey.list({ query: { organizationId } });
+    // Auth returns at most 100 keys. A working one must be listed to be revoked.
+    const result = await client.apiKey.list({
+      query: { organizationId, sortBy: "enabled", sortDirection: "desc" },
+    });
     if (result.data) setKeys(result.data.apiKeys as ApiKey[]);
     return result;
   }, [client, organizationId]);
@@ -202,7 +207,7 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
 
   function revoke(keyId: string) {
     run(async () => {
-      const result = await client.apiKey.delete({ keyId });
+      const result = await client.apiKey.update({ keyId, enabled: false });
       if (result.error) return result;
       if (created?.id === keyId) setCreated(null);
       return load();
@@ -225,7 +230,7 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
       <h2>API keys</h2>
       <p className="muted">
         A key belongs to the organization, not to whoever created it. It keeps working after its
-        creator leaves.
+        creator leaves. Revoked keys stay listed, so the activity log can name them.
       </p>
       {keys?.length ? (
         <ul className="list">
@@ -235,9 +240,13 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
                 {key.name ?? "Unnamed"} <span className="muted">{key.start}…</span>
               </span>
               <code>{key.id}</code>
-              <button className="ghost" onClick={() => revoke(key.id)} disabled={pending}>
-                Revoke
-              </button>
+              {key.enabled ? (
+                <button className="ghost" onClick={() => revoke(key.id)} disabled={pending}>
+                  Revoke
+                </button>
+              ) : (
+                <span className="muted">Revoked</span>
+              )}
             </li>
           ))}
         </ul>

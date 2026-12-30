@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { describeAction, detailsOf, nameOf, recordOf, type ActivityEntry } from "./activity.ts";
+import {
+  describeAction,
+  detailsOf,
+  keyName,
+  nameOf,
+  recordOf,
+  type ActivityEntry,
+} from "./activity.ts";
 import { formatTime } from "./publishing.ts";
 
 function entry(
@@ -128,4 +135,9 @@ test("a person or key without a name is shown by id", () => {
   assert.equal(nameOf("usr_2", names), "Someone not listed under Members (usr_2)");
   assert.equal(nameOf("key_2", names), "An API key (key_2)");
   assert.equal(nameOf("usr_1", null), "usr_1", "names that could not be loaded");
+});
+
+test("keys that share a name are told apart by how they start", () => {
+  assert.equal(keyName("Writer", "TmQOmZ"), "Writer (TmQOmZ…)");
+  assert.equal(keyName("Writer", null), "Writer");
 });

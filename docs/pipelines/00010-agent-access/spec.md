@@ -110,7 +110,17 @@ Any member may read it, whatever their role, as with all publication work ([0001
 `/orgs/{organization_id}/activity` lists who did what and when, the latest first. Every publication's card has a "History" link to the same page, narrowed to that publication. One page serves both, so there is one way to read an entry.
 
 - **What an entry shows.** The person or key, the action in plain words, and what it changed, in both views. An edit shows the text before and after. Where the page holds several publications, an entry that did not touch the text also shows the publication's text, labelled "Text now", because it may have changed since. Long texts are cut there and whole in History.
-- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left, or a key that was revoked, is also shown by id. If the names cannot be loaded, the entries still show, with ids. If API refuses the log, such as after the reader left the organization, nothing of it stays on the page.
+- **Names.** API cannot read names ([infrastructure D2](../00001-infrastructure/spec.md)), so Web takes them from Auth. Only an owner may list API keys ([00012 D2](../00012-team-members/spec.md)). Everyone else sees a key's id. Someone who has left is also shown by id. For an owner, a key reads as its name and first characters, such as "Writer agent (TmQOmZ…)", as the list of API keys shows it. The operator chose this on 2026-12-30, because a new key may take a revoked one's name. A revoked key keeps its name, per D12. If the names cannot be loaded, the entries still show, with ids. If API refuses the log, such as after the reader left the organization, nothing of it stays on the page.
 - **What Postwhere did.** The page says that it lists what people and agents did. Whether a post went out stays on the publication's card, because D3 keeps Worker's executions out of the log.
 - **Where the log starts.** The page says that anything done before Postwhere started the log is not in it. One publication's history leaves that out when it holds the creation, because it is then whole.
 - **Loading.** The page loads when it is opened and on "Refresh". It does not refresh by itself.
+
+### D12 — Revoking a key turns it off instead of deleting it
+
+The operator chose this on 2026-12-30, after the review of D11 showed what deleting does. Only Auth's row for a key holds its name. Deleting the row made an agent's entries read as an id from the moment its key was revoked, which is when the owner most needs to know which agent it was.
+
+Web now sets the key's `enabled` to false in Auth. D5's two checks already refuse such a key: Auth does not exchange it, and API refuses a token issued before. The key stays under API keys, marked "Revoked", below the ones that work.
+
+- **Names that stay lost.** A key deleted before this change is shown by id. So is a key with an expiry, because Auth deletes it some time after it expires ([infrastructure D2](../00001-infrastructure/spec.md)). Web creates keys without one.
+- **Turning a key on again.** Web does not offer it. An owner could still do it through Auth's own endpoint. Only an owner may, and an owner can create a new key anyway.
+- **The list grows.** A revoked key cannot be removed from it. Add that when the list gets in the way. Auth returns at most 100 keys, so Web asks for the working ones first: a key that cannot be seen cannot be revoked. Past 100, some revoked keys are not listed, and the log shows some keys by id.

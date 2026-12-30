@@ -222,7 +222,7 @@ Run it from this checkout, so `$PWD` names it. The server runs on the Node versi
 - `create_publication`: one post to one channel, now or at a set time. It waits for a member's approval in Web, like any publication made with a key. The agent must send its own `idempotency_key`, and the same one when it repeats the call, so a retry never creates a second publication.
 - `list_publications` and `get_publication`: each publication's state, and its attempts with the reason any attempt failed.
 
-Revoking the key in Web stops the agent at its next call, because API checks the key on every request.
+Revoking the key in Web stops the agent at its next call, because API checks the key on every request. The key stays in the list, marked as revoked, so the activity log can still name the agent.
 
 An agent set up for an earlier version needs changes, and then a restart:
 
