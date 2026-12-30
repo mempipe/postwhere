@@ -21,7 +21,7 @@ export function TagFields({
   const add = () => onChange({ names: tagsOf({ names, typed }), typed: "" });
   return (
     <div className="stack tight">
-      <div className="row tight">
+      <div className="row tight add">
         <label className="grow">
           Tags
           <input
