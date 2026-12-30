@@ -118,4 +118,5 @@ Run on macOS, Darwin 27.
 
 - `pnpm --filter @postwhere/auth test`: 25 tests pass. `pnpm --filter @postwhere/web test`: 106 pass. Both type checks are clean.
 - API's `a_disabled_expired_or_deleted_key_is_unauthorized_while_its_token_is_valid`, from 00001, already covers a token issued before the key was turned off.
-- In headless Chrome, 8 checks from a separate copy of the checkout. An owner revoked a key that had created a publication. Auth refused the key and API refused its earlier token. The key was listed last, marked "Revoked", also after a reload. The activity log still named it. The page fits a 380 px screen, and the console showed no error.
+- In headless Chrome, 10 checks from a separate copy of the checkout. An owner revoked a key that had created a publication. Auth refused the key and API refused its earlier token. The key was listed last, marked "Revoked", also after a reload. The activity log still named it. The page fits a 380 px screen, and the console showed no error.
+- Two of those checks used an organization with 122 keys, all but two revoked. Both working keys were listed first, and the newest could be revoked. Without the sort, the newest was missing from the list. No automated test covers this limit.

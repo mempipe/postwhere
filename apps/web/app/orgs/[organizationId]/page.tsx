@@ -181,7 +181,10 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
   const { pending, error, run } = useAction();
 
   const load = useCallback(async () => {
-    const result = await client.apiKey.list({ query: { organizationId } });
+    // Auth returns at most 100 keys. A working one must be listed to be revoked.
+    const result = await client.apiKey.list({
+      query: { organizationId, sortBy: "enabled", sortDirection: "desc" },
+    });
     if (result.data) setKeys(result.data.apiKeys as ApiKey[]);
     return result;
   }, [client, organizationId]);
@@ -231,24 +234,21 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
       </p>
       {keys?.length ? (
         <ul className="list">
-          {/* Revoked keys last. The sort keeps Auth's order otherwise. */}
-          {keys
-            .toSorted((a, b) => Number(b.enabled) - Number(a.enabled))
-            .map((key) => (
-              <li key={key.id}>
-                <span>
-                  {key.name ?? "Unnamed"} <span className="muted">{key.start}…</span>
-                </span>
-                <code>{key.id}</code>
-                {key.enabled ? (
-                  <button className="ghost" onClick={() => revoke(key.id)} disabled={pending}>
-                    Revoke
-                  </button>
-                ) : (
-                  <span className="muted">Revoked</span>
-                )}
-              </li>
-            ))}
+          {keys.map((key) => (
+            <li key={key.id}>
+              <span>
+                {key.name ?? "Unnamed"} <span className="muted">{key.start}…</span>
+              </span>
+              <code>{key.id}</code>
+              {key.enabled ? (
+                <button className="ghost" onClick={() => revoke(key.id)} disabled={pending}>
+                  Revoke
+                </button>
+              ) : (
+                <span className="muted">Revoked</span>
+              )}
+            </li>
+          ))}
         </ul>
       ) : (
         keys && <p>No keys yet.</p>

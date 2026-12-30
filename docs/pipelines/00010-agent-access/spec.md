@@ -121,6 +121,6 @@ The operator chose this on 2026-12-30, after the review of D11 showed what delet
 
 Web now sets the key's `enabled` to false in Auth. D5's two checks already refuse such a key: Auth does not exchange it, and API refuses a token issued before. The key stays under API keys, marked "Revoked", below the ones that work.
 
-- **Names that stay lost.** A key deleted before this change is shown by id.
+- **Names that stay lost.** A key deleted before this change is shown by id. So is a key with an expiry, because Auth deletes it some time after it expires ([infrastructure D2](../00001-infrastructure/spec.md)). Web creates keys without one.
 - **Turning a key on again.** Web does not offer it. An owner could still do it through Auth's own endpoint. Only an owner may, and an owner can create a new key anyway.
-- **The list grows.** A revoked key cannot be removed from it. Add that when the list gets in the way.
+- **The list grows.** A revoked key cannot be removed from it. Add that when the list gets in the way. Auth returns at most 100 keys, so Web asks for the working ones first: a key that cannot be seen cannot be revoked. Past 100, some revoked keys are not listed, and the log shows some keys by id.
