@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { answer } from "./api";
 import { useApi } from "./api-client";
@@ -29,64 +29,51 @@ interface Props {
   records: WholeList<ManualRecord>;
 }
 
+export function NetworkInput({
+  value,
+  onChange,
+  autoFocus,
+  required,
+}: {
+  value: string;
+  onChange: (network: string) => void;
+  autoFocus?: boolean;
+  required?: boolean;
+}) {
+  const id = useId();
+  return (
+    <label className="grow">
+      Network
+      <input
+        autoFocus={autoFocus}
+        list={id}
+        value={value}
+        required={required}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <datalist id={id}>
+        {NETWORKS.map((network) => (
+          <option key={network} value={network} />
+        ))}
+      </datalist>
+    </label>
+  );
+}
+
 /** Records a post somebody made outside Postwhere. */
 export function RecordPost({ organizationId, records }: Props) {
-  const api = useApi();
-  const [draft, setDraft] = useState<RecordDraft | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
-  function show(next: RecordDraft | null) {
-    setDraft(next);
-    setProblem(null);
-    setDone(null);
-  }
-
-  async function save(draft: RecordDraft) {
-    const read = recordRequest(draft, new Date());
-    if ("problem" in read) return setProblem(read.problem);
-    setSaving(true);
-    setProblem(null);
-    const sent = await answer(() =>
-      api<ManualRecord>(`/v1/orgs/${organizationId}/manual-records`, {
-        method: "POST",
-        body: read.request,
-      }),
-    );
-    // What to say next sends the member to the list.
-    if (sent.kind === "unconfirmed") await records.refresh();
-    setSaving(false);
-    if (sent.kind === "answered") {
-      const { value } = sent;
-      setDraft(null);
-      setDone(`Recorded, as live at ${formatTime(value.published_at)}.`);
-      records.change((items) => [value, ...items.filter(({ id }) => id !== value.id)]);
-    } else {
-      setProblem(
-        sent.kind === "unconfirmed"
-          ? `Postwhere did not confirm that this was recorded. Look for it in the list before you record it again. (${sent.reason})`
-          : sent.code === "invalid_body"
-            ? "Postwhere refused this. By its clock, that time may not have come yet."
-            : problemOf(sent),
-      );
-    }
-  }
-
-  if (!draft) {
+  if (!open) {
     return (
       <div className="row tight record">
         <button
           className="ghost"
-          onClick={() =>
-            show({
-              network: "",
-              account: "",
-              body: "",
-              local: localTime(new Date().toISOString()),
-              link: "",
-            })
-          }
+          onClick={() => {
+            setOpen(true);
+            setDone(null);
+          }}
         >
           Record a post
         </button>
@@ -94,6 +81,82 @@ export function RecordPost({ organizationId, records }: Props) {
           {done ?? "Published something yourself? Record it, so nobody posts it again."}
         </span>
       </div>
+    );
+  }
+  return (
+    <RecordForm
+      organizationId={organizationId}
+      initial={{ network: "", account: "", body: "" }}
+      onRecorded={(record) => {
+        setOpen(false);
+        setDone(recorded(record));
+        records.change((items) => [record, ...items.filter(({ id }) => id !== record.id)]);
+      }}
+      onUnconfirmed={records.refresh}
+      close={() => setOpen(false)}
+    />
+  );
+}
+
+export function recorded({ published_at }: ManualRecord): string {
+  return `Recorded, as live at ${formatTime(published_at)}.`;
+}
+
+export function RecordForm({
+  organizationId,
+  initial,
+  reminderId,
+  onRecorded,
+  onUnconfirmed,
+  onEnded,
+  close,
+}: {
+  organizationId: string;
+  initial: Pick<RecordDraft, "network" | "account" | "body">;
+  /** The reminder that the post finishes, per 00020 D4. */
+  reminderId?: string;
+  onRecorded: (record: ManualRecord) => void;
+  /** Loads the list that says whether the post was recorded. */
+  onUnconfirmed: () => Promise<unknown>;
+  /** The reminder was finished or cancelled before this. Loads that list too. */
+  onEnded?: () => Promise<unknown>;
+  close: () => void;
+}) {
+  const api = useApi();
+  const [draft, setDraft] = useState<RecordDraft>(() => ({
+    ...initial,
+    local: localTime(new Date().toISOString()),
+    link: "",
+  }));
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function save() {
+    const read = recordRequest(draft, new Date());
+    if ("problem" in read) return setProblem(read.problem);
+    setSaving(true);
+    setProblem(null);
+    const sent = await answer(() =>
+      api<ManualRecord>(`/v1/orgs/${organizationId}/manual-records`, {
+        method: "POST",
+        body: { ...read.request, reminder_id: reminderId },
+      }),
+    );
+    // What to say next sends the member to the list.
+    if (sent.kind === "unconfirmed") await onUnconfirmed();
+    const ended = sent.kind === "refused" && sent.code === "state_conflict";
+    if (ended) await onEnded?.();
+    setSaving(false);
+    if (ended) return;
+    if (sent.kind === "answered") return onRecorded(sent.value);
+    setProblem(
+      sent.kind === "unconfirmed"
+        ? reminderId
+          ? `Postwhere did not confirm that this was recorded. Try again: a reminder is never recorded twice. (${sent.reason})`
+          : `Postwhere did not confirm that this was recorded. Look for it in the list before you record it again. (${sent.reason})`
+        : sent.code === "invalid_body"
+          ? "Postwhere refused this. By its clock, that time may not have come yet."
+          : problemOf(sent),
     );
   }
 
@@ -108,26 +171,17 @@ export function RecordPost({ organizationId, records }: Props) {
       aria-label="Record a post"
       onSubmit={(event) => {
         event.preventDefault();
-        save(draft);
+        save();
       }}
     >
       <p>Record a post that you published yourself. Postwhere sends nothing.</p>
       <fieldset className="stack" disabled={saving}>
-        <label>
-          Network
-          <input
-            autoFocus
-            list="networks"
-            value={draft.network}
-            required
-            onChange={(event) => change({ network: event.target.value })}
-          />
-          <datalist id="networks">
-            {NETWORKS.map((network) => (
-              <option key={network} value={network} />
-            ))}
-          </datalist>
-        </label>
+        <NetworkInput
+          autoFocus={!reminderId}
+          required
+          value={draft.network}
+          onChange={(network) => change({ network })}
+        />
         <label>
           Account that posted it
           <input
@@ -157,6 +211,7 @@ export function RecordPost({ organizationId, records }: Props) {
         <label>
           Link to the post
           <input
+            autoFocus={!!reminderId}
             type="url"
             value={draft.link}
             required
@@ -173,7 +228,7 @@ export function RecordPost({ organizationId, records }: Props) {
         <button type="submit" disabled={saving}>
           Record it
         </button>
-        <button type="button" className="ghost" onClick={() => show(null)} disabled={saving}>
+        <button type="button" className="ghost" onClick={close} disabled={saving}>
           Close
         </button>
       </div>

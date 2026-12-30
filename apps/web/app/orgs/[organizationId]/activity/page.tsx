@@ -19,7 +19,14 @@ import { useApi } from "../../../api-client";
 import { useAuth } from "../../../auth-client";
 import { accountOf, type ChannelList } from "../../../channels";
 import type { Organization } from "../../../members";
-import { describeState, formatTime, problemOf, type Publication } from "../../../publishing";
+import {
+  describeState,
+  formatTime,
+  placeName,
+  problemOf,
+  type Publication,
+  type Reminder,
+} from "../../../publishing";
 import { SignIn } from "../../../sign-in";
 import { ErrorText, Shell, useAnsweredSession } from "../../../ui";
 
@@ -142,12 +149,14 @@ function ActivityLog({
         page && {
           activity: [...page.activity, ...older.activity],
           publications: [...page.publications, ...older.publications],
+          reminders: [...page.reminders, ...older.reminders],
           next_cursor: older.next_cursor,
         },
     );
   }
 
   const publications = new Map(page?.publications.map((item) => [item.id, item]));
+  const reminders = new Map(page?.reminders.map((item) => [item.id, item]));
   const subject = publicationId ? publications.get(publicationId) : undefined;
   return (
     <section className="card">
@@ -195,6 +204,7 @@ function ActivityLog({
                   publication={
                     publicationId ? undefined : publications.get(entry.publication_id ?? "")
                   }
+                  reminder={reminders.get(entry.reminder_id ?? "")}
                 />
               ))}
             </ul>
@@ -254,18 +264,22 @@ function Entry({
   entry,
   labels,
   publication,
+  reminder,
 }: {
   entry: ActivityEntry;
   labels: Labels | null;
   /** The publication acted on, where the page does not show it above the list. */
   publication: Publication | undefined;
+  /** The reminder acted on, as it is now. */
+  reminder: Reminder | undefined;
 }) {
   const names = labels?.names ?? null;
   const account = publication && labels?.accounts.get(publication.channel_id);
   const record = entry.manual_record_id ? recordOf(entry) : null;
   const details = detailsOf(entry);
-  if (publication && !entry.changes.body) {
-    details.push({ label: "Text now", value: publication.body, field: "body" });
+  const current = publication ?? reminder;
+  if (current && !entry.changes.body) {
+    details.push({ label: "Text now", value: current.body, field: "body" });
   }
   return (
     <li className="publication">
@@ -298,12 +312,15 @@ function Entry({
               </Link>
             </p>
           )}
+          {/* The entry that planned it names the place itself. */}
+          {reminder && entry.action !== "create" && <p className="muted">{placeName(reminder)}</p>}
           {details.map(({ label, value, field }) => (
             <div key={label} className="detail">
               <span className="muted">{label}</span>
               {field === "remote_url" ? (
                 <PostLink url={value} />
               ) : (
+                // Only a publication has a History, which shows the whole text.
                 <p className={`body ${publication ? "clamped" : ""}`}>{value}</p>
               )}
             </div>

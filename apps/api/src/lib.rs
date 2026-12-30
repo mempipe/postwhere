@@ -32,6 +32,7 @@ pub mod manual_records;
 pub mod mastodon;
 pub mod profiles;
 pub mod publications;
+pub mod reminders;
 pub mod runs;
 pub mod scheduler;
 pub mod settings;
@@ -118,6 +119,9 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(publications::retry_publication))
         .routes(routes!(publications::resolve_publication))
         .routes(routes!(publications::list_publication_attempts))
+        .routes(routes!(reminders::list_reminders))
+        .routes(routes!(reminders::update_reminder))
+        .routes(routes!(reminders::cancel_reminder))
         .routes(routes!(activity::list_activity))
         .routes(routes!(settings::get_settings, settings::update_settings))
         .routes(routes!(scheduler::get_scheduler))
@@ -232,6 +236,9 @@ mod tests {
                 "/v1/orgs/{organization_id}/publications/{publication_id}/cancel",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/resolve",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/retry",
+                "/v1/orgs/{organization_id}/reminders",
+                "/v1/orgs/{organization_id}/reminders/{reminder_id}",
+                "/v1/orgs/{organization_id}/reminders/{reminder_id}/cancel",
                 "/v1/orgs/{organization_id}/scheduler",
                 "/v1/orgs/{organization_id}/settings",
             ]
@@ -288,6 +295,7 @@ mod tests {
                 "idempotency_key_reused",
                 "channel_not_found",
                 "content_not_found",
+                "reminder_not_found",
                 "state_conflict",
                 "authorization_not_found",
                 "authorization_refused",
@@ -322,6 +330,10 @@ mod tests {
         assert_eq!(
             schemas["AttemptResult"]["enum"],
             serde_json::json!(["published", "failed", "outcome_unknown", "cancelled"])
+        );
+        assert_eq!(
+            schemas["ReminderState"]["enum"],
+            serde_json::json!(["waiting", "done", "cancelled"])
         );
         assert_eq!(
             schemas["Publication"]["properties"]["planned_at"]["format"],

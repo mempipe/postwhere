@@ -45,18 +45,19 @@ export interface PublicationAttempt {
 /**
  * New publications of one text, per 00023 D1. A publication without its own
  * `body` copies the shared one. Leaving out `planned_at` publishes now, by
- * API's clock.
+ * API's clock. A reminder follows the same rules, and a person publishes it.
  */
 export interface PublicationRequest {
   body: string;
   publications: { channel_id: string; body?: string; planned_at?: string }[];
+  reminders?: { network: string; account: string; body?: string; planned_at?: string }[];
   /** The draft it publishes, at the revision shown, per 00017 D4. */
   draft?: { content_id: string; expected_revision: number };
 }
 
 /** How API answered a create request, with `unconfirmed` as in `answer`. */
 export type Sent =
-  | { kind: "created"; publications: Publication[] }
+  | { kind: "created"; publications: Publication[]; reminders: Reminder[] }
   | { kind: "refused"; status: number; code: string }
   | { kind: "unconfirmed"; reason: string };
 
@@ -173,9 +174,17 @@ export interface Timing {
   exact?: string;
 }
 
+/** Somewhere a person publishes by hand, per 00020 D2. Either name may be blank. */
+export interface Place {
+  /** Tells a draft's places apart. API never sees it. */
+  id: string;
+  network: string;
+  account: string;
+}
+
 /**
- * What the composer holds. A channel follows the shared text and time until it
- * has its own, kept by channel id, per 00023 D4.
+ * What the composer holds. A channel or place follows the shared text and time
+ * until it has its own, kept by its id, per 00023 D4.
  */
 export interface Draft {
   /** Null until the operator picks a channel or starts writing. */
@@ -184,6 +193,23 @@ export interface Draft {
   timing: Timing;
   bodies: Record<string, string>;
   timings: Record<string, Timing>;
+  /** Whether the places are ticked. They stay typed in while they are not. */
+  byHand: boolean;
+  places: Place[];
+}
+
+/** The places the draft goes to. */
+export function placesOf({ byHand, places }: Pick<Draft, "byHand" | "places">): Place[] {
+  return byHand ? places : [];
+}
+
+export function withPlace(places: Place[]): Place[] {
+  const last = Math.max(0, ...places.map(({ id }) => Number(id.slice("place-".length))));
+  return [...places, { id: `place-${last + 1}`, network: "", account: "" }];
+}
+
+export function placeName({ network, account }: Pick<Place, "network" | "account">): string {
+  return [account.trim(), network.trim()].filter(Boolean).join(" on ") || "By hand";
 }
 
 /** A time planned for a draft. Null under "later" until one is chosen. */
@@ -205,9 +231,15 @@ export interface DraftRequest {
     body: string | null;
     timing: SavedTiming | null;
   }[];
+  reminders: {
+    network: string;
+    account: string;
+    body: string | null;
+    timing: SavedTiming | null;
+  }[];
 }
 
-/** Content with no publication yet, and what is planned for it. */
+/** Content with no publication or reminder yet, and what is planned for it. */
 export interface SavedDraft extends DraftRequest {
   content_id: string;
   /** Differs after every save, per 00017 D4. */
@@ -227,24 +259,41 @@ export function draftRequest(
   if ("problem" in shared) return shared;
   const saved: DraftRequest["channels"] = [];
   for (const { id, name } of channels) {
-    const body = draft.bodies[id] ?? null;
-    if (body !== null && !body.trim()) {
-      return { problem: `${name}: Write some text, or use the shared text.` };
-    }
-    const own = draft.timings[id] ? savedTiming(draft.timings[id]) : null;
-    if (own && "problem" in own) return { problem: `${name}: ${own.problem}` };
-    saved.push({ channel_id: id, chosen: true, body, timing: own });
+    const own = savedOwn(draft, id, name);
+    if ("problem" in own) return own;
+    saved.push({ channel_id: id, chosen: true, ...own });
+  }
+  const reminders: DraftRequest["reminders"] = [];
+  for (const place of placesOf(draft)) {
+    const own = savedOwn(draft, place.id, placeName(place));
+    if ("problem" in own) return own;
+    reminders.push({ network: place.network, account: place.account, ...own });
   }
   // What is left out is not on screen, so nothing about it stops the save.
-  const chosen = new Set(channels.map(({ id }) => id));
+  const known = new Set([...channels, ...draft.places].map(({ id }) => id));
   for (const id of new Set([...Object.keys(draft.bodies), ...Object.keys(draft.timings)])) {
-    if (chosen.has(id)) continue;
+    if (known.has(id)) continue;
     const body = draft.bodies[id]?.trim() ? draft.bodies[id] : null;
     const own = draft.timings[id] ? savedTiming(draft.timings[id]) : null;
     const timing = own && "problem" in own ? null : own;
     if (body !== null || timing) saved.push({ channel_id: id, chosen: false, body, timing });
   }
-  return { request: { body: draft.body, timing: shared, channels: saved } };
+  return { request: { body: draft.body, timing: shared, channels: saved, reminders } };
+}
+
+/** What a channel or place has of its own, or why it cannot be saved. */
+function savedOwn(
+  { bodies, timings }: Draft,
+  id: string,
+  name: string,
+): { body: string | null; timing: SavedTiming | null } | { problem: string } {
+  const body = bodies[id] ?? null;
+  if (body !== null && !body.trim()) {
+    return { problem: `${name}: Write some text, or use the shared text.` };
+  }
+  const timing = timings[id] ? savedTiming(timings[id]) : null;
+  if (timing && "problem" in timing) return { problem: `${name}: ${timing.problem}` };
+  return { body, timing };
 }
 
 function savedTiming({ when, local, exact }: Timing): SavedTiming | { problem: string } {
@@ -255,7 +304,7 @@ function savedTiming({ when, local, exact }: Timing): SavedTiming | { problem: s
 }
 
 /** A saved draft as the composer holds it. */
-export function openDraft({ body, timing, channels }: DraftRequest): Draft {
+export function openDraft({ body, timing, channels, reminders }: DraftRequest): Draft {
   const local = ({ when, planned_at }: SavedTiming): Timing =>
     planned_at ? { when, local: localTime(planned_at), exact: planned_at } : { when, local: "" };
   const bodies: Draft["bodies"] = {};
@@ -264,18 +313,31 @@ export function openDraft({ body, timing, channels }: DraftRequest): Draft {
     if (channel.body !== null) bodies[channel.channel_id] = channel.body;
     if (channel.timing) timings[channel.channel_id] = local(channel.timing);
   }
+  let places: Place[] = [];
+  for (const { network, account, ...own } of reminders) {
+    places = withPlace(places);
+    const place = places[places.length - 1];
+    Object.assign(place, { network, account });
+    if (own.body !== null) bodies[place.id] = own.body;
+    if (own.timing) timings[place.id] = local(own.timing);
+  }
   return {
     picked: channels.filter(({ chosen }) => chosen).map(({ channel_id }) => channel_id),
     body,
     timing: local(timing),
     bodies,
     timings,
+    byHand: places.length > 0,
+    places,
   };
 }
 
 /** Where and when a saved draft is meant to go, in one line. */
-export function describeDraft({ timing, channels }: DraftRequest, names: string[]): string {
-  const chosen = channels.filter((channel) => channel.chosen);
+export function describeDraft(
+  { timing, channels, reminders }: DraftRequest,
+  names: string[],
+): string {
+  const chosen = [...channels.filter((channel) => channel.chosen), ...reminders];
   const timings = chosen.length ? chosen.map((channel) => channel.timing ?? timing) : [timing];
   const times = new Set(
     timings.map(({ when, planned_at }) => {
@@ -284,7 +346,13 @@ export function describeDraft({ timing, channels }: DraftRequest, names: string[
     }),
   );
   const time = times.size > 1 ? "each at its own time" : [...times][0];
-  return [names.join(", ") || "No channel chosen yet", time].filter(Boolean).join(" · ");
+  const by = reminders.map((place) => {
+    const name = placeName(place);
+    return name === "By hand" ? name : `${name} by hand`;
+  });
+  return [[...names, ...by].join(", ") || "No channel chosen yet", time]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Every page of a list, in API's order. None is left out, so a missing draft was published. */
@@ -299,6 +367,61 @@ export async function loadAll<T>(
     cursor = page.next_cursor;
   } while (cursor);
   return loaded;
+}
+
+/** A post a person plans to publish outside Postwhere, per 00020 D1. */
+export interface Reminder {
+  id: string;
+  organization_id: string;
+  network: string;
+  account: string;
+  body: string;
+  planned_at: string;
+  state: "waiting" | "done" | "cancelled";
+  /** Differs after every change. */
+  revision: number;
+}
+
+export function isDue({ planned_at }: Pick<Reminder, "planned_at">, now: Date): boolean {
+  return Date.parse(planned_at) <= now.getTime();
+}
+
+/** What the change form of a reminder holds: only the fields the member touched. */
+export interface ReminderEdit {
+  network?: string;
+  account?: string;
+  body?: string;
+  local?: string;
+}
+
+/** The change to a reminder, or why it cannot be saved. Null when nothing was touched. */
+export function reminderEdit(
+  { network, account, ...rest }: ReminderEdit,
+  now: Date,
+):
+  | { edit: { network?: string; account?: string; body?: string; planned_at?: string } | null }
+  | { problem: string } {
+  const missing = missingName({ network, account });
+  if (missing) return { problem: missing };
+  const read = editRequest(rest, now);
+  if ("problem" in read) return read;
+  const edit = {
+    ...(network !== undefined && { network }),
+    ...(account !== undefined && { account }),
+    ...read.edit,
+  };
+  return { edit: Object.keys(edit).length ? edit : null };
+}
+
+/** What to say about a blank name. One that is not given is not asked for. */
+function missingName({ network, account }: Partial<Place>): string | null {
+  if (network !== undefined && !network.trim()) {
+    return "Say which network you will publish on by hand.";
+  }
+  if (account !== undefined && !account.trim()) {
+    return "Say which account you will publish from by hand.";
+  }
+  return null;
 }
 
 /** A member's report of a post made outside Postwhere, per 00019 D1. */
@@ -348,39 +471,69 @@ export function recordRequest(
   };
 }
 
-/** The request that publishes a draft to the channels, or why it cannot be sent. */
+/**
+ * The request that publishes a draft to the channels, and plans what a person
+ * publishes by hand, or why it cannot be sent.
+ */
 export function publicationRequest(
   draft: Draft,
   channels: { id: string; name: string }[],
   now: Date,
 ): { request: PublicationRequest } | { problem: string } {
-  if (!channels.length) return { problem: "Choose at least one channel." };
+  const places = placesOf(draft);
+  if (!channels.length && !places.length) {
+    return { problem: "Choose at least one channel, or tick “By hand”." };
+  }
   if (!draft.body.trim()) return { problem: "Write some text to publish." };
   const publications: PublicationRequest["publications"] = [];
   for (const { id, name } of channels) {
-    const body = draft.bodies[id];
-    if (body !== undefined && !body.trim()) {
-      return { problem: `${name}: Write some text to publish.` };
-    }
-    const own = draft.timings[id];
-    const { when, local, exact } = own ?? draft.timing;
-    const time = when === "later" ? plannedAt(local, now, exact) : null;
-    if (time && "problem" in time) {
-      return { problem: own ? `${name}: ${time.problem}` : time.problem };
-    }
-    publications.push({
-      channel_id: id,
-      ...(body !== undefined && { body }),
-      ...(time && { planned_at: time.plannedAt }),
-    });
+    const sent = sentTo(draft, id, name, now);
+    if ("problem" in sent) return sent;
+    publications.push({ channel_id: id, ...sent });
   }
-  return { request: { body: draft.body, publications } };
+  const reminders: NonNullable<PublicationRequest["reminders"]> = [];
+  for (const place of places) {
+    const missing = missingName(place);
+    if (missing) return { problem: missing };
+    const sent = sentTo(draft, place.id, placeName(place), now);
+    if ("problem" in sent) return sent;
+    reminders.push({ network: place.network, account: place.account, ...sent });
+  }
+  return {
+    request: { body: draft.body, publications, ...(reminders.length && { reminders }) },
+  };
+}
+
+/** The text and time a channel or place is sent with, or why it cannot be. */
+function sentTo(
+  { bodies, timings, timing }: Draft,
+  id: string,
+  name: string,
+  now: Date,
+): { body?: string; planned_at?: string } | { problem: string } {
+  const body = bodies[id];
+  if (body !== undefined && !body.trim()) {
+    return { problem: `${name}: Write some text to publish.` };
+  }
+  const own = timings[id];
+  const { when, local, exact } = own ?? timing;
+  const time = when === "later" ? plannedAt(local, now, exact) : null;
+  if (time && "problem" in time) {
+    return { problem: own ? `${name}: ${time.problem}` : time.problem };
+  }
+  return { ...(body !== undefined && { body }), ...(time && { planned_at: time.plannedAt }) };
 }
 
 export function submitLabel(
   { timing, timings: own }: Pick<Draft, "timing" | "timings">,
   channels: { id: string }[],
+  places: Place[] = [],
 ): string {
+  if (places.length) {
+    const plan = places.length > 1 ? `${places.length} reminders` : "reminder";
+    if (!channels.length) return `Add ${plan}`;
+    return `${submitLabel({ timing, timings: own }, channels)}, and add ${plan}`;
+  }
   const timings = channels.length ? channels.map(({ id }) => own[id] ?? timing) : [timing];
   if (timings.every(({ when }) => when === "now")) return "Publish now";
   return timings.some(({ when }) => when === "now") ? "Publish and schedule" : "Schedule";
@@ -393,15 +546,16 @@ export function sendCreate(
 ) {
   return async (key: string, request: PublicationRequest): Promise<Sent> => {
     const sent = await answer(() =>
-      api<{ publications: Publication[] }>(`/v1/orgs/${organizationId}/publications/batch`, {
-        method: "POST",
-        body: request,
-        headers: { "idempotency-key": key },
-      }),
+      api<{ publications: Publication[]; reminders: Reminder[] }>(
+        `/v1/orgs/${organizationId}/publications/batch`,
+        {
+          method: "POST",
+          body: request,
+          headers: { "idempotency-key": key },
+        },
+      ),
     );
-    return sent.kind === "answered"
-      ? { kind: "created", publications: sent.value.publications }
-      : sent;
+    return sent.kind === "answered" ? { kind: "created", ...sent.value } : sent;
   };
 }
 
@@ -545,7 +699,7 @@ export function canStillGoOut({ state }: Publication): boolean {
  * Latest time first, per 00011 D3: the planned one, or when a recorded post
  * went live. Of two at one time, the newer.
  */
-export function chronological<T extends Publication | ManualRecord>(entries: T[]): T[] {
+export function chronological<T extends Publication | ManualRecord | Reminder>(entries: T[]): T[] {
   const time = (entry: T) =>
     Date.parse("published_at" in entry ? entry.published_at : entry.planned_at);
   return entries.toSorted((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));

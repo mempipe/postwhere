@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in-progress
 ---
 
 # Intent 00020 — Remember to publish by hand

@@ -1,20 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
 import { DraftList } from "./drafts";
+import { ErrorLine, FixForm, TimeField } from "./forms";
 import type { Member } from "./members";
 import {
   Submitter,
@@ -29,11 +22,14 @@ import {
   fixFor,
   formatTime,
   canStillGoOut,
+  isDue,
   loadThrough,
   localTime,
   merged,
   newIdempotencyKey,
   openDraft,
+  placeName,
+  placesOf,
   plannedAt,
   postAddress,
   problemOf,
@@ -45,6 +41,7 @@ import {
   type Publication,
   type PublicationAttempt,
   type PublicationRequest,
+  type Reminder,
   type SavedDraft,
   type Scheduler,
   type Timing,
@@ -52,8 +49,10 @@ import {
   schedulerWarning,
   sendCreate,
   submitLabel,
+  withPlace,
 } from "./publishing";
-import { RecordItem, RecordPost } from "./records";
+import { NetworkInput, RecordItem, RecordPost } from "./records";
+import { ReminderItem } from "./reminders";
 import { useWholeList, type WholeList } from "./whole-list";
 
 // Worker looks for due work every 5 seconds, so a publication sent now shows
@@ -122,8 +121,16 @@ export function Publications({
     "manual_records",
     "Posts recorded by hand",
   );
+  const reminders = useWholeList<Reminder>(
+    `/v1/orgs/${organizationId}/reminders`,
+    "reminders",
+    "Posts to publish by hand",
+  );
+  // What became of a reminder, once its card is gone.
+  const [said, setSaid] = useState<string | null>(null);
   const refreshDrafts = drafts.refresh;
   const refreshRecords = records.refresh;
+  const refreshReminders = reminders.refresh;
 
   const fetchPage = useCallback(
     (cursor: string | null) =>
@@ -163,7 +170,8 @@ export function Publications({
   const refreshHistory = useCallback(() => {
     refresh();
     refreshRecords();
-  }, [refresh, refreshRecords]);
+    refreshReminders();
+  }, [refresh, refreshRecords, refreshReminders]);
 
   // The timer leaves drafts out: API refuses an open one that changed, per 00017 D4.
   const refreshAll = useCallback(() => {
@@ -171,7 +179,11 @@ export function Publications({
     refreshDrafts();
   }, [refreshHistory, refreshDrafts]);
 
-  useAutoRefresh(refreshAll, refreshHistory, publications?.some(canStillGoOut) ?? false);
+  useAutoRefresh(
+    refreshAll,
+    refreshHistory,
+    (publications?.some(canStillGoOut) || !!reminders.loaded?.length) ?? false,
+  );
 
   async function loadOlder() {
     const cursor = shownThrough.current;
@@ -196,8 +208,13 @@ export function Publications({
 
   const handles = new Map(list?.channels.map((channel) => [channel.id, channel]));
   const warning = scheduler && schedulerWarning(scheduler);
-  const entries = chronological([...(publications ?? []), ...(records.loaded ?? [])]);
-  const loading = (!publications && !problem) || records.loading;
+  const entries = chronological([
+    ...(publications ?? []),
+    ...(records.loaded ?? []),
+    ...(reminders.loaded ?? []),
+  ]);
+  const loading = (!publications && !problem) || records.loading || reminders.loading;
+  const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
 
   return (
     <section className="card">
@@ -218,8 +235,12 @@ export function Publications({
           organizationId={organizationId}
           list={list}
           drafts={drafts}
-          onCreated={show}
-          refresh={refresh}
+          onCreated={(publications, planned) => {
+            show(publications);
+            // A repeated request can answer reminders that are listed already, or have ended.
+            if (planned.length) refreshReminders();
+          }}
+          refresh={refreshHistory}
         />
       )}
       <h3>Chronological list</h3>
@@ -230,8 +251,20 @@ export function Publications({
         </a>
       </p>
       <RecordPost organizationId={organizationId} records={records} />
+      {due > 0 && (
+        <div className="notice">
+          <p>
+            {due === 1 ? "1 post is" : `${due} posts are`} due for someone to publish by hand.{" "}
+            <Link href="/my-view">My view</Link> lists what is due first.
+          </p>
+        </div>
+      )}
+      <p className="muted said" role="status">
+        {said}
+      </p>
       <ErrorLine problem={problem} />
       <ErrorLine problem={records.problem} />
+      <ErrorLine problem={reminders.problem} />
       {loading && <p className="muted">Loading. This list is not complete yet.</p>}
       {entries.length ? (
         <ul className="list">
@@ -243,6 +276,15 @@ export function Publications({
                 record={entry}
                 reporter={members.find(({ userId }) => userId === entry.reported_by)?.user.name}
                 records={records}
+              />
+            ) : "network" in entry ? (
+              <ReminderItem
+                key={entry.id}
+                organizationId={organizationId}
+                reminder={entry}
+                change={reminders.change}
+                say={setSaid}
+                loadRecords={refreshRecords}
               />
             ) : (
               <PublicationItem
@@ -259,7 +301,7 @@ export function Publications({
           )}
         </ul>
       ) : (
-        publications && records.loaded && <p>No publications yet.</p>
+        publications && records.loaded && reminders.loaded && <p>No publications yet.</p>
       )}
       {older && (
         <button className="ghost older" onClick={loadOlder}>
@@ -270,20 +312,14 @@ export function Publications({
   );
 }
 
-function ErrorLine({ problem }: { problem: string | null }) {
-  return problem ? (
-    <p className="error" role="alert">
-      {problem}
-    </p>
-  ) : null;
-}
-
 const BLANK: Draft = {
   picked: null,
   body: "",
   timing: { when: "now", local: "" },
   bodies: {},
   timings: {},
+  byHand: false,
+  places: [],
 };
 
 function Compose({
@@ -296,7 +332,7 @@ function Compose({
   organizationId: string;
   list: ChannelList;
   drafts: WholeList<SavedDraft>;
-  onCreated: (publications: Publication[]) => void;
+  onCreated: (publications: Publication[], reminders: Reminder[]) => void;
   refresh: () => void;
 }) {
   const api = useApi();
@@ -311,9 +347,9 @@ function Compose({
   const text = useRef<HTMLTextAreaElement>(null);
   // The saved draft being written, as it was opened or last saved.
   const [opened, setOpened] = useState<SavedDraft | null>(null);
-  // API refused the open draft, because somebody saved or published it since.
+  // API refused the open draft, because somebody saved, published or planned it since.
   const [stopped, setStopped] = useState(false);
-  // Not among the drafts, it was published.
+  // Not among the drafts, it was published or planned.
   const newest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
   // The draft as it was last saved, opened or cleared.
   const [kept, setKept] = useState(draft);
@@ -324,6 +360,7 @@ function Compose({
   const { usable, shown, targets } = draftChannels(list.channels, profile, draft.picked);
   const picked = targets.map(({ id }) => id);
   const named = targets.map((channel) => ({ id: channel.id, name: accountOf(channel) }));
+  const places = placesOf(draft);
   const stuck = targets.some((channel) => !usable.includes(channel));
   const blocked = profile
     ? channelsIn(list.channels, profile).filter((channel) => !shown.includes(channel))
@@ -383,7 +420,15 @@ function Compose({
     if (sent.kind === "answered") {
       setOpened(sent.value);
       setKept(draft);
-      setDone("Draft saved. Nothing goes out until you publish it.");
+      const left =
+        !draft.byHand &&
+        draft.places.some(
+          ({ id, network, account }) =>
+            network || account || id in draft.bodies || id in draft.timings,
+        );
+      setDone(
+        `Draft saved${left ? ", without the places under “By hand”, because it is not ticked" : ""}. Nothing goes out until you publish it.`,
+      );
       drafts.refresh();
     } else {
       setProblem(
@@ -415,6 +460,8 @@ function Compose({
         ...BLANK,
         picked: draft.picked,
         timing: { when: draft.timing.when, local: "" },
+        byHand: draft.byHand,
+        places: draft.places,
       };
       setDraft(next);
       setKept(next);
@@ -422,15 +469,12 @@ function Compose({
         setOpened(null);
         drafts.refresh();
       }
-      const [first, ...others] = sent.publications;
       setDone(
-        others.length
-          ? `Created ${sent.publications.length} publications. The list shows when each one goes out.`
-          : request.publications[0].planned_at
-            ? `Scheduled for ${formatTime(first.planned_at)}.`
-            : "Sent to be published now. The list shows when it goes out.",
+        [publicationsCreated(sent.publications, request), remindersCreated(sent.reminders)]
+          .filter(Boolean)
+          .join(" "),
       );
-      onCreated(sent.publications);
+      onCreated(sent.publications, sent.reminders);
     } else if (sent.kind === "unconfirmed") {
       setUnconfirmed(sent.reason);
     } else {
@@ -530,7 +574,7 @@ function Compose({
           <p className="muted">
             {profile
               ? `No channel in ${profile.name} can publish.`
-              : "Connect a Mastodon or Threads account above to publish. You can already write, and save a draft."}
+              : "Connect a Mastodon or Threads account above to publish. You can already write, save a draft, and plan a post to publish by hand."}
           </p>
         )}
         <fieldset disabled={submitted !== null} className="stack">
@@ -596,17 +640,37 @@ function Compose({
                 {accountOf(channel)}: {STATUS[channel.status]}
               </p>
             ))}
+            <PlaceFields draft={draft} onChange={change} />
           </fieldset>
-          <TimingFields timing={draft.timing} now={now} onChange={(timing) => change({ timing })} />
-          {(targets.length > 1 ||
-            targets.some(({ id }) => id in draft.bodies || id in draft.timings)) && (
+          <TimingFields
+            timing={draft.timing}
+            now={now}
+            byHand={!targets.length && places.length > 0}
+            onChange={(timing) => change({ timing })}
+          />
+          {(targets.length + places.length > 1 ||
+            [...targets, ...places].some(
+              ({ id }) => id in draft.bodies || id in draft.timings,
+            )) && (
             <fieldset className="stack tight">
-              <legend>What each channel gets</legend>
+              <legend>What goes where</legend>
               <ul className="list">
-                {targets.map((channel) => (
-                  <ChannelDraft
-                    key={channel.id}
-                    channel={channel}
+                {named.map(({ id, name }) => (
+                  <OwnDraft
+                    key={id}
+                    id={id}
+                    name={name}
+                    draft={draft}
+                    now={now}
+                    onChange={change}
+                  />
+                ))}
+                {places.map((place) => (
+                  <OwnDraft
+                    key={place.id}
+                    id={place.id}
+                    name={placeName(place)}
+                    byHand
                     draft={draft}
                     now={now}
                     onChange={change}
@@ -616,23 +680,26 @@ function Compose({
             </fieldset>
           )}
           <div className="row tight">
-            <button type="submit" disabled={stuck || saving || stopped || !usable.length}>
-              {submitLabel(draft, targets)}
+            <button
+              type="submit"
+              disabled={stuck || saving || stopped || !(usable.length || places.length)}
+            >
+              {submitLabel(draft, targets, places)}
             </button>
             <button type="button" className="ghost" onClick={save} disabled={stopped}>
               Save draft
             </button>
           </div>
-          {stuck && usable.length > 0 && (
+          {stuck && (usable.length > 0 || places.length > 0) && (
             <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
           )}
         </fieldset>
         {unconfirmed !== null && (
           <div className="notice" role="alert">
             <p>
-              Postwhere did not confirm this, so it may have been created, for every channel or for
-              none. Send it again to finish: if it was not created, it is created now. Nothing is
-              created twice.
+              Postwhere did not confirm this, so it may have been created, all of it or none. Send
+              it again to finish: if it was not created, it is created now. Nothing is created
+              twice.
             </p>
             <p className="muted">{unconfirmed}</p>
             <div className="row">
@@ -656,7 +723,7 @@ function Compose({
             <p>
               {newest
                 ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
-                : "A publication was already made from this draft. Check the list below before you publish this text again."}
+                : "This draft was already published, or planned for someone to publish by hand. Check the list below before you use this text again."}
             </p>
             <div className="row">
               {newest && (
@@ -698,13 +765,118 @@ function Compose({
   );
 }
 
+function publicationsCreated(publications: Publication[], request: PublicationRequest) {
+  if (!publications.length) return "";
+  if (publications.length > 1) {
+    return `Created ${publications.length} publications. The list shows when each one goes out.`;
+  }
+  return request.publications[0].planned_at
+    ? `Scheduled for ${formatTime(publications[0].planned_at)}.`
+    : "Sent to be published now. The list shows when it goes out.";
+}
+
+function remindersCreated(reminders: Reminder[]) {
+  if (!reminders.length) return "";
+  return reminders.length > 1
+    ? `Added ${reminders.length} reminders to publish by hand. The list shows when each one is due.`
+    : `Added a reminder to publish by hand on ${formatTime(reminders[0].planned_at)}.`;
+}
+
+/** Where a person will publish by hand, per 00020 D2. */
+function PlaceFields({
+  draft: { byHand, places, bodies, timings },
+  onChange,
+}: {
+  draft: Draft;
+  onChange: (changed: Partial<Draft>) => void;
+}) {
+  function name(id: string, changed: { network?: string; account?: string }) {
+    onChange({
+      places: places.map((place) => (place.id === id ? { ...place, ...changed } : place)),
+    });
+  }
+
+  function remove(id: string) {
+    const { [id]: _body, ...otherBodies } = bodies;
+    const { [id]: _timing, ...otherTimings } = timings;
+    onChange({
+      places: places.filter((place) => place.id !== id),
+      bodies: otherBodies,
+      timings: otherTimings,
+    });
+  }
+
+  return (
+    <>
+      <label className="value">
+        <input
+          type="checkbox"
+          checked={byHand}
+          onChange={(event) =>
+            onChange({
+              byHand: event.target.checked,
+              places: places.length ? places : withPlace([]),
+            })
+          }
+        />
+        By hand, somewhere Postwhere does not publish
+      </label>
+      {byHand && (
+        <div className="stack places">
+          <p className="muted">
+            You publish this yourself. Postwhere sends nothing, and shows it as due until you record
+            the post.
+          </p>
+          {places.map((place) => (
+            <div key={place.id} className="row tight">
+              <NetworkInput
+                value={place.network}
+                onChange={(network) => name(place.id, { network })}
+              />
+              <label className="grow">
+                Account
+                <input
+                  value={place.account}
+                  onChange={(event) => name(place.id, { account: event.target.value })}
+                />
+              </label>
+              {places.length > 1 && (
+                <button
+                  type="button"
+                  className="ghost"
+                  aria-label={`Remove ${placeName(place)}`}
+                  onClick={() => remove(place.id)}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          <div>
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => onChange({ places: withPlace(places) })}
+            >
+              Add another place
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function TimingFields({
   timing,
   now,
+  byHand,
   onChange,
 }: {
   timing: Timing;
   now?: Date;
+  /** A person publishes it, so nothing goes out. */
+  byHand?: boolean;
   onChange: (timing: Timing) => void;
 }) {
   const name = useId();
@@ -718,7 +890,7 @@ function TimingFields({
             checked={timing.when === "now"}
             onChange={() => onChange({ ...timing, when: "now" })}
           />
-          Publish now
+          {byHand ? "Due now" : "Publish now"}
         </label>
         <label>
           <input
@@ -727,7 +899,7 @@ function TimingFields({
             checked={timing.when === "later"}
             onChange={() => onChange({ ...timing, when: "later" })}
           />
-          Schedule for a time
+          {byHand ? "Due at a time" : "Schedule for a time"}
         </label>
       </div>
       {timing.when === "later" && (
@@ -735,6 +907,7 @@ function TimingFields({
           local={timing.local}
           exact={timing.exact}
           now={now}
+          verb={byHand ? "Due" : undefined}
           onChange={(local) => onChange({ when: timing.when, local })}
         />
       )}
@@ -742,54 +915,30 @@ function TimingFields({
   );
 }
 
-function TimeField({
-  local,
-  exact,
-  now,
-  onChange,
-}: {
-  local: string;
-  exact?: string;
-  /** Left out for a time that is not being chosen, so none is worked out. */
-  now?: Date;
-  onChange: (local: string) => void;
-}) {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const chosen = local && now ? plannedAt(local, now, exact) : null;
-  return (
-    <label>
-      Date and time, in {zone}
-      <input
-        type="datetime-local"
-        value={local}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {chosen && "plannedAt" in chosen && <span>Goes out {formatTime(chosen.plannedAt)}.</span>}
-    </label>
-  );
-}
-
-/** One channel's exact text and time, each shared until the operator changes it. */
-function ChannelDraft({
-  channel,
+/** One channel's or place's exact text and time, each shared until the operator changes it. */
+function OwnDraft({
+  id,
+  name,
+  byHand,
   draft,
   now,
   onChange,
 }: {
-  channel: Channel;
+  id: string;
+  name: string;
+  /** A person publishes it. */
+  byHand?: boolean;
   draft: Draft;
   now: Date;
   onChange: (changed: Partial<Draft>) => void;
 }) {
-  const { id } = channel;
-  const name = accountOf(channel);
   const { [id]: body, ...otherBodies } = draft.bodies;
   const { [id]: timing, ...otherTimings } = draft.timings;
   const { when, local, exact } = draft.timing;
   const time = when === "later" ? plannedAt(local, now, exact) : null;
   return (
     <li className="publication">
-      <strong>{name}</strong>
+      <strong>{byHand && name !== "By hand" ? `${name}, by hand` : name}</strong>
       {body === undefined ? (
         <p className={draft.body ? "body" : "muted"}>{draft.body || "No text yet."}</p>
       ) : (
@@ -804,14 +953,15 @@ function ChannelDraft({
         <TimingFields
           timing={timing}
           now={now}
+          byHand={byHand}
           onChange={(timing) => onChange({ timings: { ...otherTimings, [id]: timing } })}
         />
       ) : (
         <p className="muted">
           {!time
-            ? "Goes out now."
+            ? `${byHand ? "Due" : "Goes out"} now.`
             : "plannedAt" in time
-              ? `Goes out ${formatTime(time.plannedAt)}.`
+              ? `${byHand ? "Due" : "Goes out"} ${formatTime(time.plannedAt)}.`
               : time.problem}
         </p>
       )}
@@ -1020,50 +1170,6 @@ interface FixFormProps {
   send: (request: ApiRequest, action?: string, last?: boolean) => Promise<Publication | null>;
   setProblem: (problem: string | null) => void;
   close: () => void;
-}
-
-function FixForm({
-  label,
-  submit,
-  stopped,
-  acting,
-  onSubmit,
-  close,
-  children,
-}: Pick<FixFormProps, "stopped" | "acting" | "close"> & {
-  label: string;
-  submit: string;
-  onSubmit: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <form
-      className="stack"
-      aria-label={label}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      <fieldset className="stack" disabled={acting}>
-        {children}
-      </fieldset>
-      {stopped && (
-        <p className="error" role="alert">
-          This publication has changed since you opened this form, so nothing more can be saved
-          here. It is shown above as it is now. What you typed stays until you close this form.
-        </p>
-      )}
-      <div className="row">
-        <button type="submit" disabled={stopped || acting}>
-          {submit}
-        </button>
-        <button type="button" className="ghost" onClick={close} disabled={acting}>
-          Close
-        </button>
-      </div>
-    </form>
-  );
 }
 
 function ChangeForm({ publication, stopped, acting, send, setProblem, close }: FixFormProps) {

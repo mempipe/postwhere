@@ -14,8 +14,8 @@ use crate::contents::{checked_body, insert_content};
 use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::publications::{PAGE_SIZE, checked_time, holds_nul, rfc3339};
 
-/// Content that has no publication yet, with what is planned for it. Nothing
-/// goes out until a member publishes it.
+/// Content that has no publication or reminder yet, with what is planned for it.
+/// Nothing goes out until a member publishes it.
 #[derive(Serialize, ToSchema)]
 pub struct Draft {
     content_id: String,
@@ -26,6 +26,8 @@ pub struct Draft {
     timing: Timing,
     /// Oldest channel first.
     channels: Vec<DraftChannel>,
+    /// In the order they were saved.
+    reminders: Vec<DraftReminder>,
     /// Differs after every change to the draft. Send it back as
     /// `expected_revision` to act only on what this answer shows. Its order
     /// means nothing.
@@ -81,6 +83,37 @@ pub struct DraftChannel {
     timing: Option<Timing>,
 }
 
+/// A place to publish the draft by hand, per 00020 D3.
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DraftReminder {
+    /// It must hold no NUL character, and may be empty until the draft is
+    /// published. Whitespace around it is dropped.
+    network: String,
+    /// Under the same rules as `network`.
+    account: String,
+    /// This place's own text. Null follows the draft's.
+    #[schema(required = true)]
+    body: Option<String>,
+    /// This place's own time. Null follows the draft's.
+    #[schema(required = true)]
+    timing: Option<Timing>,
+}
+
+impl DraftReminder {
+    fn checked(self) -> Result<Self, ApiError> {
+        if holds_nul(&self.network) || holds_nul(&self.account) {
+            return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
+        }
+        Ok(Self {
+            network: self.network.trim().to_owned(),
+            account: self.account.trim().to_owned(),
+            body: self.body.map(checked_body).transpose()?,
+            timing: self.timing.map(Timing::checked).transpose()?,
+        })
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct Drafts {
     drafts: Vec<Draft>,
@@ -100,6 +133,9 @@ pub struct DraftInput {
     /// Each channel once. Defaults to none.
     #[serde(default)]
     channels: Vec<DraftChannel>,
+    /// Defaults to none.
+    #[serde(default)]
+    reminders: Vec<DraftReminder>,
 }
 
 /// Replaces the draft's text and its whole plan.
@@ -114,6 +150,9 @@ pub struct DraftChange {
     /// Each channel once. Defaults to none.
     #[serde(default)]
     channels: Vec<DraftChannel>,
+    /// Defaults to none.
+    #[serde(default)]
+    reminders: Vec<DraftReminder>,
     /// The `revision` this change was written for.
     expected_revision: i64,
 }
@@ -137,12 +176,18 @@ impl DraftInput {
             body: checked_body(self.body)?,
             timing: self.timing.checked()?,
             channels,
+            reminders: self
+                .reminders
+                .into_iter()
+                .map(DraftReminder::checked)
+                .collect::<Result<_, _>>()?,
         })
     }
 }
 
 /// Stores a draft's text and ends its revision, per 00017 D4. Refuses content
-/// that changed since `expected_revision` or that already has a publication.
+/// that changed since `expected_revision` or that already has a publication or a
+/// reminder.
 pub(crate) async fn claim_draft(
     db: &mut PgConnection,
     organization_id: &str,
@@ -157,7 +202,8 @@ pub(crate) async fn claim_draft(
     let claimed = sqlx::query(
         "UPDATE pipewhere.content SET body = $4
          WHERE id = $1 AND organization_id = $2 AND xmin::text::bigint = $3
-             AND NOT EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)",
+             AND NOT EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)
+             AND NOT EXISTS (SELECT 1 FROM pipewhere.reminder WHERE content_id = content.id)",
     )
     .bind(content_id)
     .bind(organization_id)
@@ -225,6 +271,26 @@ async fn store_plan(
             return Err(ApiError::ChannelNotFound);
         }
     }
+    sqlx::query("DELETE FROM pipewhere.draft_reminder WHERE content_id = $1")
+        .bind(&content_id)
+        .execute(&mut *db)
+        .await?;
+    for (position, place) in (0i32..).zip(&input.reminders) {
+        sqlx::query(
+            "INSERT INTO pipewhere.draft_reminder
+                 (content_id, position, network, account, body, later, planned_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(&content_id)
+        .bind(position)
+        .bind(&place.network)
+        .bind(&place.account)
+        .bind(&place.body)
+        .bind(place.timing.map(|timing| timing.when == When::Later))
+        .bind(place.timing.and_then(|timing| timing.planned_at))
+        .execute(&mut *db)
+        .await?;
+    }
     let revision =
         sqlx::query_scalar("SELECT xmin::text::bigint FROM pipewhere.content WHERE id = $1")
             .bind(&content_id)
@@ -236,6 +302,7 @@ async fn store_plan(
         body: input.body,
         timing: input.timing,
         channels: input.channels,
+        reminders: input.reminders,
         revision,
     })
 }
@@ -259,6 +326,16 @@ struct ChannelRow {
     planned_at: Option<DateTime<Utc>>,
 }
 
+#[derive(sqlx::FromRow)]
+struct ReminderRow {
+    content_id: String,
+    network: String,
+    account: String,
+    body: Option<String>,
+    later: Option<bool>,
+    planned_at: Option<DateTime<Utc>>,
+}
+
 #[utoipa::path(
     get,
     path = "/v1/orgs/{organization_id}/drafts",
@@ -268,7 +345,7 @@ struct ChannelRow {
     ),
     security(("bearer" = [])),
     responses(
-        (status = 200, body = Drafts, description = "The organization's content that has no publication yet, newest first, 100 to a page"),
+        (status = 200, body = Drafts, description = "The organization's content that has no publication or reminder yet, newest first, 100 to a page"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only a member uses drafts, not an API key"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
@@ -302,6 +379,7 @@ pub async fn list_drafts(
          FROM pipewhere.content LEFT JOIN pipewhere.draft ON draft.content_id = content.id
          WHERE content.organization_id = $1 AND ($2::text IS NULL OR content.id < $2)
              AND NOT EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)
+             AND NOT EXISTS (SELECT 1 FROM pipewhere.reminder WHERE content_id = content.id)
          ORDER BY content.id DESC LIMIT $3",
     )
     .bind(&caller.organization_id)
@@ -318,7 +396,7 @@ pub async fn list_drafts(
         "SELECT content_id, channel_id, chosen, body, later, planned_at FROM pipewhere.draft_channel
          WHERE content_id = ANY($1) ORDER BY channel_id",
     )
-    .bind(ids)
+    .bind(&ids)
     .fetch_all(&mut *tx)
     .await?;
     let mut channels: HashMap<String, Vec<DraftChannel>> = HashMap::new();
@@ -333,10 +411,30 @@ pub async fn list_drafts(
                 timing: row.later.map(|later| Timing::stored(later, row.planned_at)),
             });
     }
+    let places: Vec<ReminderRow> = sqlx::query_as(
+        "SELECT content_id, network, account, body, later, planned_at
+         FROM pipewhere.draft_reminder WHERE content_id = ANY($1) ORDER BY position",
+    )
+    .bind(ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut reminders: HashMap<String, Vec<DraftReminder>> = HashMap::new();
+    for row in places {
+        reminders
+            .entry(row.content_id)
+            .or_default()
+            .push(DraftReminder {
+                network: row.network,
+                account: row.account,
+                body: row.body,
+                timing: row.later.map(|later| Timing::stored(later, row.planned_at)),
+            });
+    }
     let drafts = rows
         .into_iter()
         .map(|row| Draft {
             channels: channels.remove(&row.content_id).unwrap_or_default(),
+            reminders: reminders.remove(&row.content_id).unwrap_or_default(),
             content_id: row.content_id,
             organization_id: caller.organization_id.clone(),
             body: row.body,
@@ -395,7 +493,7 @@ pub async fn create_draft(
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only a member uses drafts, not an API key"),
         (status = 404, body = ErrorBody, description = "No such content in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The draft is not at the `expected_revision`, or a publication was already made from it"),
+        (status = 409, body = ErrorBody, description = "The draft is not at the `expected_revision`, or was already published or planned"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "Nothing was saved. The request body is not a valid draft, or names a channel not in the organization"),
@@ -414,6 +512,7 @@ pub async fn update_draft(
         body: change.body,
         timing: change.timing,
         channels: change.channels,
+        reminders: change.reminders,
     }
     .checked()?;
     let mut tx = state.db.begin().await?;

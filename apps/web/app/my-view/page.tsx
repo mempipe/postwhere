@@ -7,7 +7,14 @@ import { answer, type Answer } from "../api";
 import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import { PublicationItem, useAutoRefresh } from "../publications";
-import { canStillGoOut, schedulerWarning, type Publication, type Scheduler } from "../publishing";
+import {
+  canStillGoOut,
+  schedulerWarning,
+  type Publication,
+  type Reminder,
+  type Scheduler,
+} from "../publishing";
+import { ReminderItem } from "../reminders";
 import { SignIn } from "../sign-in";
 import { ErrorText, Shell, useAnsweredSession } from "../ui";
 import {
@@ -18,6 +25,7 @@ import {
   listed,
   loadSchedule,
   narrowed,
+  remindersChanged,
   type Part,
 } from "./schedules";
 
@@ -44,6 +52,8 @@ function MyView() {
   const [problem, setProblem] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState("");
   const [profileId, setProfileId] = useState("");
+  // What became of a reminder, once its card is gone.
+  const [said, setSaid] = useState<string | null>(null);
   // Where the finished publications start.
   const start = useRef(daysBefore(new Date(), 7));
   const waited = useRef(new Map<string, string>());
@@ -82,8 +92,12 @@ function MyView() {
     }
   }, [api, client]);
 
-  const { chosen, profile, shown, publications } = narrowed(parts ?? [], organizationId, profileId);
-  const { unfinished, finished } = byProgress(publications);
+  const { chosen, profile, shown, publications, reminders } = narrowed(
+    parts ?? [],
+    organizationId,
+    profileId,
+  );
+  const { unfinished, finished } = byProgress(publications, reminders);
   const names = (parts: Part[]) => parts.map(({ organization }) => organization.name).join(", ");
   const failed = shown.filter((part) => part.failed);
   const loading = shown.filter((part) => !part.schedule && !part.failed);
@@ -101,11 +115,32 @@ function MyView() {
   useAutoRefresh(
     refresh,
     refresh,
-    parts?.some(({ schedule }) => schedule?.publications.some(canStillGoOut)) ?? false,
+    parts?.some(
+      ({ schedule }) => schedule?.publications.some(canStillGoOut) || !!schedule?.reminders.length,
+    ) ?? false,
   );
 
-  function item(publication: Publication) {
-    const part = shown.find(({ organization }) => organization.id === publication.organization_id);
+  function item(entry: Publication | Reminder) {
+    const part = shown.find(({ organization }) => organization.id === entry.organization_id);
+    if ("network" in entry) {
+      return (
+        <ReminderItem
+          key={entry.id}
+          organizationId={entry.organization_id}
+          organizationName={part?.organization.name}
+          reminder={entry}
+          change={(update) => {
+            const request = ++latest.current;
+            setParts(
+              (parts) => parts && remindersChanged(parts, entry.organization_id, update, request),
+            );
+            refresh();
+          }}
+          say={setSaid}
+        />
+      );
+    }
+    const publication = entry;
     return (
       <PublicationItem
         key={publication.id}
@@ -133,8 +168,9 @@ function MyView() {
         </button>
       </div>
       <p className="muted">
-        What is planned in every organization you belong to. Posts recorded by hand are only on the
-        organization&apos;s own page. Times are in your browser&apos;s time zone.
+        What is planned in every organization you belong to. Once a post published by hand is
+        recorded, it is only on the organization&apos;s own page. Times are in your browser&apos;s
+        time zone.
       </p>
       {warning && (
         <div className="notice" role="alert">
@@ -193,6 +229,14 @@ function MyView() {
               </select>
             </label>
           )}
+          {profile && reminders.length > 0 && (
+            <p className="muted">
+              Posts to publish by hand are in no profile, so all of them show.
+            </p>
+          )}
+          <p className="muted said" role="status">
+            {said}
+          </p>
           {loading.length > 0 && <p className="muted">Loading {names(loading)}…</p>}
           {/* One list, so a card keeps its open form when it moves between the two parts. */}
           <ul className="list">

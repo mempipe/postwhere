@@ -14,13 +14,14 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. It can also [change a waiting publication, send a failed one again, and settle an unknown outcome](pipelines/00024-fix-publications/spec.md). Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
 - [My view](pipelines/00018-combined-schedule/spec.md) shows the schedules of every organization a person belongs to in one list. Each organization still decides who sees its work.
 - Agents can submit publications through the API or MCP. A person approves or rejects them.
-- An [activity log](pipelines/00010-agent-access/spec.md) shows who did what to each publication, and to each post recorded by hand.
+- An [activity log](pipelines/00010-agent-access/spec.md) shows who did what to each publication, and to each post planned or recorded by hand.
 - Web can [save a draft](pipelines/00017-find-drafts/spec.md) before a channel or time is chosen. Any member can find it, finish it and publish it. Drafts cannot be deleted yet.
 - Web can [record a post a person published themselves](pipelines/00019-manual-records/spec.md), on any network. The organization's list shows who reported it, apart from what Postwhere published.
+- Web can [plan a post that a person will publish](pipelines/00020-manual-reminders/spec.md), beside the channels Postwhere publishes to. It waits in the schedule until someone records the live post, moves it or cancels it.
 
 ## Decided
 
-**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). A draft comes before all of these, and is content with no publication yet ([00017 D1](pipelines/00017-find-drafts/spec.md)). Results after delivery are a proposed product stage.
+**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). A draft comes before all of these, and is content with no publication yet ([00017 D1](pipelines/00017-find-drafts/spec.md)). Content that is planned to be published by hand is no longer a draft either ([00020 D3](pipelines/00020-manual-reminders/spec.md)). Results after delivery are a proposed product stage.
 
 **Ownership.** An organization owns its records and controls access. A channel links one external account to one organization. A person can belong to several organizations. Each request acts in one organization ([00002 D6 and D7](pipelines/00002-publication-contract/spec.md)).
 
@@ -59,7 +60,7 @@ For example, a feature launch could include an announcement, a walkthrough and a
 3. Distinguish a person's report from delivery confirmed by Postwhere.
 4. Agents and automations never approve their own work.
 
-Principles 2 and 3 are partly built. A person can [record a finished post](pipelines/00019-manual-records/spec.md) on any network, and the record is marked as their report. Planning such a post still needs a [new decision](pipelines/00020-manual-reminders/intent.md), because every publication needs a channel from a fixed provider list ([00002 D1 and D8](pipelines/00002-publication-contract/spec.md)). An unknown outcome that a person settles still reads as published. An agent cannot report a post ([00010 D4](pipelines/00010-agent-access/spec.md)).
+Principles 2 and 3 are partly built. A person can [plan a post](pipelines/00020-manual-reminders/spec.md) on any network and [record it once it is live](pipelines/00019-manual-records/spec.md), and the record is marked as their report. Neither is a publication, because every publication needs a channel from a fixed provider list ([00002 D1 and D8](pipelines/00002-publication-contract/spec.md)). An unknown outcome that a person settles still reads as published. An agent cannot report a post ([00010 D4](pipelines/00010-agent-access/spec.md)).
 
 ### One operator, several profiles
 

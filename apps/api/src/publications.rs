@@ -18,6 +18,7 @@ use crate::contents::{checked_body, insert_content};
 use crate::drafts::claim_draft;
 use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::ids::{new_id, new_ids};
+use crate::reminders::{Reminder, ReminderInput, insert_reminder, reminders_of};
 use crate::settings::{checked_tolerance, default_tolerance};
 
 pub(crate) const PAGE_SIZE: usize = 100;
@@ -259,26 +260,38 @@ impl<S: Send + Sync> FromRequestParts<S> for IdempotencyKey {
     }
 }
 
-/// Stores a request's key with the publication it creates or changes. Answers
-/// the stored publication instead when the key already made this request, per
-/// 00002 D13.
+/// What a request's key is stored with: the publication it creates or changes,
+/// or its first reminder when it creates no publication, per 00020 D2.
+enum Made<'a> {
+    Publication(&'a str),
+    Reminder(&'a str),
+}
+
+/// Stores a request's key with what it made. Answers the stored id instead when
+/// the key already made this request, per 00002 D13.
 async fn claim_key(
     db: &mut PgConnection,
     organization_id: &str,
     key: &str,
     request_hash: &[u8],
-    publication_id: &str,
+    made: Made<'_>,
 ) -> Result<Option<String>, ApiError> {
+    let (publication_id, reminder_id) = match made {
+        Made::Publication(id) => (Some(id), None),
+        Made::Reminder(id) => (None, Some(id)),
+    };
     // A concurrent insert of the same key waits here until the first
     // transaction ends, so only one request goes on.
     let claimed = sqlx::query(
-        "INSERT INTO pipewhere.idempotency_key (organization_id, key, request_hash, publication_id)
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        "INSERT INTO pipewhere.idempotency_key
+             (organization_id, key, request_hash, publication_id, reminder_id)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
     )
     .bind(organization_id)
     .bind(key)
     .bind(request_hash)
     .bind(publication_id)
+    .bind(reminder_id)
     .execute(&mut *db)
     .await?
     .rows_affected()
@@ -287,7 +300,7 @@ async fn claim_key(
         return Ok(None);
     }
     let (stored_hash, stored): (Vec<u8>, String) = sqlx::query_as(
-        "SELECT request_hash, publication_id FROM pipewhere.idempotency_key
+        "SELECT request_hash, COALESCE(publication_id, reminder_id) FROM pipewhere.idempotency_key
          WHERE organization_id = $1 AND key = $2",
     )
     .bind(organization_id)
@@ -433,7 +446,15 @@ pub async fn create_publication(
     };
 
     let mut tx = state.db.begin().await?;
-    if let Some(stored) = claim_key(&mut tx, organization_id, &key, &request_hash, &id).await? {
+    if let Some(stored) = claim_key(
+        &mut tx,
+        organization_id,
+        &key,
+        &request_hash,
+        Made::Publication(&id),
+    )
+    .await?
+    {
         let publication = read_publication(&mut *tx, organization_id, &stored).await?;
         return Ok((StatusCode::CREATED, Json(publication)));
     }
@@ -471,7 +492,8 @@ pub async fn create_publication(
     Ok((StatusCode::CREATED, Json(publication)))
 }
 
-/// One writing for several channels, per 00023 D1.
+/// One writing for several channels, and for places a person publishes to by
+/// hand, per 00023 D1 and 00020 D2. It needs at least one of the two.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BatchInput {
@@ -479,9 +501,11 @@ pub struct BatchInput {
     /// copies. It must hold a character other than whitespace, and no NUL
     /// character.
     body: String,
-    /// At least one, and each channel once.
-    #[schema(min_items = 1)]
+    /// Each channel once.
     publications: Vec<BatchItem>,
+    /// Defaults to none. Postwhere never sends these.
+    #[serde(default)]
+    reminders: Vec<ReminderInput>,
     /// Publishes this draft, storing `body` in its content instead of in new
     /// content.
     draft: Option<OpenDraft>,
@@ -525,7 +549,12 @@ impl BatchInput {
                 serde_json::to_vec(&(request, &draft.content_id, draft.expected_revision))
             }
         };
-        Sha256::digest(request.expect("the request serializes")).to_vec()
+        let mut hash = Sha256::new_with_prefix(request.expect("the request serializes"));
+        // Left out when empty, so keys stored before reminders existed match.
+        if !self.reminders.is_empty() {
+            hash.update(serde_json::to_vec(&self.reminders).expect("the reminders serialize"));
+        }
+        hash.finalize().to_vec()
     }
 }
 
@@ -533,6 +562,8 @@ impl BatchInput {
 pub struct Batch {
     /// In the request's order.
     publications: Vec<Publication>,
+    /// In the request's order.
+    reminders: Vec<Reminder>,
 }
 
 #[utoipa::path(
@@ -540,19 +571,19 @@ pub struct Batch {
     path = "/v1/orgs/{organization_id}/publications/batch",
     params(
         ("organization_id" = String, Path),
-        ("Idempotency-Key" = String, Header, description = "At least 128 random bits, such as 16 random bytes in base64url: 22 to 255 visible ASCII characters. Sending the same request with the same key returns the publications the first one created, as they are now."),
+        ("Idempotency-Key" = String, Header, description = "At least 128 random bits, such as 16 random bytes in base64url: 22 to 255 visible ASCII characters. Sending the same request with the same key returns what the first one created, as it is now."),
     ),
     request_body = BatchInput,
     security(("bearer" = [])),
     responses(
-        (status = 201, body = Batch, description = "Every publication was created, or the key's first request created them"),
+        (status = 201, body = Batch, description = "Every publication and reminder was created, or the key's first request created them"),
         (status = 400, body = ErrorBody, description = "The request body is not JSON, or the Idempotency-Key is missing or not 22 to 255 visible ASCII characters"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
-        (status = 403, body = ErrorBody, description = "An API key creates one publication at a time; only a member can create several"),
+        (status = 403, body = ErrorBody, description = "An API key creates one publication at a time, and no reminders; only a member can use this"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
-        (status = 409, body = ErrorBody, description = "Nothing was created. The draft is not at its `expected_revision`, or a publication was already made from it"),
+        (status = 409, body = ErrorBody, description = "Nothing was created. The draft is not at its `expected_revision`, or was already published or planned"),
         (status = 422, body = ErrorBody, description = "Nothing was created. The request body is not a valid batch, names a channel twice, names a channel or draft not in the organization, or the key was used for a different request"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
@@ -580,15 +611,23 @@ pub async fn create_batch(
             ..item
         });
     }
-    if items.is_empty() {
-        return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
-    }
+    let places = input
+        .reminders
+        .into_iter()
+        .map(ReminderInput::checked)
+        .collect::<Result<Vec<_>, _>>()?;
 
     let ids = new_ids("publication", items.len());
+    let reminder_ids = new_ids("reminder", places.len());
+    let made = match (ids.first(), reminder_ids.first()) {
+        (Some(id), _) => Made::Publication(id),
+        (None, Some(id)) => Made::Reminder(id),
+        (None, None) => return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY)),
+    };
     let mut tx = state.db.begin().await?;
-    if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, &ids[0]).await? {
-        let publications = read_batch(&mut tx, organization_id, &first, &items).await?;
-        return Ok((StatusCode::CREATED, Json(Batch { publications })));
+    if let Some(first) = claim_key(&mut tx, organization_id, &key, &request_hash, made).await? {
+        let batch = read_batch(&mut tx, organization_id, &first, &items).await?;
+        return Ok((StatusCode::CREATED, Json(batch)));
     }
     let content_id = match input.draft {
         None => insert_content(&mut tx, organization_id, &shared).await?,
@@ -625,35 +664,57 @@ pub async fn create_batch(
         };
         publications.push(insert_publication(&mut tx, &caller, new).await?);
     }
+    let mut reminders = Vec::new();
+    for (id, place) in reminder_ids.iter().zip(&places) {
+        reminders.push(insert_reminder(&mut tx, &caller, id, &content_id, &shared, place).await?);
+    }
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(Batch { publications })))
+    Ok((
+        StatusCode::CREATED,
+        Json(Batch {
+            publications,
+            reminders,
+        }),
+    ))
 }
 
-/// The publications a batch created, found from its first one and the channels
-/// its request names. For each channel, its own is the oldest from that content
-/// that is not older than the first: no other id falls between a batch's ids. An
-/// older one can come from a request that ran at the same time.
+/// What a batch created, found from the id its key holds. For each channel its
+/// request names, its publication is the oldest from that content that is not
+/// older than the first: no other id falls between a batch's ids. An older one
+/// can come from a request that ran at the same time. Every reminder from that
+/// content is its own, because no other request can add one.
 async fn read_batch(
     db: &mut PgConnection,
     organization_id: &str,
     first: &str,
     items: &[BatchItem],
-) -> Result<Vec<Publication>, ApiError> {
+) -> Result<Batch, ApiError> {
+    let content_id: String = sqlx::query_scalar(
+        "SELECT content_id FROM pipewhere.publication WHERE id = $1
+         UNION ALL SELECT content_id FROM pipewhere.reminder WHERE id = $1",
+    )
+    .bind(first)
+    .fetch_one(&mut *db)
+    .await?;
     let channels: Vec<&str> = items.iter().map(|item| item.channel_id.as_str()).collect();
     let publications = sqlx::query_as(concat!(
         "SELECT DISTINCT ON (array_position($3, channel_id)) ",
         columns!(),
         " FROM pipewhere.publication
-         WHERE organization_id = $1 AND channel_id = ANY($3) AND id >= $2
-             AND content_id = (SELECT content_id FROM pipewhere.publication WHERE id = $2)
+         WHERE organization_id = $1 AND channel_id = ANY($3) AND id >= $2 AND content_id = $4
          ORDER BY array_position($3, channel_id), id"
     ))
     .bind(organization_id)
     .bind(first)
     .bind(channels)
-    .fetch_all(db)
+    .bind(&content_id)
+    .fetch_all(&mut *db)
     .await?;
-    Ok(publications)
+    let reminders = reminders_of(db, &content_id).await?;
+    Ok(Batch {
+        publications,
+        reminders,
+    })
 }
 
 #[utoipa::path(
@@ -1114,7 +1175,7 @@ pub async fn retry_publication(
         organization_id,
         &key,
         &request_hash,
-        &publication_id,
+        Made::Publication(&publication_id),
     )
     .await?;
     if let Some(stored) = stored {

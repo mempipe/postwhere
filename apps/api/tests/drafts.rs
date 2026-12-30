@@ -127,6 +127,7 @@ async fn a_draft_keeps_its_channels_texts_and_times() {
             "body": "Only an idea",
             "timing": now,
             "channels": [],
+            "reminders": [],
             "revision": idea["revision"],
         })
     );

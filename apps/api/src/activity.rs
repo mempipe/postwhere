@@ -13,12 +13,14 @@ use crate::access::OrgCaller;
 use crate::error::{ApiError, ErrorBody};
 use crate::ids::new_id;
 use crate::publications::{PAGE_SIZE, Publication, holds_nul, publications_by_id};
+use crate::reminders::{Reminder, reminders_by_id};
 
 #[derive(Clone, Copy, Debug, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Action {
-    /// A publication was created, or a post published by hand was recorded.
+    /// A publication or a reminder was created, or a post published by hand was
+    /// recorded.
     Create,
     Edit,
     Cancel,
@@ -45,18 +47,21 @@ type Changes = BTreeMap<String, Change>;
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct ActivityEntry {
     id: String,
-    /// The publication acted on. Null for a manual record.
+    /// The publication acted on. Null for a manual record or a reminder.
     #[schema(required = true)]
     publication_id: Option<String>,
-    /// The manual record acted on, which may be gone. Null for a publication.
+    /// The manual record acted on, which may be gone.
     #[schema(required = true)]
     manual_record_id: Option<String>,
+    /// The reminder acted on, or the one that recording a post finished.
+    #[schema(required = true)]
+    reminder_id: Option<String>,
     action: Action,
     /// A member's user id, starting `usr_`, or an API key's id, starting `key_`.
     actor_id: String,
     at: DateTime<Utc>,
-    /// The fields the action changed, by the names the publication or manual
-    /// record gives them.
+    /// The fields the action changed, by the names the publication, manual record
+    /// or reminder gives them.
     #[sqlx(json)]
     #[schema(value_type = HashMap<String, Change>)]
     changes: Changes,
@@ -67,6 +72,8 @@ pub struct Activity {
     activity: Vec<ActivityEntry>,
     /// Each publication the entries name, once, as it is now.
     publications: Vec<Publication>,
+    /// Each reminder the entries name, once, as it is now.
+    reminders: Vec<Reminder>,
     /// Pass as `cursor` for the next page. Null on the last page.
     #[schema(required = true)]
     next_cursor: Option<String>,
@@ -74,7 +81,9 @@ pub struct Activity {
 
 pub(crate) enum Subject<'a> {
     Publication(&'a str),
-    ManualRecord(&'a str),
+    /// With the reminder it finishes, if any.
+    ManualRecord(&'a str, Option<&'a str>),
+    Reminder(&'a str),
 }
 
 /// Writes an action's one row, per 00010 D3 and D9. `before` and `after` hold
@@ -92,19 +101,22 @@ pub(crate) async fn log(
     if changes.is_empty() {
         return Ok(());
     }
-    let (publication_id, manual_record_id) = match subject {
-        Subject::Publication(id) => (Some(id), None),
-        Subject::ManualRecord(id) => (None, Some(id)),
+    let (publication_id, manual_record_id, reminder_id) = match subject {
+        Subject::Publication(id) => (Some(id), None, None),
+        Subject::ManualRecord(id, reminder_id) => (None, Some(id), reminder_id),
+        Subject::Reminder(id) => (None, None, Some(id)),
     };
     sqlx::query(
         "INSERT INTO pipewhere.activity
-             (id, organization_id, publication_id, manual_record_id, action, actor_id, changes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+             (id, organization_id, publication_id, manual_record_id, reminder_id, action,
+              actor_id, changes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(new_id("activity"))
     .bind(&caller.organization_id)
     .bind(publication_id)
     .bind(manual_record_id)
+    .bind(reminder_id)
     .bind(action)
     .bind(caller.actor.id())
     .bind(sqlx::types::Json(changes))
@@ -140,7 +152,7 @@ fn changes(before: &Value, after: &Value) -> Changes {
     ),
     security(("bearer" = [])),
     responses(
-        (status = 200, body = Activity, description = "What members and API keys did to publications and manual records, newest first, 100 to a page. Actions from before the log existed are missing"),
+        (status = 200, body = Activity, description = "What members and API keys did to publications, manual records and reminders, newest first, 100 to a page. Actions from before the log existed are missing"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only a member reads the activity log, not an API key"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
@@ -165,11 +177,12 @@ pub async fn list_activity(
         return Ok(Json(Activity {
             activity: Vec::new(),
             publications: Vec::new(),
+            reminders: Vec::new(),
             next_cursor: None,
         }));
     }
     let mut activity: Vec<ActivityEntry> = sqlx::query_as(
-        "SELECT id, publication_id, manual_record_id, action, actor_id, at, changes
+        "SELECT id, publication_id, manual_record_id, reminder_id, action, actor_id, at, changes
          FROM pipewhere.activity
          WHERE organization_id = $1 AND ($2::text IS NULL OR publication_id = $2)
              AND ($3::text IS NULL OR id < $3)
@@ -185,14 +198,21 @@ pub async fn list_activity(
         activity.truncate(PAGE_SIZE);
         activity[PAGE_SIZE - 1].id.clone()
     });
-    let named: Vec<&str> = activity
-        .iter()
-        .filter_map(|entry| entry.publication_id.as_deref())
-        .collect();
-    let publications = publications_by_id(&state.db, &caller.organization_id, &named).await?;
+    let named = |id: fn(&ActivityEntry) -> &Option<String>| -> Vec<&str> {
+        activity
+            .iter()
+            .filter_map(|entry| id(entry).as_deref())
+            .collect()
+    };
+    let organization_id = &caller.organization_id;
+    let publications = named(|entry| &entry.publication_id);
+    let publications = publications_by_id(&state.db, organization_id, &publications).await?;
+    let reminders = named(|entry| &entry.reminder_id);
+    let reminders = reminders_by_id(&state.db, organization_id, &reminders).await?;
     Ok(Json(Activity {
         activity,
         publications,
+        reminders,
         next_cursor,
     }))
 }

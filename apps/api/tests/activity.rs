@@ -132,8 +132,8 @@ async fn count(instance: &Instance) -> i64 {
         .unwrap()
 }
 
-/// 00010 D3's check, and D9's: an endpoint added later under either path fails
-/// here until it is covered.
+/// 00010 D3's check, and D9's and 00020 D7's: an endpoint added later under one
+/// of these paths fails here until it is covered.
 #[tokio::test]
 async fn every_action_endpoint_writes_exactly_one_row() {
     let instance = Instance::start().await;
@@ -143,7 +143,11 @@ async fn every_action_endpoint_writes_exactly_one_row() {
         .as_object()
         .unwrap()
         .iter()
-        .filter(|(path, _)| path.contains("/publications") || path.contains("/manual-records"))
+        .filter(|(path, _)| {
+            ["/publications", "/manual-records", "/reminders"]
+                .iter()
+                .any(|subject| path.contains(subject))
+        })
         .flat_map(|(path, item)| {
             item.as_object()
                 .unwrap()
@@ -199,6 +203,18 @@ async fn every_action_endpoint_writes_exactly_one_row() {
             json!({}),
             "remove",
         ),
+        (
+            "patch /reminders/{reminder_id}",
+            None,
+            json!({ "body": "Edited" }),
+            "edit",
+        ),
+        (
+            "post /reminders/{reminder_id}/cancel",
+            None,
+            json!({}),
+            "cancel",
+        ),
     ] {
         let mut rest = endpoint.split_once(' ').unwrap().1.to_owned();
         if let Some(state) = from {
@@ -211,6 +227,15 @@ async fn every_action_endpoint_writes_exactly_one_row() {
                 .act(&instance, Method::POST, "/manual-records", record())
                 .await;
             rest = rest.replace("{manual_record_id}", recorded["id"].as_str().unwrap());
+        }
+        if rest.contains("{reminder_id}") {
+            let place = json!({ "network": "Reddit", "account": "u/acme" });
+            let batch = json!({ "body": "Hello", "publications": [], "reminders": [place] });
+            let planned = org
+                .act(&instance, Method::POST, "/publications/batch", batch)
+                .await;
+            let id = planned["reminders"][0]["id"].as_str().unwrap();
+            rest = rest.replace("{reminder_id}", id);
         }
         let method = endpoint.split_once(' ').unwrap().0.to_uppercase();
         let before = count(&instance).await;
@@ -532,7 +557,7 @@ async fn only_the_organizations_members_read_its_log() {
         let response = instance.get(&path, token.map(String::as_str)).await;
         assert_eq!(refusal(response).await, (status, code.to_owned()));
     }
-    let empty = json!({ "activity": [], "publications": [], "next_cursor": null });
+    let empty = json!({ "activity": [], "publications": [], "reminders": [], "next_cursor": null });
     for query in ["".to_owned(), format!("?publication_id={id}")] {
         let path = format!("/v1/orgs/{other}/activity{query}");
         let page = ok_json(instance.get(&path, Some(&stranger_token)).await).await;
