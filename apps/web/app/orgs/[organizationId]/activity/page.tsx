@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   describeAction,
   detailsOf,
+  keyName,
   nameOf,
   recordOf,
   type ActivityEntry,
@@ -97,7 +98,9 @@ function ActivityLog({
     const names: Names = new Map(
       organization.members.map(({ userId, user }) => [userId, user.name]),
     );
-    for (const { id, name } of keys.data?.apiKeys ?? []) if (name) names.set(id, name);
+    for (const { id, name, start } of keys.data?.apiKeys ?? []) {
+      if (name) names.set(id, keyName(name, start));
+    }
     const accounts = new Map(list.channels.map((channel) => [channel.id, accountOf(channel)]));
     return { organization: organization.name, names, accounts };
   }, [api, client, organizationId]);
