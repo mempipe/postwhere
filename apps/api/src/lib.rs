@@ -32,6 +32,7 @@ pub mod manual_records;
 pub mod mastodon;
 pub mod profiles;
 pub mod publications;
+pub mod reminders;
 pub mod runs;
 pub mod scheduler;
 pub mod settings;
@@ -118,6 +119,9 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(publications::retry_publication))
         .routes(routes!(publications::resolve_publication))
         .routes(routes!(publications::list_publication_attempts))
+        .routes(routes!(reminders::list_reminders))
+        .routes(routes!(reminders::update_reminder))
+        .routes(routes!(reminders::cancel_reminder))
         .routes(routes!(activity::list_activity))
         .routes(routes!(settings::get_settings, settings::update_settings))
         .routes(routes!(scheduler::get_scheduler))

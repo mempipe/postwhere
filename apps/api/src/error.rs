@@ -24,6 +24,7 @@ pub enum ErrorCode {
     IdempotencyKeyReused,
     ChannelNotFound,
     ContentNotFound,
+    ReminderNotFound,
     StateConflict,
     AuthorizationNotFound,
     AuthorizationRefused,
@@ -53,7 +54,8 @@ pub enum ApiError {
     IdempotencyKeyReused,
     ChannelNotFound,
     ContentNotFound,
-    /// The publication's state does not allow the action, per 00002 D3.
+    ReminderNotFound,
+    /// The state of what it acts on does not allow the action, per 00002 D3.
     StateConflict,
     /// No connection under way in the organization has this id, per 00004 D4.
     AuthorizationNotFound,
@@ -96,6 +98,10 @@ impl IntoResponse for ApiError {
             ),
             Self::ChannelNotFound => (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::ChannelNotFound),
             Self::ContentNotFound => (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::ContentNotFound),
+            Self::ReminderNotFound => (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                ErrorCode::ReminderNotFound,
+            ),
             Self::StateConflict => (StatusCode::CONFLICT, ErrorCode::StateConflict),
             Self::AuthorizationNotFound => (
                 StatusCode::UNPROCESSABLE_ENTITY,

@@ -16,6 +16,7 @@ use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::ids::new_id;
 use crate::profiles::checked_name;
 use crate::publications::{PAGE_SIZE, checked_remote_url, checked_time, holds_nul, rfc3339};
+use crate::reminders::finish_reminder;
 
 /// A member's report of a post made outside Postwhere. Postwhere did not send
 /// the post and has not checked that it exists.
@@ -73,6 +74,8 @@ pub struct ManualRecordInput {
     /// The post's address: an absolute `http` or `https` URL. It is stored as
     /// parsed.
     remote_url: String,
+    /// The `waiting` reminder that this post finishes, per 00020 D4.
+    reminder_id: Option<String>,
 }
 
 fn time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<DateTime<Utc>, D::Error> {
@@ -151,9 +154,10 @@ pub async fn list_manual_records(
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only a member uses manual records, not an API key"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
+        (status = 409, body = ErrorBody, description = "Nothing was recorded. The reminder is no longer `waiting`"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
-        (status = 422, body = ErrorBody, description = "The request body is not a valid record"),
+        (status = 422, body = ErrorBody, description = "Nothing was recorded. The request body is not a valid record, or names a reminder not in the organization"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
@@ -170,6 +174,9 @@ pub async fn create_manual_record(
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
     let mut tx = state.db.begin().await?;
+    if let Some(reminder_id) = &input.reminder_id {
+        finish_reminder(&mut tx, &caller.organization_id, reminder_id).await?;
+    }
     let record: ManualRecord = sqlx::query_as(concat!(
         "INSERT INTO pipewhere.manual_record (",
         columns!(),
@@ -186,7 +193,7 @@ pub async fn create_manual_record(
     .bind(reporter)
     .fetch_one(&mut *tx)
     .await?;
-    let subject = Subject::ManualRecord(&record.id);
+    let subject = Subject::ManualRecord(&record.id, input.reminder_id.as_deref());
     let fields = record.fields();
     log(
         &mut tx,
@@ -234,7 +241,7 @@ pub async fn delete_manual_record(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let subject = Subject::ManualRecord(&record.id);
+    let subject = Subject::ManualRecord(&record.id, None);
     let fields = record.fields();
     log(
         &mut tx,

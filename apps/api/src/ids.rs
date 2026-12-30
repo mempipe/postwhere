@@ -11,6 +11,7 @@ pub const PREFIXES: &[(&str, &str)] = &[
     ("profile", "prof"),
     ("publication", "pub"),
     ("publication_attempt", "pubat"),
+    ("reminder", "rem"),
     ("threads_authorization", "tauth"),
 ];
 
