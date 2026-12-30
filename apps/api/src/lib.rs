@@ -236,6 +236,9 @@ mod tests {
                 "/v1/orgs/{organization_id}/publications/{publication_id}/cancel",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/resolve",
                 "/v1/orgs/{organization_id}/publications/{publication_id}/retry",
+                "/v1/orgs/{organization_id}/reminders",
+                "/v1/orgs/{organization_id}/reminders/{reminder_id}",
+                "/v1/orgs/{organization_id}/reminders/{reminder_id}/cancel",
                 "/v1/orgs/{organization_id}/scheduler",
                 "/v1/orgs/{organization_id}/settings",
             ]
@@ -292,6 +295,7 @@ mod tests {
                 "idempotency_key_reused",
                 "channel_not_found",
                 "content_not_found",
+                "reminder_not_found",
                 "state_conflict",
                 "authorization_not_found",
                 "authorization_refused",
@@ -326,6 +330,10 @@ mod tests {
         assert_eq!(
             schemas["AttemptResult"]["enum"],
             serde_json::json!(["published", "failed", "outcome_unknown", "cancelled"])
+        );
+        assert_eq!(
+            schemas["ReminderState"]["enum"],
+            serde_json::json!(["waiting", "done", "cancelled"])
         );
         assert_eq!(
             schemas["Publication"]["properties"]["planned_at"]["format"],
