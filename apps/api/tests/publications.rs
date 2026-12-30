@@ -168,6 +168,7 @@ async fn a_member_creates_lists_and_reads_publications() {
             "deadline": "2026-12-01T09:30:00Z",
             "remote_id": null,
             "remote_url": null,
+            "tags": [],
             "revision": from_text["revision"],
         })
     );

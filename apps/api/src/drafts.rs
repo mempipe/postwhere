@@ -13,8 +13,10 @@ use crate::access::OrgCaller;
 use crate::contents::{checked_body, insert_content};
 use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::publications::{PAGE_SIZE, checked_time, holds_nul, rfc3339};
+use crate::tags::{settled_tags, tagged};
 
-/// Content that has no publication or reminder yet, with what is planned for it.
+/// Content that has no publication, reminder or manual record yet, with what is
+/// planned for it.
 /// Nothing goes out until a member publishes it.
 #[derive(Serialize, ToSchema)]
 pub struct Draft {
@@ -28,6 +30,8 @@ pub struct Draft {
     channels: Vec<DraftChannel>,
     /// In the order they were saved.
     reminders: Vec<DraftReminder>,
+    /// In alphabetical order.
+    tags: Vec<String>,
     /// Differs after every change to the draft. Send it back as
     /// `expected_revision` to act only on what this answer shows. Its order
     /// means nothing.
@@ -136,6 +140,12 @@ pub struct DraftInput {
     /// Defaults to none.
     #[serde(default)]
     reminders: Vec<DraftReminder>,
+    /// Names to find the content by. Each must hold a character other than
+    /// whitespace, and no NUL character. Whitespace around it is dropped, and
+    /// one already used in the organization keeps its spelling there. Defaults
+    /// to none.
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 /// Replaces the draft's text and its whole plan.
@@ -153,6 +163,12 @@ pub struct DraftChange {
     /// Defaults to none.
     #[serde(default)]
     reminders: Vec<DraftReminder>,
+    /// Names to find the content by. Each must hold a character other than
+    /// whitespace, and no NUL character. Whitespace around it is dropped, and
+    /// one already used in the organization keeps its spelling there. Defaults
+    /// to none.
+    #[serde(default)]
+    tags: Vec<String>,
     /// The `revision` this change was written for.
     expected_revision: i64,
 }
@@ -181,34 +197,46 @@ impl DraftInput {
                 .into_iter()
                 .map(DraftReminder::checked)
                 .collect::<Result<_, _>>()?,
+            tags: self.tags,
         })
     }
 }
 
-/// Stores a draft's text and ends its revision, per 00017 D4. Refuses content
-/// that changed since `expected_revision` or that already has a publication or a
-/// reminder.
+// Content that nothing was made from. The clause goes after a condition.
+macro_rules! nothing_made {
+    () => {
+        " AND NOT EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)
+          AND NOT EXISTS (SELECT 1 FROM pipewhere.reminder WHERE content_id = content.id)
+          AND NOT EXISTS (SELECT 1 FROM pipewhere.manual_record WHERE content_id = content.id)"
+    };
+}
+pub(crate) use nothing_made;
+
+/// Stores a draft's text, and its tags when given, and ends its revision, per
+/// 00017 D4. Refuses content that changed since `expected_revision` or that
+/// something was already made from.
 pub(crate) async fn claim_draft(
     db: &mut PgConnection,
     organization_id: &str,
     content_id: &str,
     expected_revision: i64,
     body: &str,
+    tags: Option<&[String]>,
 ) -> Result<(), ApiError> {
     if holds_nul(content_id) {
         return Err(ApiError::NotFound);
     }
     // A claim that waited for another one finds the row's version changed.
-    let claimed = sqlx::query(
-        "UPDATE pipewhere.content SET body = $4
-         WHERE id = $1 AND organization_id = $2 AND xmin::text::bigint = $3
-             AND NOT EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)
-             AND NOT EXISTS (SELECT 1 FROM pipewhere.reminder WHERE content_id = content.id)",
-    )
+    let claimed = sqlx::query(concat!(
+        "UPDATE pipewhere.content SET body = $4, tags = COALESCE($5, tags)
+         WHERE id = $1 AND organization_id = $2 AND xmin::text::bigint = $3",
+        nothing_made!()
+    ))
     .bind(content_id)
     .bind(organization_id)
     .bind(expected_revision)
     .bind(body)
+    .bind(tags)
     .execute(&mut *db)
     .await?
     .rows_affected()
@@ -303,6 +331,7 @@ async fn store_plan(
         timing: input.timing,
         channels: input.channels,
         reminders: input.reminders,
+        tags: input.tags,
         revision,
     })
 }
@@ -311,6 +340,7 @@ async fn store_plan(
 struct DraftRow {
     content_id: String,
     body: String,
+    tags: Vec<String>,
     later: bool,
     planned_at: Option<DateTime<Utc>>,
     revision: i64,
@@ -341,11 +371,12 @@ struct ReminderRow {
     path = "/v1/orgs/{organization_id}/drafts",
     params(
         ("organization_id" = String, Path),
-        ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`."),
+        ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same `tag` with it, because the cursor does not carry it."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag. Its case does not matter."),
     ),
     security(("bearer" = [])),
     responses(
-        (status = 200, body = Drafts, description = "The organization's content that has no publication or reminder yet, newest first, 100 to a page"),
+        (status = 200, body = Drafts, description = "The organization's content that has no publication, reminder or manual record yet, newest first, 100 to a page"),
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only a member uses drafts, not an API key"),
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
@@ -361,8 +392,12 @@ pub async fn list_drafts(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Drafts>, ApiError> {
     caller.require_member()?;
-    let cursor = query.get("cursor");
-    if cursor.is_some_and(|cursor| holds_nul(cursor)) {
+    let (cursor, tag) = (query.get("cursor"), query.get("tag"));
+    if [cursor, tag]
+        .into_iter()
+        .flatten()
+        .any(|text| holds_nul(text))
+    {
         return Ok(Json(Drafts {
             drafts: Vec::new(),
             next_cursor: None,
@@ -373,17 +408,18 @@ pub async fn list_drafts(
         .db
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .await?;
-    let mut rows: Vec<DraftRow> = sqlx::query_as(
-        "SELECT content.id AS content_id, content.body, COALESCE(draft.later, false) AS later,
+    let mut rows: Vec<DraftRow> = sqlx::query_as(concat!(
+        "SELECT content.id AS content_id, content.body, content.tags, COALESCE(draft.later, false) AS later,
              draft.planned_at, content.xmin::text::bigint AS revision
          FROM pipewhere.content LEFT JOIN pipewhere.draft ON draft.content_id = content.id
-         WHERE content.organization_id = $1 AND ($2::text IS NULL OR content.id < $2)
-             AND NOT EXISTS (SELECT 1 FROM pipewhere.publication WHERE content_id = content.id)
-             AND NOT EXISTS (SELECT 1 FROM pipewhere.reminder WHERE content_id = content.id)
-         ORDER BY content.id DESC LIMIT $3",
-    )
+         WHERE content.organization_id = $1 AND ($2::text IS NULL OR content.id < $2) AND ",
+        tagged!("$3", "content.id"),
+        nothing_made!(),
+        " ORDER BY content.id DESC LIMIT $4",
+    ))
     .bind(&caller.organization_id)
     .bind(cursor)
+    .bind(tag)
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await?;
@@ -438,6 +474,7 @@ pub async fn list_drafts(
             content_id: row.content_id,
             organization_id: caller.organization_id.clone(),
             body: row.body,
+            tags: row.tags,
             timing: Timing::stored(row.later, row.planned_at),
             revision: row.revision,
         })
@@ -473,9 +510,11 @@ pub async fn create_draft(
     JsonBody(input): JsonBody<DraftInput>,
 ) -> Result<(StatusCode, Json<Draft>), ApiError> {
     caller.require_member()?;
-    let input = input.checked()?;
+    let mut input = input.checked()?;
+    let organization_id = &caller.organization_id;
     let mut tx = state.db.begin().await?;
-    let content_id = insert_content(&mut tx, &caller.organization_id, &input.body).await?;
+    input.tags = settled_tags(&mut tx, organization_id, None, &input.tags).await?;
+    let content_id = insert_content(&mut tx, organization_id, &input.body, &input.tags).await?;
     let draft = store_plan(&mut tx, caller.organization_id, content_id, input).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(draft)))
@@ -493,7 +532,7 @@ pub async fn create_draft(
         (status = 401, body = ErrorBody, description = "No valid access token"),
         (status = 403, body = ErrorBody, description = "Only a member uses drafts, not an API key"),
         (status = 404, body = ErrorBody, description = "No such content in the organization, or the caller is not in it"),
-        (status = 409, body = ErrorBody, description = "The draft is not at the `expected_revision`, or was already published or planned"),
+        (status = 409, body = ErrorBody, description = "The draft is not at the `expected_revision`, or was already published, planned or recorded"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "Nothing was saved. The request body is not a valid draft, or names a channel not in the organization"),
@@ -508,20 +547,27 @@ pub async fn update_draft(
     JsonBody(change): JsonBody<DraftChange>,
 ) -> Result<Json<Draft>, ApiError> {
     caller.require_member()?;
-    let input = DraftInput {
+    let mut input = DraftInput {
         body: change.body,
         timing: change.timing,
         channels: change.channels,
         reminders: change.reminders,
+        tags: change.tags,
     }
     .checked()?;
+    let organization_id = &caller.organization_id;
+    if holds_nul(&content_id) {
+        return Err(ApiError::NotFound);
+    }
     let mut tx = state.db.begin().await?;
+    input.tags = settled_tags(&mut tx, organization_id, Some(&content_id), &input.tags).await?;
     claim_draft(
         &mut tx,
-        &caller.organization_id,
+        organization_id,
         &content_id,
         change.expected_revision,
         &input.body,
+        Some(&input.tags),
     )
     .await?;
     let draft = store_plan(&mut tx, caller.organization_id, content_id, input).await?;

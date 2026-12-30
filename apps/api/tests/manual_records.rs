@@ -88,6 +88,8 @@ async fn a_teammate_finds_who_recorded_a_post_and_nothing_is_sent() {
     expected["id"] = recorded["id"].clone();
     expected["organization_id"] = json!(organization_id);
     expected["reported_by"] = json!(teammate.id);
+    expected["content_id"] = recorded["content_id"].clone();
+    expected["tags"] = json!([]);
     assert_eq!(recorded, expected);
     assert!(recorded["id"].as_str().unwrap().starts_with("rec_"));
 
@@ -259,14 +261,20 @@ async fn the_list_pages_newest_first() {
     let mut ids: Vec<String> = (0..101).map(|_| new_id("manual_record")).collect();
     for id in &ids {
         sqlx::query(
-            "INSERT INTO pipewhere.manual_record
-                 (id, organization_id, network, account, body, published_at, remote_url, reported_by)
-             VALUES ($1, $2, 'X', '@acme', 'Hello', $3, 'https://x.com/acme/1', $4)",
+            "WITH content AS (
+                 INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($5, $2, 'Hello')
+                 RETURNING id
+             )
+             INSERT INTO pipewhere.manual_record
+                 (id, organization_id, content_id, network, account, body, published_at, remote_url,
+                  reported_by)
+             SELECT $1, $2, id, 'X', '@acme', 'Hello', $3, 'https://x.com/acme/1', $4 FROM content",
         )
         .bind(id)
         .bind(&organization_id)
         .bind(published_at)
         .bind(&owner.id)
+        .bind(new_id("content"))
         .execute(&instance.api_db)
         .await
         .unwrap();

@@ -36,6 +36,7 @@ pub mod reminders;
 pub mod runs;
 pub mod scheduler;
 pub mod settings;
+pub mod tags;
 pub mod threads;
 pub mod tokens;
 
@@ -98,6 +99,8 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(profiles::update_profile, profiles::delete_profile))
         .routes(routes!(contents::create_content))
         .routes(routes!(contents::get_content, contents::update_content))
+        .routes(routes!(tags::list_tags))
+        .routes(routes!(tags::update_content_tags))
         .routes(routes!(drafts::list_drafts, drafts::create_draft))
         .routes(routes!(drafts::update_draft))
         .routes(routes!(
@@ -222,6 +225,7 @@ mod tests {
                 "/v1/orgs/{organization_id}/channels/{channel_id}",
                 "/v1/orgs/{organization_id}/contents",
                 "/v1/orgs/{organization_id}/contents/{content_id}",
+                "/v1/orgs/{organization_id}/contents/{content_id}/tags",
                 "/v1/orgs/{organization_id}/drafts",
                 "/v1/orgs/{organization_id}/drafts/{content_id}",
                 "/v1/orgs/{organization_id}/manual-records",
@@ -241,6 +245,7 @@ mod tests {
                 "/v1/orgs/{organization_id}/reminders/{reminder_id}/cancel",
                 "/v1/orgs/{organization_id}/scheduler",
                 "/v1/orgs/{organization_id}/settings",
+                "/v1/orgs/{organization_id}/tags",
             ]
         );
     }

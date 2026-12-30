@@ -17,6 +17,8 @@ pub struct Content {
     id: String,
     organization_id: String,
     body: String,
+    /// In alphabetical order. Everything made from the content is found by them.
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -41,14 +43,16 @@ pub(crate) async fn insert_content(
     db: &mut PgConnection,
     organization_id: &str,
     body: &str,
+    tags: &[String],
 ) -> Result<String, sqlx::Error> {
     sqlx::query_scalar(
-        "INSERT INTO pipewhere.content (id, organization_id, body) VALUES ($1, $2, $3)
+        "INSERT INTO pipewhere.content (id, organization_id, body, tags) VALUES ($1, $2, $3, $4)
          RETURNING id",
     )
     .bind(new_id("content"))
     .bind(organization_id)
     .bind(body)
+    .bind(tags)
     .fetch_one(db)
     .await
 }
@@ -78,13 +82,14 @@ pub async fn create_content(
 ) -> Result<(StatusCode, Json<Content>), ApiError> {
     let body = checked_body(input.body)?;
     let mut db = state.db.acquire().await?;
-    let id = insert_content(&mut db, &caller.organization_id, &body).await?;
+    let id = insert_content(&mut db, &caller.organization_id, &body, &[]).await?;
     Ok((
         StatusCode::CREATED,
         Json(Content {
             id,
             organization_id: caller.organization_id,
             body,
+            tags: Vec::new(),
         }),
     ))
 }
@@ -108,7 +113,7 @@ pub async fn get_content(
     Path((_, content_id)): Path<(String, String)>,
 ) -> Result<Json<Content>, ApiError> {
     sqlx::query_as(
-        "SELECT id, organization_id, body FROM pipewhere.content WHERE id = $1 AND organization_id = $2",
+        "SELECT id, organization_id, body, tags FROM pipewhere.content WHERE id = $1 AND organization_id = $2",
     )
     .bind(&content_id)
     .bind(&caller.organization_id)
@@ -144,7 +149,7 @@ pub async fn update_content(
 ) -> Result<Json<Content>, ApiError> {
     sqlx::query_as(
         "UPDATE pipewhere.content SET body = $3 WHERE id = $1 AND organization_id = $2
-         RETURNING id, organization_id, body",
+         RETURNING id, organization_id, body, tags",
     )
     .bind(&content_id)
     .bind(&caller.organization_id)
