@@ -41,7 +41,8 @@ impl OrgCaller {
     /// Any other change could put text in front of Worker that no member
     /// approved. A key creates one publication at a time, per 00023 D1, and
     /// uses no drafts, per 00017 D3, no manual records, per 00019 D2, no
-    /// reminders, per 00020 D5, and no activity log, per 00010 D10.
+    /// reminders, per 00020 D5, and no activity log, per 00010 D10. It tags only
+    /// what it submits, per 00021 D4.
     pub fn require_member(&self) -> Result<(), ApiError> {
         match self.actor {
             Actor::User { .. } => Ok(()),

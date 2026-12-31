@@ -20,6 +20,7 @@ use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::ids::{new_id, new_ids};
 use crate::reminders::{Reminder, ReminderInput, insert_reminder, reminders_of};
 use crate::settings::{checked_tolerance, default_tolerance};
+use crate::tags::{content_tags, settled_tags, tagged};
 
 pub(crate) const PAGE_SIZE: usize = 100;
 
@@ -37,7 +38,9 @@ macro_rules! columns {
         concat!(
             "id, organization_id, channel_id, content_id, body, state, planned_at, tolerance_seconds, ",
             deadline!(),
-            " AS deadline, remote_id, remote_url, xmin::text::bigint AS revision"
+            " AS deadline, remote_id, remote_url, ",
+            content_tags!(),
+            ", xmin::text::bigint AS revision"
         )
     };
 }
@@ -98,6 +101,9 @@ pub struct Publication {
     /// changed after.
     #[schema(required = true)]
     remote_url: Option<String>,
+    /// The tags of its content, in alphabetical order. Changing them changes
+    /// nothing else here, `revision` included.
+    tags: Vec<String>,
     /// Differs after every edit and every change of state, even an edit that
     /// leaves the fields as they were. Send it back as `expected_revision` to
     /// act only on what this answer shows. Its order means nothing.
@@ -173,6 +179,11 @@ pub struct PublicationInput {
     /// setting, and later changes to that setting do not change it.
     #[schema(minimum = 300, maximum = 86400)]
     tolerance_seconds: Option<i32>,
+    /// Names to find the new content by, not sent with `content_id`. Each must
+    /// hold a character other than whitespace, and no comma or NUL character.
+    /// Whitespace around it is dropped, and one already used in the organization
+    /// keeps its spelling there. Defaults to none.
+    tags: Option<Vec<String>>,
 }
 
 // chrono's own deserializer also accepts forms RFC 3339 does not, such as
@@ -228,7 +239,12 @@ impl PublicationInput {
             None => serde_json::to_vec(&request),
             Some(tolerance_seconds) => serde_json::to_vec(&(request, tolerance_seconds)),
         };
-        Sha256::digest(request.expect("the request serializes")).to_vec()
+        let mut hash = Sha256::new_with_prefix(request.expect("the request serializes"));
+        // Keys stored before tags existed match a request without them.
+        if let Some(tags) = &self.tags {
+            hash.update(serde_json::to_vec(tags).expect("the tags serialize"));
+        }
+        hash.finalize().to_vec()
     }
 }
 
@@ -429,7 +445,7 @@ pub async fn create_publication(
     let request_hash = input.request_hash();
     let source = match (input.body, input.content_id) {
         (Some(body), None) => Source::Body(checked_body(body)?),
-        (None, Some(content_id)) => Source::Content(content_id),
+        (None, Some(content_id)) if input.tags.is_none() => Source::Content(content_id),
         _ => return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY)),
     };
     let planned_at = checked_time(input.planned_at)?;
@@ -460,7 +476,12 @@ pub async fn create_publication(
     }
 
     let (content_id, body): (String, String) = match source {
-        Source::Body(body) => (insert_content(&mut tx, organization_id, &body).await?, body),
+        Source::Body(body) => {
+            let tags = settled_tags(&mut tx, organization_id, None, input.tags.as_deref()).await?;
+            let tags = tags.unwrap_or_default();
+            let content_id = insert_content(&mut tx, organization_id, &body, &tags).await?;
+            (content_id, body)
+        }
         Source::Content(content_id) => sqlx::query_as(
             "SELECT id, body FROM pipewhere.content WHERE id = $1 AND organization_id = $2",
         )
@@ -509,6 +530,11 @@ pub struct BatchInput {
     /// Publishes this draft, storing `body` in its content instead of in new
     /// content.
     draft: Option<OpenDraft>,
+    /// Names to find the content by. Each must hold a character other than
+    /// whitespace, and no comma or NUL character. Whitespace around it is
+    /// dropped, and one already used in the organization keeps its spelling
+    /// there. Defaults to the draft's own, or to none without a draft.
+    tags: Option<Vec<String>>,
 }
 
 /// The draft a member had open, per 00017 D4.
@@ -554,6 +580,9 @@ impl BatchInput {
         if !self.reminders.is_empty() {
             hash.update(serde_json::to_vec(&self.reminders).expect("the reminders serialize"));
         }
+        if let Some(tags) = &self.tags {
+            hash.update(serde_json::to_vec(tags).expect("the tags serialize"));
+        }
         hash.finalize().to_vec()
     }
 }
@@ -583,7 +612,7 @@ pub struct Batch {
         (status = 404, body = ErrorBody, description = "No such organization, or the caller is not in it"),
         (status = 413, body = ErrorBody, description = "The request body is over 2 MB"),
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
-        (status = 409, body = ErrorBody, description = "Nothing was created. The draft is not at its `expected_revision`, or was already published or planned"),
+        (status = 409, body = ErrorBody, description = "Nothing was created. The draft is not at its `expected_revision`, or was already published, planned or recorded"),
         (status = 422, body = ErrorBody, description = "Nothing was created. The request body is not a valid batch, names a channel twice, names a channel or draft not in the organization, or the key was used for a different request"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
@@ -629,8 +658,16 @@ pub async fn create_batch(
         let batch = read_batch(&mut tx, organization_id, &first, &items).await?;
         return Ok((StatusCode::CREATED, Json(batch)));
     }
+    let open = input.draft.as_ref().map(|draft| draft.content_id.as_str());
+    if open.is_some_and(holds_nul) {
+        return Err(ApiError::ContentNotFound);
+    }
+    let tags = settled_tags(&mut tx, organization_id, open, input.tags.as_deref()).await?;
     let content_id = match input.draft {
-        None => insert_content(&mut tx, organization_id, &shared).await?,
+        None => {
+            let tags = tags.unwrap_or_default();
+            insert_content(&mut tx, organization_id, &shared, &tags).await?
+        }
         Some(OpenDraft {
             content_id,
             expected_revision,
@@ -641,6 +678,7 @@ pub async fn create_batch(
                 &content_id,
                 expected_revision,
                 &shared,
+                tags.as_deref(),
             )
             .await
             .map_err(|error| match error {
@@ -723,6 +761,7 @@ async fn read_batch(
     params(
         ("organization_id" = String, Path),
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same filters with it, because the cursor does not carry them."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
         ("overdue" = Option<bool>, Query, description = "`true` lists only `scheduled` publications whose planned time has passed. A publication appears as soon as that time passes, so work about to start is listed too. `false`, or leaving this out, lists every publication. Any other value answers 422 `invalid_query`."),
         ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
     ),
@@ -743,7 +782,7 @@ pub async fn list_publications(
     // plain-text rejection.
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Publications>, ApiError> {
-    let cursor = query.get("cursor");
+    let (cursor, tag) = (query.get("cursor"), query.get("tag"));
     let overdue = match query.get("overdue").map(String::as_str) {
         None | Some("false") => false,
         Some("true") => true,
@@ -754,7 +793,11 @@ pub async fn list_publications(
         .map(|time| DateTime::parse_from_rfc3339(time))
         .transpose()
         .map_err(|_| ApiError::InvalidQuery)?;
-    if cursor.is_some_and(|cursor| holds_nul(cursor)) {
+    if [cursor, tag]
+        .into_iter()
+        .flatten()
+        .any(|text| holds_nul(text))
+    {
         return Ok(Json(Publications {
             publications: Vec::new(),
             next_cursor: None,
@@ -767,12 +810,15 @@ pub async fn list_publications(
          AND (NOT $3 OR (state = 'scheduled' AND planned_at < now()))
          AND ($4::timestamptz IS NULL OR planned_at >= $4
               OR state NOT IN ('published', 'failed', 'cancelled'))
-         ORDER BY id DESC LIMIT $5"
+         AND ",
+        tagged!("$5", "content_id"),
+        " ORDER BY id DESC LIMIT $6"
     ))
     .bind(&caller.organization_id)
     .bind(cursor)
     .bind(overdue)
     .bind(history_from)
+    .bind(tag)
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&state.db)
     .await?;

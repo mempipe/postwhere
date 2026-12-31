@@ -15,11 +15,15 @@ use crate::contents::checked_body;
 use crate::error::{ApiError, ErrorBody, JsonBody};
 use crate::profiles::checked_name;
 use crate::publications::{PAGE_SIZE, checked_time, holds_nul, rfc3339};
+use crate::tags::{content_tags, tagged};
 
 macro_rules! columns {
     () => {
-        "id, organization_id, network, account, body, planned_at, state,
-         xmin::text::bigint AS revision"
+        concat!(
+            "id, organization_id, content_id, network, account, body, planned_at, state, ",
+            content_tags!(),
+            ", xmin::text::bigint AS revision"
+        )
     };
 }
 
@@ -52,12 +56,16 @@ pub enum ReminderState {
 pub struct Reminder {
     id: String,
     organization_id: String,
+    /// The content it was made from.
+    content_id: String,
     network: String,
     account: String,
     body: String,
     /// When a person means to publish it. Nothing happens by itself then.
     planned_at: DateTime<Utc>,
     state: ReminderState,
+    /// The tags of its content, in alphabetical order.
+    tags: Vec<String>,
     /// Differs after every change. Send it back as `expected_revision` to act
     /// only on what this answer shows. Its order means nothing.
     revision: i64,
@@ -198,28 +206,27 @@ pub(crate) async fn reminders_by_id(
     .await
 }
 
-/// Ends a reminder whose post a member is recording. Only one record can end
-/// it, per 00020 D4.
+/// Ends a reminder whose post a member is recording, and answers its content.
+/// Only one record can end it, per 00020 D4.
 pub(crate) async fn finish_reminder(
     db: &mut PgConnection,
     organization_id: &str,
     reminder_id: &str,
-) -> Result<(), ApiError> {
+) -> Result<String, ApiError> {
     if holds_nul(reminder_id) {
         return Err(ApiError::ReminderNotFound);
     }
-    let finished = sqlx::query(
+    let finished = sqlx::query_scalar(
         "UPDATE pipewhere.reminder SET state = 'done'
-         WHERE id = $1 AND organization_id = $2 AND state = 'waiting'",
+         WHERE id = $1 AND organization_id = $2 AND state = 'waiting'
+         RETURNING content_id",
     )
     .bind(reminder_id)
     .bind(organization_id)
-    .execute(&mut *db)
-    .await?
-    .rows_affected()
-        == 1;
-    if finished {
-        return Ok(());
+    .fetch_optional(&mut *db)
+    .await?;
+    if let Some(content_id) = finished {
+        return Ok(content_id);
     }
     Err(match exists(db, organization_id, reminder_id).await? {
         true => ApiError::StateConflict,
@@ -269,7 +276,8 @@ async fn commit(
     path = "/v1/orgs/{organization_id}/reminders",
     params(
         ("organization_id" = String, Path),
-        ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`."),
+        ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same `tag` with it, because the cursor does not carry it."),
+        ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
     ),
     security(("bearer" = [])),
     responses(
@@ -289,8 +297,12 @@ pub async fn list_reminders(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Reminders>, ApiError> {
     caller.require_member()?;
-    let cursor = query.get("cursor");
-    if cursor.is_some_and(|cursor| holds_nul(cursor)) {
+    let (cursor, tag) = (query.get("cursor"), query.get("tag"));
+    if [cursor, tag]
+        .into_iter()
+        .flatten()
+        .any(|text| holds_nul(text))
+    {
         return Ok(Json(Reminders {
             reminders: Vec::new(),
             next_cursor: None,
@@ -301,10 +313,13 @@ pub async fn list_reminders(
         columns!(),
         " FROM pipewhere.reminder
          WHERE organization_id = $1 AND state = 'waiting' AND ($2::text IS NULL OR id < $2)
-         ORDER BY id DESC LIMIT $3"
+             AND ",
+        tagged!("$3", "content_id"),
+        " ORDER BY id DESC LIMIT $4"
     ))
     .bind(&caller.organization_id)
     .bind(cursor)
+    .bind(tag)
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&state.db)
     .await?;

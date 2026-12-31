@@ -10,6 +10,7 @@ import {
   type ManualRecord,
   type RecordDraft,
 } from "./publishing";
+import { ContentTags, TagFields, type OnTagged } from "./tags";
 import type { WholeList } from "./whole-list";
 
 // The platforms in docs/product.md. Any other name can be typed.
@@ -27,6 +28,7 @@ const NETWORKS = [
 interface Props {
   organizationId: string;
   records: WholeList<ManualRecord>;
+  known: string[];
 }
 
 export function NetworkInput({
@@ -61,7 +63,12 @@ export function NetworkInput({
 }
 
 /** Records a post somebody made outside Postwhere. */
-export function RecordPost({ organizationId, records }: Props) {
+export function RecordPost({
+  organizationId,
+  records,
+  known,
+  onRecorded,
+}: Props & { onRecorded: (record: ManualRecord) => void }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
 
@@ -86,11 +93,13 @@ export function RecordPost({ organizationId, records }: Props) {
   return (
     <RecordForm
       organizationId={organizationId}
-      initial={{ network: "", account: "", body: "" }}
+      initial={{ network: "", account: "", body: "", tags: { names: [], typed: "" } }}
+      known={known}
       onRecorded={(record) => {
         setOpen(false);
         setDone(recorded(record));
         records.change((items) => [record, ...items.filter(({ id }) => id !== record.id)]);
+        onRecorded(record);
       }}
       onUnconfirmed={records.refresh}
       close={() => setOpen(false)}
@@ -105,6 +114,7 @@ export function recorded({ published_at }: ManualRecord): string {
 export function RecordForm({
   organizationId,
   initial,
+  known = [],
   reminderId,
   onRecorded,
   onUnconfirmed,
@@ -112,7 +122,8 @@ export function RecordForm({
   close,
 }: {
   organizationId: string;
-  initial: Pick<RecordDraft, "network" | "account" | "body">;
+  initial: Pick<RecordDraft, "network" | "account" | "body" | "tags">;
+  known?: string[];
   /** The reminder that the post finishes, per 00020 D4. */
   reminderId?: string;
   onRecorded: (record: ManualRecord) => void;
@@ -218,6 +229,9 @@ export function RecordForm({
             onChange={(event) => change({ link: event.target.value })}
           />
         </label>
+        {draft.tags && (
+          <TagFields value={draft.tags} known={known} onChange={(tags) => change({ tags })} />
+        )}
       </fieldset>
       {problem && (
         <p className="error" role="alert">
@@ -241,10 +255,13 @@ export function RecordItem({
   record,
   reporter,
   records,
+  known,
+  onTagged,
 }: Props & {
   record: ManualRecord;
   /** Undefined for someone who is not in the member list. */
   reporter: string | undefined;
+  onTagged: OnTagged;
 }) {
   const api = useApi();
   const [confirming, setConfirming] = useState(false);
@@ -278,6 +295,7 @@ export function RecordItem({
         </span>
       </div>
       <p className="body">{record.body}</p>
+      <ContentTags {...{ organizationId, known, onTagged }} item={record} />
       <p className="muted">
         {reporter ?? "Someone not listed under Members"} reported this post. Postwhere did not
         publish it, and has not checked it.

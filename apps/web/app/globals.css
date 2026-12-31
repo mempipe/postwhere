@@ -437,6 +437,33 @@ p.channel {
   overflow-wrap: anywhere;
 }
 
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tag {
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  font-size: 13px;
+}
+
+.filter {
+  margin-bottom: 16px;
+}
+
 .places {
   padding-left: 12px;
   border-left: 2px solid var(--border);
@@ -446,7 +473,8 @@ p.channel {
   margin: 0;
 }
 
-.places .row {
+.places .row,
+.row.add {
   align-items: end;
 }
 

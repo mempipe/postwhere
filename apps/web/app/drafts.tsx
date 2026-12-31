@@ -2,12 +2,14 @@ import { useState } from "react";
 
 import { accountOf, type ChannelList } from "./channels";
 import { describeDraft, type SavedDraft } from "./publishing";
+import { TagNames } from "./tags";
 import type { WholeList } from "./whole-list";
 
 const SHOWN = 5;
 
 export function DraftList({
-  drafts: { loaded, problem },
+  drafts: { loaded: all, problem },
+  tag,
   list,
   openId,
   unsaved,
@@ -15,6 +17,8 @@ export function DraftList({
   onOpen,
 }: {
   drafts: WholeList<SavedDraft>;
+  /** The tag the page is narrowed to. */
+  tag: string;
   list: ChannelList;
   /** The draft in the composer, if any. */
   openId: string | undefined;
@@ -23,8 +27,9 @@ export function DraftList({
   busy: boolean;
   onOpen: (draft: SavedDraft) => void;
 }) {
-  const [all, setAll] = useState(false);
+  const [every, setEvery] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
+  const loaded = all?.filter(({ tags }) => !tag || tags.includes(tag));
 
   function open(draft: SavedDraft) {
     setAsking(null);
@@ -41,7 +46,7 @@ export function DraftList({
       )}
       {loaded?.length ? (
         <ul className="list">
-          {(all ? loaded : loaded.slice(0, SHOWN)).map((draft) => (
+          {(every ? loaded : loaded.slice(0, SHOWN)).map((draft) => (
             <li key={draft.content_id} className="publication">
               <p className="body clamped">{draft.body}</p>
               <p className="muted">
@@ -54,6 +59,7 @@ export function DraftList({
                     .map(accountOf),
                 )}
               </p>
+              <TagNames tags={draft.tags} />
               {draft.content_id === openId ? (
                 <p className="muted">Open in the form above.</p>
               ) : asking === draft.content_id && unsaved ? (
@@ -81,11 +87,15 @@ export function DraftList({
           ))}
         </ul>
       ) : (
-        loaded && <p className="muted">No drafts. Save one above to finish it later.</p>
+        loaded && (
+          <p className="muted">
+            {tag ? `No draft is tagged “${tag}”.` : "No drafts. Save one above to finish it later."}
+          </p>
+        )
       )}
       {loaded && loaded.length > SHOWN && (
-        <button className="ghost older" onClick={() => setAll(!all)}>
-          {all ? "Show fewer drafts" : `Show all ${loaded.length} drafts`}
+        <button className="ghost older" onClick={() => setEvery(!every)}>
+          {every ? "Show fewer drafts" : `Show all ${loaded.length} drafts`}
         </button>
       )}
     </section>

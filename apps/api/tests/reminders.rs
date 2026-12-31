@@ -142,6 +142,8 @@ async fn one_request_plans_what_postwhere_sends_and_what_a_person_does() {
             "body": "Hello, r/acme",
             "planned_at": "2099-01-01T09:30:00Z",
             "state": "waiting",
+            "content_id": tiktok["content_id"],
+            "tags": [],
             "revision": reddit["revision"],
         })
     );

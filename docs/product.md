@@ -18,10 +18,11 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - Web can [save a draft](pipelines/00017-find-drafts/spec.md) before a channel or time is chosen. Any member can find it, finish it and publish it. Drafts cannot be deleted yet.
 - Web can [record a post a person published themselves](pipelines/00019-manual-records/spec.md), on any network. The organization's list shows who reported it, apart from what Postwhere published.
 - Web can [plan a post that a person will publish](pipelines/00020-manual-reminders/spec.md), beside the channels Postwhere publishes to. It waits in the schedule until someone records the live post, moves it or cancels it.
+- Web can [label writing with tags](pipelines/00021-tags/spec.md) and show only the drafts and posts that have one, across channels and dates. Tags are private. An agent can tag what it submits.
 
 ## Decided
 
-**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). A draft comes before all of these, and is content with no publication yet ([00017 D1](pipelines/00017-find-drafts/spec.md)). Content that is planned to be published by hand is no longer a draft either ([00020 D3](pipelines/00020-manual-reminders/spec.md)). Results after delivery are a proposed product stage.
+**Lifecycle.** Approval when required → scheduled → publishing → published, failed or outcome unknown. Today only agents' publications wait for approval, and only a person can approve them ([00010 D4](pipelines/00010-agent-access/spec.md)). The API keeps the names and states in [00002 D1 and D3](pipelines/00002-publication-contract/spec.md). A draft comes before all of these, and is content with no publication yet ([00017 D1](pipelines/00017-find-drafts/spec.md)). Content that is planned to be published by hand is no longer a draft either ([00020 D3](pipelines/00020-manual-reminders/spec.md)), nor is the content behind a recorded post ([00021 D2](pipelines/00021-tags/spec.md)). Results after delivery are a proposed product stage.
 
 **Ownership.** An organization owns its records and controls access. A channel links one external account to one organization. A person can belong to several organizations. Each request acts in one organization ([00002 D6 and D7](pipelines/00002-publication-contract/spec.md)).
 
@@ -37,7 +38,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 ### Vocabulary for future work
 
-Use these names when discussing future work. Profiles are built. The other linked intents describe proposals, and their terms do not add API entities or change publication states.
+Use these names when discussing future work. Profiles and tags are built. The other linked intents describe proposals, and their terms do not add API entities or change publication states.
 
 | Term | Meaning | Example |
 | --- | --- | --- |

@@ -155,6 +155,19 @@ test("create without planned_at leaves the time to API", async () => {
   assert.deepEqual(JSON.parse(apiRequests()[0].body), { channel_id: "chn_1", body: "Hello" });
 });
 
+test("create passes tags on, and list_tags reads the names in use", async () => {
+  const names = { tags: ["Onboarding", "Tutorial"] };
+  routes[`GET ${org}/tags`] = (_, response) => json(response, 200, names);
+  routes[`POST ${org}/publications`] = (_, response) =>
+    json(response, 201, { ...publication, ...names });
+
+  assert.deepEqual(JSON.parse((await call("list_tags")).text), names);
+  const created = await call("create_publication", { ...createArgs, ...names });
+
+  assert.deepEqual(JSON.parse(created.text).tags, names.tags);
+  assert.deepEqual(JSON.parse(apiRequests()[1].body).tags, names.tags);
+});
+
 test("create without an idempotency key reaches neither Auth nor API", async () => {
   const { idempotency_key: _, ...withoutKey } = createArgs;
 

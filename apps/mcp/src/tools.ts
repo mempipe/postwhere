@@ -33,6 +33,17 @@ export function createServer(env: McpEnv): McpServer {
   );
 
   server.registerTool(
+    "list_tags",
+    {
+      description:
+        "Lists the tags in use in the organization. A tag is a private label that members find related work by, never part of a post. Read them before you send `tags` with create_publication, so that you use a name that exists.",
+      inputSchema: z.strictObject({}),
+      annotations: { readOnlyHint: true },
+    },
+    () => run(env, readAgain, (token) => callApi(env, token, "/tags")),
+  );
+
+  server.registerTool(
     "create_publication",
     {
       description: [
@@ -54,6 +65,12 @@ export function createServer(env: McpEnv): McpServer {
           .describe(
             "When to publish, as an RFC 3339 time such as 2026-12-01T09:00:00+08:00. Defaults to the time of the call, so a member must approve it before its `deadline`.",
           ),
+        tags: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "Private labels to find this work by, such as `Tutorial`, each without a comma. Prefer names from list_tags. You cannot change them afterwards; a member can.",
+          ),
         idempotency_key: z
           .string()
           .describe(
@@ -62,12 +79,12 @@ export function createServer(env: McpEnv): McpServer {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
-    ({ channel_id, body, planned_at, idempotency_key }) =>
+    ({ channel_id, body, planned_at, tags, idempotency_key }) =>
       run(env, createAgain, (token) =>
         callApi(env, token, "/publications", {
           method: "POST",
           headers: { "idempotency-key": idempotency_key },
-          body: { channel_id, body, planned_at },
+          body: { channel_id, body, planned_at, tags },
         }),
       ),
   );

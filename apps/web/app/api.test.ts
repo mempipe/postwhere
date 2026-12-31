@@ -21,6 +21,7 @@ const publication: Publication = {
   deadline: "2026-11-18T10:30:00Z",
   remote_id: null,
   remote_url: null,
+  tags: [],
   revision: 1,
 };
 

@@ -38,7 +38,7 @@ async fn a_member_creates_reads_and_edits_content() {
     assert!(id.starts_with("cnt_"), "{id}");
     assert_eq!(
         content,
-        json!({ "id": id, "organization_id": organization_id, "body": "First draft" })
+        json!({ "id": id, "organization_id": organization_id, "body": "First draft", "tags": [] })
     );
 
     let path = format!("{contents}/{id}");
@@ -47,7 +47,8 @@ async fn a_member_creates_reads_and_edits_content() {
         content
     );
 
-    let edited = json!({ "id": id, "organization_id": organization_id, "body": "Second draft" });
+    let edited =
+        json!({ "id": id, "organization_id": organization_id, "body": "Second draft", "tags": [] });
     let body = ok_json(
         instance
             .patch(&path, Some(&token), json!({ "body": "Second draft" }))

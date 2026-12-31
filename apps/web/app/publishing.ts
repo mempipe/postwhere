@@ -23,6 +23,8 @@ export interface Publication {
   deadline: string;
   remote_id: string | null;
   remote_url: string | null;
+  /** Its content's, per 00021 D1. */
+  tags: string[];
   /** Differs after every edit and every change of state, per 00024 D2. */
   revision: number;
 }
@@ -51,6 +53,8 @@ export interface PublicationRequest {
   body: string;
   publications: { channel_id: string; body?: string; planned_at?: string }[];
   reminders?: { network: string; account: string; body?: string; planned_at?: string }[];
+  /** Left out, a draft it publishes keeps its own. */
+  tags?: string[];
   /** The draft it publishes, at the revision shown, per 00017 D4. */
   draft?: { content_id: string; expected_revision: number };
 }
@@ -196,6 +200,44 @@ export interface Draft {
   /** Whether the places are ticked. They stay typed in while they are not. */
   byHand: boolean;
   places: Place[];
+  tags: Tagging;
+}
+
+/** Tags being chosen, with what is typed and not added yet. */
+export interface Tagging {
+  names: string[];
+  typed: string;
+}
+
+/**
+ * The tags chosen. One that is typed and not added yet counts too. API settles
+ * two that differ only in case, per 00021 D1.
+ */
+export function tagsOf({ names, typed }: Tagging): string[] {
+  return typed
+    .split(",")
+    .map((name) => name.trim())
+    .reduce((tags, name) => (name && !tags.includes(name) ? [...tags, name] : tags), names);
+}
+
+/** What to change so that content tagged `before` has the chosen tags. Null for nothing. */
+export function tagChange(
+  before: string[],
+  tagging: Tagging,
+): { add: string[]; remove: string[] } | null {
+  const after = tagsOf(tagging);
+  const add = after.filter((tag) => !before.includes(tag));
+  const remove = before.filter((tag) => !after.includes(tag));
+  return add.length || remove.length ? { add, remove } : null;
+}
+
+/** The items after one content's tags changed. Every item made from it shows them. */
+export function retagged<T extends { content_id: string; tags: string[] }>(
+  items: T[],
+  contentId: string,
+  tags: string[],
+): T[] {
+  return items.map((item) => (item.content_id === contentId ? { ...item, tags } : item));
 }
 
 /** The places the draft goes to. */
@@ -237,9 +279,10 @@ export interface DraftRequest {
     body: string | null;
     timing: SavedTiming | null;
   }[];
+  tags: string[];
 }
 
-/** Content with no publication or reminder yet, and what is planned for it. */
+/** Content that nothing was made from yet, and what is planned for it. */
 export interface SavedDraft extends DraftRequest {
   content_id: string;
   /** Differs after every save, per 00017 D4. */
@@ -278,7 +321,8 @@ export function draftRequest(
     const timing = own && "problem" in own ? null : own;
     if (body !== null || timing) saved.push({ channel_id: id, chosen: false, body, timing });
   }
-  return { request: { body: draft.body, timing: shared, channels: saved, reminders } };
+  const tags = tagsOf(draft.tags);
+  return { request: { body: draft.body, timing: shared, channels: saved, reminders, tags } };
 }
 
 /** What a channel or place has of its own, or why it cannot be saved. */
@@ -304,7 +348,7 @@ function savedTiming({ when, local, exact }: Timing): SavedTiming | { problem: s
 }
 
 /** A saved draft as the composer holds it. */
-export function openDraft({ body, timing, channels, reminders }: DraftRequest): Draft {
+export function openDraft({ body, timing, channels, reminders, tags }: DraftRequest): Draft {
   const local = ({ when, planned_at }: SavedTiming): Timing =>
     planned_at ? { when, local: localTime(planned_at), exact: planned_at } : { when, local: "" };
   const bodies: Draft["bodies"] = {};
@@ -329,6 +373,7 @@ export function openDraft({ body, timing, channels, reminders }: DraftRequest): 
     timings,
     byHand: places.length > 0,
     places,
+    tags: { names: tags, typed: "" },
   };
 }
 
@@ -373,11 +418,13 @@ export async function loadAll<T>(
 export interface Reminder {
   id: string;
   organization_id: string;
+  content_id: string;
   network: string;
   account: string;
   body: string;
   planned_at: string;
   state: "waiting" | "done" | "cancelled";
+  tags: string[];
   /** Differs after every change. */
   revision: number;
 }
@@ -427,6 +474,7 @@ function missingName({ network, account }: Partial<Place>): string | null {
 /** A member's report of a post made outside Postwhere, per 00019 D1. */
 export interface ManualRecord {
   id: string;
+  content_id: string;
   network: string;
   account: string;
   body: string;
@@ -434,6 +482,7 @@ export interface ManualRecord {
   remote_url: string;
   /** The reporter's user id. */
   reported_by: string;
+  tags: string[];
 }
 
 /** What the record form holds. `local` is a `datetime-local` value. */
@@ -443,13 +492,21 @@ export interface RecordDraft {
   body: string;
   local: string;
   link: string;
+  /** Left out for a reminder's post, which has the reminder's tags. */
+  tags?: Tagging;
 }
 
 /** The request that records a post, or why it cannot be recorded. */
 export function recordRequest(
-  { network, account, body, local, link }: RecordDraft,
+  { network, account, body, local, link, tags }: RecordDraft,
   now: Date,
-): { request: Omit<ManualRecord, "id" | "reported_by"> } | { problem: string } {
+):
+  | {
+      request: Omit<ManualRecord, "id" | "content_id" | "reported_by" | "tags"> & {
+        tags?: string[];
+      };
+    }
+  | { problem: string } {
   if (!network.trim()) return { problem: "Say which network the post is on." };
   if (!account.trim()) return { problem: "Say which account posted it." };
   if (!body.trim()) return { problem: "Write what was published." };
@@ -467,6 +524,7 @@ export function recordRequest(
       body,
       published_at: read.time.toISOString(),
       remote_url: address.url,
+      ...(tags && { tags: tagsOf(tags) }),
     },
   };
 }
@@ -500,7 +558,12 @@ export function publicationRequest(
     reminders.push({ network: place.network, account: place.account, ...sent });
   }
   return {
-    request: { body: draft.body, publications, ...(reminders.length && { reminders }) },
+    request: {
+      body: draft.body,
+      publications,
+      ...(reminders.length && { reminders }),
+      tags: tagsOf(draft.tags),
+    },
   };
 }
 
