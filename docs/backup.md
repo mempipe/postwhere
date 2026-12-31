@@ -19,7 +19,7 @@ The backup contains passwords and channel access. Keep it private and encrypt of
 
 ## Back up
 
-Use Bash, Git, `tar`, `shasum` and Docker with Compose. Run from the committed checkout used by the installation. The tracked files must be clean, and the saved revision must remain available from its Git remote. Put exported Postwhere settings into `infra/standalone/.env` before taking the backup.
+Use Bash, Git, `tar`, `shasum`, `jq` and Docker with Compose. Run from the committed checkout used by the installation. The tracked files must be clean, and the revision must be known on a retained branch at `origin`. Fetch `origin` first if your remote-tracking refs are out of date. Keep that remote history available for recovery. Put exported Postwhere settings into `infra/standalone/.env` before taking the backup.
 
 Set `project` to the installation's existing Compose project name. The default is `pipewhere-standalone`. If you use additional `-f` files, list their paths in `overrides`, in the same order as your deployment command. List any other configuration files they reference in `extra_files`. Use paths relative to the checkout root. The archive preserves their paths and file contents. Copy configuration outside the checkout separately.
 
@@ -37,7 +37,14 @@ compose_files=(-f infra/standalone/compose.yaml)
 for file in "${overrides[@]}"; do compose_files+=(-f "$file"); done
 compose() { docker compose -p "$project" "${compose_files[@]}" "$@"; }
 
-git diff --quiet HEAD
+if ! git diff --quiet HEAD; then
+  echo 'Refusing backup: tracked files changed. Use the deployed committed revision; keep private settings in configuration files.' >&2
+  exit 1
+fi
+if [ -z "$(git branch -r --contains HEAD --list 'origin/*')" ]; then
+  echo 'Refusing backup: revision is not known on an origin branch. Push it, or fetch origin to refresh remote-tracking refs.' >&2
+  exit 1
+fi
 mkdir -p "$HOME/postwhere-backups"
 mkdir "$backup_dir"
 printf 'Backup: %s\n' "$backup_dir"
@@ -54,7 +61,11 @@ pg_container=$(compose ps -aq postgres)
 pg_image=$(docker inspect --format '{{.Image}}' "$pg_container")
 
 compose stop -t 60
-test -z "$(compose ps --status running -q)"
+running_containers=$(compose ps --status running -q)
+if [ -n "$running_containers" ]; then
+  echo 'Refusing backup: some containers are still running. Inspect the installation before copying its volumes.' >&2
+  exit 1
+fi
 for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
   docker volume inspect "${project}_${volume}" > /dev/null
   docker run --rm --pull=never --network none \
@@ -67,6 +78,7 @@ done
 (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
 
 compose up -d --no-build --wait --wait-timeout 180
+printf 'Backup complete: %s\n' "$backup_dir"
 )
 ```
 
@@ -93,24 +105,25 @@ The block refuses existing target volumes. It restores before creating container
 ```bash
 (
 set -eo pipefail
-umask 077
+umask 022
 backup_dir=/absolute/path/to/backup
 restore_dir="$HOME/postwhere"
 (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
 project=$(cat "$backup_dir/project")
-test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")"
+existing_containers=$(docker ps -aq --filter "label=com.docker.compose.project=$project")
+if [ -n "$existing_containers" ]; then
+  echo 'Refusing restore: the target project already has containers.' >&2
+  exit 1
+fi
 for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
   if docker volume inspect "${project}_${volume}" > /dev/null 2>&1; then
     echo "Refusing existing volume: ${project}_${volume}" >&2
     exit 1
   fi
 done
-(
-umask 022
 git clone --no-checkout "$(cat "$backup_dir/repository")" "$restore_dir"
 git -C "$restore_dir" fetch origin "$(cat "$backup_dir/revision")"
 git -C "$restore_dir" checkout --detach "$(cat "$backup_dir/revision")"
-)
 cd "$restore_dir"
 tar -xpf "$backup_dir/deployment.tar"
 compose_files=(-f infra/standalone/compose.yaml)
@@ -119,10 +132,13 @@ while IFS= read -r file; do
 done < "$backup_dir/overrides"
 compose() { docker compose -p "$project" "${compose_files[@]}" "$@"; }
 
-compose config
+restored_config=$(mktemp)
+trap 'rm -f "$restored_config"' EXIT
+compose config > "$restored_config"
+diff -u "$backup_dir/resolved-compose.yaml" "$restored_config" || test "$?" -eq 1
 compose build app
 compose pull postgres restate rustfs
-pg_image=$(compose config --images postgres | sort -u)
+pg_image=$(compose config --format json | jq -r '.services.postgres.image')
 for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
   docker volume create --label "com.docker.compose.project=$project" \
     --label "com.docker.compose.volume=$volume" "${project}_${volume}" > /dev/null
@@ -143,29 +159,30 @@ compose exec -T postgres psql -X -U postgres -d pipewhere -c \
 )
 ```
 
-Before continuing, compare the printed configuration with `resolved-compose.yaml`. Check the ports, environment settings and any referenced files. Do not publish that output: it can contain secrets. Restore the HTTPS proxy settings and keep the original public address where possible, so sign-in and provider callbacks still use the expected address.
+Review the configuration differences. Changed checkout paths are expected; changed ports or settings need checking before startup. Do not publish the output: differences can contain secrets. Source files use ordinary readable permissions for the image's unprivileged services; extracted private files retain their archived permissions.
 
-The Git checkout uses ordinary readable source-file permissions because the image runs its services as unprivileged users. The backup directory and private settings keep their separate permissions.
+Restore the HTTPS proxy or tunnel configuration with access restricted to the operator's administration device. Keep the original public address so sign-in and callbacks use the expected origin, but keep normal users and automations blocked at the network access rule. Do not use an allow rule that also admits other members through a shared proxy or NAT. Test from a normal member's connection that access is denied before starting the app. Keep this restriction until reconciliation is complete; asking teammates to wait is not an access control.
 
 If a restore fails, keep the app stopped. To start over, remove only that new project's containers and six target volumes, and the new checkout directory, then rerun the block. Never remove the original installation or its backup. Do not run `down --volumes` against an installation whose data you need.
 
 ## Reconcile before starting the app
 
-A snapshot cannot contain posts or edits made after it was taken. Check the printed rows against each destination account and any records recovered from the old host. Include future posts whose time may have been changed after the snapshot. A restored approval request or failed publication may also have gone live afterward.
+A snapshot cannot contain later publications, cancellations or edits. For every printed row, check the destination account, recovered records and the people who schedule posts. Confirm that the destination, text and time are still wanted exactly as printed. Absence from the destination account does not mean a post is still wanted. Treat an unconfirmed, withdrawn, changed or already-live version as unsafe. A restored approval request or failed publication may also have gone live afterward.
 
 Use this sequence:
 
-1. Identify any `scheduled` or `preparing` publication that might already be live. Keep the app stopped while such a publication is due and its deadline has not passed. After its deadline, Worker fails it without starting a provider commit. Tolerance defaults to 30 minutes, but use the printed deadline: each publication keeps its own tolerance, up to 24 hours.
-2. For a future publication that already went live, allow time to start the app, sign in and cancel it before its planned time. If that margin is uncertain, keep the app stopped until its deadline passes too. Do not start while an unreconciled future publication could become due during startup.
-3. Start the app only once that condition is satisfied. Cancel the future duplicates before their times. Do not approve or retry any restored publication until you have checked its destination account.
+1. Identify unsafe `scheduled` or `preparing` publications. Keep the app stopped while any is due and its deadline has not passed. After its deadline, Worker fails it without starting a provider commit. Tolerance defaults to 30 minutes, but use the printed deadline: each publication keeps its own tolerance, up to 24 hours.
+2. For an unsafe future publication, allow time to start the app, sign in and cancel it before its planned time. If that margin is uncertain, keep the app stopped until its deadline passes too. Do not start while an unreconciled future publication could become due during startup.
+3. Start the app with operator-only network access, once that condition is satisfied. Cancel the unsafe future versions before their times. Create any corrected replacement after reconciliation. Do not approve or retry a restored publication until its intent and destination account have been checked.
 4. Cancel an `awaiting_approval` publication that already went live. Leave an already-live `failed` publication alone; do not retry it. Record the live post by hand if it is missing from history. Resolve `outcome_unknown` through Web after checking the account, using the live link if it was published.
-5. Check reminders against posts published by hand during the outage. Tell teammates when reconciliation is complete before they resume approvals or retries.
+5. Have organization owners reapply access changes made since the snapshot: members, roles, invitations and API-key revocations. Check reminders against posts published by hand, including reminders people withdrew or changed. Ask about new plans absent from the snapshot and recreate them only after checking the destination accounts.
+6. When reconciliation is complete, reopen normal proxy or tunnel access and tell teammates they can resume approvals and retries.
 
 This uses the existing deadline and human recovery controls. It does not reconstruct actions lost after the snapshot. A provider commit already in flight may become `outcome_unknown`; its deadline does not establish whether it published.
 
 ## Start and check
 
-Use the same paths as in the restore block. Set `probe_url` to the restored local HTTP address, including the port from any saved override. This block is complete and can run in a new Bash shell:
+Keep operator-only network access in place. Use the same paths as in the restore block. Set `probe_url` to the restored local HTTP address, including the port from any saved override. This block is complete and can run in a new Bash shell:
 
 ```bash
 (
@@ -188,7 +205,7 @@ curl -fsS "$probe_url/v1/openapi.json" > /dev/null
 
 Sign in with the original account. Check organizations, drafts, tags, schedules, recorded posts, history and channel status. Check scheduler status and overdue work. A healthy container alone does not prove the data or channel access survived.
 
-Future backups use this Git checkout and the original project name and override files. There is no restore-specific image configuration to retain. Changing settings, logs and removal use the usual standalone commands, with the same custom arguments you used before recovery.
+Future backups use this Git checkout and the original project name and override files. There is no restore-specific image configuration to retain. Changing settings, logs and removal use the usual standalone commands, with the same custom arguments you used before recovery. When intentionally upgrading, switch from the detached saved revision to the branch or release you want before rebuilding.
 
 ## Verification
 
@@ -207,5 +224,7 @@ Verified:
 - A new publication ran through Worker and Restate after recovery. Worker decrypted the original synthetic token, then reached the expected unreachable-host failure at `backup.invalid`. No public post was sent.
 - Another backup from the restored checkout kept the project, records and runtime image. It needed no restore-specific image configuration.
 - Corrupted checksums and an existing target installation were refused before cloning. The configuration archive and override reader also worked with no `.env` or overrides.
+
+Further targeted checks verified digest-pinned PostgreSQL selection, explanatory refusals for changed or unpublished source, configuration differences without aborting, and failure propagation from a container-state query. A local Caddy gate allowed the operator's IPv4 loopback route, denied approval requests from a separate IPv6 loopback route even with a forged forwarded-address header, and allowed that route after reopening. These checks used a disposable HTTP proxy, not the production HTTPS gateway.
 
 Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
