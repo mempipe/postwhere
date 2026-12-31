@@ -33,7 +33,7 @@ Then open <http://localhost:3000>, create an account, and create an organization
   - `postgres`, the database;
   - `postgres-secrets`, which holds the password that database was created with. Without it the app cannot sign in to a restored `postgres` volume;
   - `data`, which holds `CREDENTIALS_KEY`. Without it every channel must be connected again.
-- **Backups.** Stop the stack and save all six volumes, including Restate, RustFS and RustFS's credentials, with the app's secrets and database. Save the deployment settings and exact images too. Follow [Backup and restore](docs/backup.md) for the commands and the restore test's limits.
+- **Backups.** Stop the stack and save all six volumes, including Restate, RustFS and RustFS's credentials, with the app's secrets and database. Save the deployment settings and Git revision too. Recovery rebuilds that revision and needs network access. Follow [Backup and restore](docs/backup.md) for the commands and the restore test's limits.
 - **Your own PostgreSQL or Restate.** Give each installation, such as staging and production, a PostgreSQL server and a Restate of its own. Sharing either one breaks the installation that started first:
   - On a shared PostgreSQL server, it can no longer sign in, even with a database of its own. Postwhere's two roles, `pipewhere_auth` and `pipewhere_api`, belong to the whole server, and every start sets their passwords.
   - On a shared Restate, its publications go to the other installation's Worker, which does not have them.

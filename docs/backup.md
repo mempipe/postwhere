@@ -1,8 +1,8 @@
 # Backup and restore
 
-These commands back up the bundled services in `infra/standalone/compose.yaml`. They stop the installation while copying its volumes. They do not cover an external PostgreSQL server or Restate, or `pnpm dev`.
+This procedure covers the six bundled volumes in `infra/standalone/compose.yaml`. It stops the installation while copying them. It does not cover `pnpm dev`, external services, or changes to the bundled volumes and their mounts.
 
-Keep these six volumes together:
+Recovery rebuilds the saved Git revision through the normal standalone setup. It needs access to that Git repository, image registries and package servers. It does not reproduce byte-identical images or provide offline recovery. Keep the same CPU architecture for these physical database and execution-store backups.
 
 | Volume | What it holds |
 | --- | --- |
@@ -13,176 +13,199 @@ Keep these six volumes together:
 | `rustfs` | Object bytes |
 | `rustfs-secrets` | Credentials for RustFS |
 
-RustFS is not used by publishing yet. Preserve it anyway, so a backup does not silently discard objects. Keeping Restate avoids relying on a separate recovery command to re-drive work in flight. The current Worker has no `recover` command, although [00003 D9](pipelines/00003-scheduling-recovery/spec.md) describes one.
+Keep all six together. Restate holds work in flight. RustFS is not used by publishing yet, but its objects must not silently disappear from a backup.
 
-The backup contains passwords and channel access. Keep it private and encrypt any off-host copy. Keep the deployment's HTTPS proxy settings separately too.
+The backup contains passwords and channel access. Keep it private and encrypt off-host copies. Save the host's HTTPS proxy or tunnel configuration separately.
 
 ## Back up
 
-Run from the repository root in Bash, with Docker running. Use the committed checkout from which the running images were built. Keep custom settings in `infra/standalone/.env`; exported overrides must be saved there first. The commands also save the resolved configuration for comparison during recovery.
+Use Bash, Git, `tar`, `shasum` and Docker with Compose. Run from the committed checkout used by the installation. The tracked files must be clean, and the saved revision must remain available from its Git remote. Put exported Postwhere settings into `infra/standalone/.env` before taking the backup.
 
-Set `project` to the installation's Compose project name. The default is `pipewhere-standalone`. Do not upgrade or rebuild during the backup.
+Set `project` to the installation's existing Compose project name. The default is `pipewhere-standalone`. If you use additional `-f` files, list their paths in `overrides`, in the same order as your deployment command. List any other configuration files they reference in `extra_files`. Use paths relative to the checkout root. The archive preserves their paths and file contents. Copy configuration outside the checkout separately.
 
-The `compose` function below uses the default Compose file. If your installation uses an override, include it in that function too.
+Do not upgrade or rebuild during the backup. Choose a quiet posting window: scheduled posts may go out late or fail their deadlines while the stack is stopped. The parentheses run the block in a child shell, so a failure stops the block without closing your terminal.
 
 ```bash
-set -euo pipefail
+(
+set -eo pipefail
 umask 077
 project=pipewhere-standalone
+overrides=()
+extra_files=()
 backup_dir="$HOME/postwhere-backups/$(date -u +%Y%m%dT%H%M%SZ)"
+compose_files=(-f infra/standalone/compose.yaml)
+for file in "${overrides[@]}"; do compose_files+=(-f "$file"); done
+compose() { docker compose -p "$project" "${compose_files[@]}" "$@"; }
+
+git diff --quiet HEAD
 mkdir -p "$HOME/postwhere-backups"
 mkdir "$backup_dir"
-compose() { docker compose -p "$project" -f infra/standalone/compose.yaml "$@"; }
-
+printf 'Backup: %s\n' "$backup_dir"
 git rev-parse HEAD > "$backup_dir/revision"
-git archive --format=tar -o "$backup_dir/source.tar" HEAD
+git remote get-url origin > "$backup_dir/repository"
+printf '%s\n' "$project" > "$backup_dir/project"
+printf '%s\n' "${overrides[@]}" > "$backup_dir/overrides"
 compose config > "$backup_dir/resolved-compose.yaml"
-if [ -f infra/standalone/.env ]; then
-  cp infra/standalone/.env "$backup_dir/standalone.env"
-fi
+settings=()
+if [ -f infra/standalone/.env ]; then settings+=(infra/standalone/.env); fi
+tar -chpf "$backup_dir/deployment.tar" -T /dev/null \
+  "${settings[@]}" "${overrides[@]}" "${extra_files[@]}"
+pg_container=$(compose ps -aq postgres)
+pg_image=$(docker inspect --format '{{.Image}}' "$pg_container")
 
-compose stop -t 60 app
 compose stop -t 60
 test -z "$(compose ps --status running -q)"
-
 for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
   docker volume inspect "${project}_${volume}" > /dev/null
-  docker run --rm --network none \
+  docker run --rm --pull=never --network none \
     --mount "type=volume,src=${project}_${volume},dst=/volume,readonly" \
-    --mount "type=bind,src=$backup_dir,dst=/backup" \
-    --entrypoint tar postgres:18.6 \
-    --numeric-owner -czpf "/backup/$volume.tar.gz" -C /volume .
+    --entrypoint tar "$pg_image" \
+    --numeric-owner -czpf - -C /volume . > "$backup_dir/$volume.tar.gz"
 done
-
-for service in app postgres restate rustfs; do
-  container=$(compose ps -aq "$service")
-  image=$(docker inspect --format '{{.Image}}' "$container")
-  docker tag "$image" "postwhere-snapshot-$service:restore"
-done
-docker image save -o "$backup_dir/images.tar" \
-  postwhere-snapshot-app:restore postwhere-snapshot-postgres:restore \
-  postwhere-snapshot-restate:restore postwhere-snapshot-rustfs:restore
-
-cat > "$backup_dir/images.compose.yaml" <<'YAML'
-services:
-  app:
-    image: postwhere-snapshot-app:restore
-  postgres:
-    image: postwhere-snapshot-postgres:restore
-  secrets:
-    image: postwhere-snapshot-postgres:restore
-  restate:
-    image: postwhere-snapshot-restate:restore
-  rustfs:
-    image: postwhere-snapshot-rustfs:restore
-YAML
-
-(cd "$backup_dir" && shasum -a 256 ./*.tar.gz images.tar source.tar \
-  revision resolved-compose.yaml images.compose.yaml > SHA256SUMS)
-if [ -f "$backup_dir/standalone.env" ]; then
-  (cd "$backup_dir" && shasum -a 256 standalone.env >> SHA256SUMS)
-fi
+(cd "$backup_dir" && shasum -a 256 ./*.tar.gz deployment.tar \
+  revision repository project overrides resolved-compose.yaml > SHA256SUMS)
 (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
 
 compose up -d --no-build --wait --wait-timeout 180
+)
 ```
 
-If a command fails after stopping, the installation stays stopped. Fix the backup failure, or run the final `compose up` command to resume it. Copy the completed backup directory to another device. Keeping it only on the Docker host does not cover losing that host.
+For a planned move, omit the final `compose up` and leave the original installation stopped. For a routine backup, copy the completed directory to another device. A copy on the Docker host does not cover losing that host.
 
-This method takes downtime proportional to the volume sizes and image archive. Choose a quiet posting window: scheduled publications may go out late, or fail if their deadline passes while the stack is stopped. It favors a simple, consistent snapshot over a live backup. A PostgreSQL volume copied this way must use the saved PostgreSQL image when restored; this is not a database upgrade procedure.
-
-## Restore into a fresh installation
-
-Keep the old installation stopped during recovery. Running two copies can publish the same scheduled work twice. Use a machine with the same CPU architecture and Docker's Linux containers. The saved images provide the exact app, PostgreSQL, Restate and RustFS versions.
-
-Set `backup_dir` to an absolute path. Use a new directory and a Compose project that has never held an installation. These commands refuse existing volumes and refuse to extract into a nonempty volume. Restore the volumes before creating containers: Docker can populate an empty volume from its image when a container is created. RustFS 1.0.3 includes `.rustfs` directories this way.
+If a command fails after stopping, the installation stays stopped. From the original checkout, resume it with the full command below. Add your original `-p` and extra `-f` arguments if you use them. This command works in a new shell:
 
 ```bash
-set -euo pipefail
+docker compose -f infra/standalone/compose.yaml up -d --no-build --wait --wait-timeout 180
+```
+
+For custom arguments, the complete Start and check block also works: use the original checkout as `restore_dir` and the printed partial backup as `backup_dir`.
+
+## Restore on the replacement host
+
+Keep the old installation stopped. Running two copies can publish the same scheduled work twice. Use the saved revision and its infrastructure versions; this is not a database upgrade procedure.
+
+Use a fresh shell without exported Postwhere settings that would override the saved files.
+
+Set the two absolute paths below. Use a new directory and a Docker host where the saved project has no containers or volumes. Recovery keeps the original project name and configuration, so the installation still uses its usual Compose commands afterward.
+
+The block refuses existing target volumes. It restores before creating containers because Docker can copy image contents into an empty volume at container creation. RustFS 1.0.3 contains `.rustfs` directories this way.
+
+```bash
+(
+set -eo pipefail
 umask 077
 backup_dir=/absolute/path/to/backup
-restore_dir="$HOME/postwhere-restored"
-project=pipewhere-restore
-
+restore_dir="$HOME/postwhere"
 (cd "$backup_dir" && shasum -a 256 -c SHA256SUMS)
-mkdir "$restore_dir"
-tar -xpf "$backup_dir/source.tar" -C "$restore_dir"
-cd "$restore_dir"
-if [ -f "$backup_dir/standalone.env" ]; then
-  cp "$backup_dir/standalone.env" infra/standalone/.env
-fi
-docker image load -i "$backup_dir/images.tar"
-compose() {
-  docker compose -p "$project" -f infra/standalone/compose.yaml \
-    -f "$backup_dir/images.compose.yaml" "$@"
-}
-
-test -z "$(compose ps -aq)"
+project=$(cat "$backup_dir/project")
+test -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")"
 for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
   if docker volume inspect "${project}_${volume}" > /dev/null 2>&1; then
     echo "Refusing existing volume: ${project}_${volume}" >&2
     exit 1
   fi
 done
+(
+umask 022
+git clone --no-checkout "$(cat "$backup_dir/repository")" "$restore_dir"
+git -C "$restore_dir" fetch origin "$(cat "$backup_dir/revision")"
+git -C "$restore_dir" checkout --detach "$(cat "$backup_dir/revision")"
+)
+cd "$restore_dir"
+tar -xpf "$backup_dir/deployment.tar"
+compose_files=(-f infra/standalone/compose.yaml)
+while IFS= read -r file; do
+  if [ -n "$file" ]; then compose_files+=(-f "$file"); fi
+done < "$backup_dir/overrides"
+compose() { docker compose -p "$project" "${compose_files[@]}" "$@"; }
+
+compose config
+compose build app
+compose pull postgres restate rustfs
+pg_image=$(compose config --images postgres | sort -u)
 for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
   docker volume create --label "com.docker.compose.project=$project" \
     --label "com.docker.compose.volume=$volume" "${project}_${volume}" > /dev/null
-  docker volume inspect "${project}_${volume}" > /dev/null
-  docker run --rm --network none \
+  docker run --rm -i --pull=never --network none \
     --mount "type=volume,src=${project}_${volume},dst=/volume" \
-    --mount "type=bind,src=$backup_dir,dst=/backup,readonly" \
-    --entrypoint sh postwhere-snapshot-postgres:restore -ec \
-    '[ -z "$(ls -A /volume)" ]; tar --numeric-owner -xzpf "/backup/$1.tar.gz" -C /volume' \
-    sh "$volume"
+    --entrypoint sh "$pg_image" -ec \
+    '[ -z "$(ls -A /volume)" ]; tar --numeric-owner -xzpf - -C /volume' \
+    < "$backup_dir/$volume.tar.gz"
 done
-
-compose create --no-build
 compose up -d --no-build --wait --wait-timeout 180 postgres restate rustfs
 compose exec -T postgres psql -X -U postgres -d pipewhere -c \
-  "SELECT id, channel_id, state, planned_at, body FROM pipewhere.publication
-   WHERE state IN ('scheduled', 'preparing', 'publishing', 'outcome_unknown')
-   ORDER BY planned_at;"
+  "SELECT p.id, c.provider, COALESCE(c.handle, c.id) AS account, p.state,
+          p.planned_at, p.planned_at + p.tolerance_seconds * interval '1 second' AS deadline,
+          p.body
+   FROM pipewhere.publication p JOIN pipewhere.channel c ON c.id = p.channel_id
+   WHERE p.state NOT IN ('published', 'cancelled')
+   ORDER BY p.planned_at, p.id;"
+)
 ```
 
-**Reconcile before starting the app.** A snapshot cannot know about posts sent after it was taken. Compare its unfinished publications with the native accounts and the old installation's records. Include publications whose time was changed after the backup. If any could already have gone live, leave the app stopped and plan how to reconcile them first. Starting it can send restored scheduled work immediately. This guide does not provide an automatic way to settle those newer outcomes.
+Before continuing, compare the printed configuration with `resolved-compose.yaml`. Check the ports, environment settings and any referenced files. Do not publish that output: it can contain secrets. Restore the HTTPS proxy settings and keep the original public address where possible, so sign-in and provider callbacks still use the expected address.
 
-Compare the restored settings with `resolved-compose.yaml`. Keep the original address where possible, so sign-in and provider callbacks still use the expected address. If the snapshot is safe to resume:
+The Git checkout uses ordinary readable source-file permissions because the image runs its services as unprivileged users. The backup directory and private settings keep their separate permissions.
+
+If a restore fails, keep the app stopped. To start over, remove only that new project's containers and six target volumes, and the new checkout directory, then rerun the block. Never remove the original installation or its backup. Do not run `down --volumes` against an installation whose data you need.
+
+## Reconcile before starting the app
+
+A snapshot cannot contain posts or edits made after it was taken. Check the printed rows against each destination account and any records recovered from the old host. Include future posts whose time may have been changed after the snapshot. A restored approval request or failed publication may also have gone live afterward.
+
+Use this sequence:
+
+1. Identify any `scheduled` or `preparing` publication that might already be live. Keep the app stopped while such a publication is due and its deadline has not passed. After its deadline, Worker fails it without starting a provider commit. Tolerance defaults to 30 minutes, but use the printed deadline: each publication keeps its own tolerance, up to 24 hours.
+2. For a future publication that already went live, allow time to start the app, sign in and cancel it before its planned time. If that margin is uncertain, keep the app stopped until its deadline passes too. Do not start while an unreconciled future publication could become due during startup.
+3. Start the app only once that condition is satisfied. Cancel the future duplicates before their times. Do not approve or retry any restored publication until you have checked its destination account.
+4. Cancel an `awaiting_approval` publication that already went live. Leave an already-live `failed` publication alone; do not retry it. Record the live post by hand if it is missing from history. Resolve `outcome_unknown` through Web after checking the account, using the live link if it was published.
+5. Check reminders against posts published by hand during the outage. Tell teammates when reconciliation is complete before they resume approvals or retries.
+
+This uses the existing deadline and human recovery controls. It does not reconstruct actions lost after the snapshot. A provider commit already in flight may become `outcome_unknown`; its deadline does not establish whether it published.
+
+## Start and check
+
+Use the same paths as in the restore block. Set `probe_url` to the restored local HTTP address, including the port from any saved override. This block is complete and can run in a new Bash shell:
 
 ```bash
-compose up -d --no-build --wait --wait-timeout 180
-curl -fsS http://localhost:3000/ > /dev/null
-curl -fsS http://localhost:3000/api/auth/ok
-curl -fsS http://localhost:3000/v1/openapi.json > /dev/null
+(
+set -eo pipefail
+backup_dir=/absolute/path/to/backup
+restore_dir="$HOME/postwhere"
+probe_url=http://127.0.0.1:3000
+cd "$restore_dir"
+project=$(cat "$backup_dir/project")
+compose_files=(-f infra/standalone/compose.yaml)
+while IFS= read -r file; do
+  if [ -n "$file" ]; then compose_files+=(-f "$file"); fi
+done < "$backup_dir/overrides"
+docker compose -p "$project" "${compose_files[@]}" up -d --no-build --wait --wait-timeout 180
+curl -fsS "$probe_url/" > /dev/null
+curl -fsS "$probe_url/api/auth/ok"
+curl -fsS "$probe_url/v1/openapi.json" > /dev/null
+)
 ```
 
-Sign in with the original account. Check organizations, drafts, tags, schedules, recorded posts, history and channel status. Check scheduler status and any overdue work. A healthy container alone does not prove that the data or channel access survived.
+Sign in with the original account. Check organizations, drafts, tags, schedules, recorded posts, history and channel status. Check scheduler status and overdue work. A healthy container alone does not prove the data or channel access survived.
 
-Keep using the image override on later Compose commands, including backups, until you intentionally upgrade. The source archive contains no Git metadata. Use a Git checkout at the saved revision before taking the next backup. Do not use `down --volumes` on an installation whose data you need.
+Future backups use this Git checkout and the original project name and override files. There is no restore-specific image configuration to retain. Changing settings, logs and removal use the usual standalone commands, with the same custom arguments you used before recovery.
 
-## Restore test
+## Verification
 
-Tested on 2026-12-31, using source revision [074946c](https://github.com/mempipe/postwhere/commit/074946c84e7ef6f950fcaa9c19a34c83647e560f). The standalone app was rebuilt from that checkout. The environment was Darwin 27 arm64, Docker Engine 29.9.2 with Linux containers, and Compose 5.6.1. The bundled images were PostgreSQL 18.6, Restate 1.7.13 and RustFS 1.0.3.
+Tested on 2026-12-31 with source revision [f16f9aa](https://github.com/mempipe/postwhere/commit/f16f9aa9421087d858d58bf7869462c253cca53a), Darwin 27 arm64, Bash 5.3.20, Docker Engine 29.9.2 and Compose 5.6.1. The infrastructure versions were PostgreSQL 18.6, Restate 1.7.13 and RustFS 1.0.3. Build caches were available; a fully cold rebuild was not measured.
 
-The drill used two disposable Compose projects on the same Docker host. It saved all six stopped volumes, the images and the source archive. It then deleted the original containers and volumes. Recovery loaded the saved images and extracted the source archive into another directory. It restored the volumes before creating containers, and inspected PostgreSQL before starting the app. All 40 smoke checks passed.
+The disposable drill used a custom port, `.env`, an untracked Compose override and an extra configuration file. It backed up all six volumes, deleted the source containers and volumes, cloned the saved revision from its remote, rebuilt it, and restored the original project and configuration. All 43 integration checks passed. The small fixture's backup occupied about 7.1 MiB; this is not a size estimate for a production installation.
 
-The fixtures were:
+The fixtures included tagged writing, a manual reminder and record, failed and future publications, a synthetic encrypted Mastodon token, and a RustFS object. Approval and unknown-outcome states were seeded in SQL. Before app startup, a restored publication's time was moved into the past to simulate an expired deadline.
 
-- An account and organization, and a draft named `Backup draft` tagged `Restore` and `Tutorial`.
-- A publication and a manual reminder scheduled for `2099-01-01T09:00:00Z`.
-- A manual record, a failed publication, and an unknown outcome seeded directly in SQL with its ended attempt.
-- An encrypted synthetic Mastodon token for `backup.invalid`.
-- An S3 object at `backup-check/object.txt` containing `Postwhere restore fixture` and a newline.
+Verified:
 
-Verified through the actual Auth, API, Worker, Restate and RustFS services:
+- Stored content, publications, attempts, activity, reminders, manual records and encrypted channel rows matched before app startup. Secret files matched byte for byte.
+- The original account signed in and retained its organization membership. Saved address settings, override paths and the extra file survived.
+- Restate retained the old execution ids and outcomes. RustFS served the fixture object using its original credentials.
+- Expired work failed before a provider commit. Future duplicates and old approval requests were cancelled. An unknown outcome was resolved using a live-link fixture. An already-live failed publication was left without another attempt.
+- A new publication ran through Worker and Restate after recovery. Worker decrypted the original synthetic token, then reached the expected unreachable-host failure at `backup.invalid`. No public post was sent.
+- Another backup from the restored checkout kept the project, records and runtime image. It needed no restore-specific image configuration.
+- Corrupted checksums and an existing target installation were refused before cloning. The configuration archive and override reader also worked with no `.env` or overrides.
 
-- The original account signed in again and retained its organization membership.
-- All five list responses matched: drafts, publications, reminders, manual records and tags.
-- Content, publications, attempts, activity, reminders, manual records and encrypted channel rows matched their saved values. The secret files matched byte for byte.
-- Restate retained the completed invocation's id and outcome.
-- RustFS returned the original object through an authenticated S3 request using its original credentials.
-- Existing publications gained no attempts during a 12-second observation after startup, spanning at least two scheduler polls.
-- A new publication ran after restore. Worker decrypted the original synthetic token and reached the expected `could not reach backup.invalid` failure. Before backup, the same check had passed. No public post was sent.
-
-The documented `shasum -a 256 -c SHA256SUMS` command passed too. The Bash blocks passed `bash -n`, and the Markdown passed `pnpm exec oxfmt --check README.md docs/backup.md`. No application code changed, so no new unit tests were added. The integration drill exercised recovery instead.
-
-Not verified: a live provider accepting a restored token, a provider call interrupted in flight, reconciliation with posts sent after the snapshot, custom `.env` settings, external infrastructure, another CPU architecture, or a large installation. The unknown-outcome fixture checks preservation, not crash recovery. No browser interaction was tested; sign-in and list checks used HTTP. The disposable containers, volumes and backup archives were removed after verification. Build images remain cached locally.
+Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
