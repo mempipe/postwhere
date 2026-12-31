@@ -89,7 +89,7 @@ compose up -d --no-build --wait --wait-timeout 180
 
 If a command fails after stopping, the installation stays stopped. Fix the backup failure, or run the final `compose up` command to resume it. Copy the completed backup directory to another device. Keeping it only on the Docker host does not cover losing that host.
 
-This method takes downtime proportional to the volume sizes and image archive. It favors a simple, consistent snapshot over a live backup. A PostgreSQL volume copied this way must use the saved PostgreSQL image when restored; this is not a database upgrade procedure.
+This method takes downtime proportional to the volume sizes and image archive. Choose a quiet posting window: scheduled publications may go out late, or fail if their deadline passes while the stack is stopped. It favors a simple, consistent snapshot over a live backup. A PostgreSQL volume copied this way must use the saved PostgreSQL image when restored; this is not a database upgrade procedure.
 
 ## Restore into a fresh installation
 
