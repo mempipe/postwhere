@@ -203,20 +203,14 @@ Verify the person and the ownership transfer through records and contacts outsid
 
 If their account is absent, let the person create it through Web under the restricted access rule. First satisfy the deadline conditions above: using Web requires starting the app and Worker together. Stop the app again before changing memberships. The same person must confirm the new account is theirs outside Postwhere before it receives owner access.
 
-Use the saved paths to list account ids after any new account has been created. Check the person's account against this private output:
+Use the saved backup path to list account ids after any new account has been created. This command finds the running PostgreSQL container by project name. Check the person's account against this private output:
 
 ```bash
 (
 set -eo pipefail
 backup_dir=/absolute/path/to/backup
-restore_dir="$HOME/postwhere"
-cd "$restore_dir"
 project=$(cat "$backup_dir/project")
-compose_files=(-f infra/standalone/compose.yaml)
-while IFS= read -r file; do
-  if [ -n "$file" ]; then compose_files+=(-f "$file"); fi
-done < "$backup_dir/overrides"
-docker compose -p "$project" "${compose_files[@]}" exec -T postgres \
+docker compose -p "$project" exec -T postgres \
   psql -X -v ON_ERROR_STOP=1 -U postgres -d pipewhere \
   -c 'SELECT id, email FROM auth."user" ORDER BY email;'
 )
@@ -297,20 +291,14 @@ curl -fsS "$probe_url/v1/openapi.json" > /dev/null
 )
 ```
 
-If any command in Start and check fails, the app and Worker may still be running. Keep access restricted and stop the app while investigating. This complete block uses the saved deployment settings and leaves the infrastructure available for inspection:
+If any command in Start and check fails, the app and Worker may still be running. Keep access restricted and stop the app while investigating. This block finds the app by the saved project name and leaves the infrastructure available for inspection:
 
 ```bash
 (
 set -eo pipefail
 backup_dir=/absolute/path/to/backup
-restore_dir="$HOME/postwhere"
-cd "$restore_dir"
 project=$(cat "$backup_dir/project")
-compose_files=(-f infra/standalone/compose.yaml)
-while IFS= read -r file; do
-  if [ -n "$file" ]; then compose_files+=(-f "$file"); fi
-done < "$backup_dir/overrides"
-docker compose -p "$project" "${compose_files[@]}" stop -t 60 app
+docker compose -p "$project" stop -t 60 app
 )
 ```
 
@@ -340,6 +328,6 @@ Further targeted checks verified digest-pinned PostgreSQL selection, explanatory
 
 A focused restore drill used source revision `0cdc239` and passed 27 checks for the manual ownership repair and withdrawn approvals. It backed up before an ownership transfer, key revocation and approval withdrawal, then restored the stale records. The repaired owner could revoke the key and remove the former owner. Unknown account or organization ids were refused without changes. Repeating a repair kept one membership. An account created after recovery received a missing membership and could perform an owner-only action. Cancelling the withdrawn approval made another approval return 409 and left it with no Worker attempt.
 
-Targeted checks also verified id generation from default, custom and compatibility-mode app images with unbuildable source files. The standalone account lookup worked. A failed readiness wait left the app running and answering Auth requests; the recovery stop block then stopped the app while keeping PostgreSQL available.
+Targeted checks also verified id generation from default, custom and compatibility-mode app images with unbuildable source files. Lookup and stop worked without deployment files in the current directory. A failed readiness wait left the app running and answering Auth requests; the recovery stop block then stopped the app while keeping PostgreSQL available.
 
 Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Access restrictions were checked with a disposable local proxy, not the production HTTPS gateway. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
