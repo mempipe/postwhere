@@ -19,7 +19,7 @@ The backup contains passwords and channel access. Keep it private and encrypt of
 
 ## Back up
 
-Use Bash, Git, `tar`, `shasum`, `jq` and Docker with Compose. Run from the committed checkout used by the installation. The tracked files must be clean, and the revision must be known on a retained branch at `origin`. Fetch `origin` first if your remote-tracking refs are out of date. Keep that remote history available for recovery. Put exported Postwhere settings into `infra/standalone/.env` before taking the backup.
+Use Bash, Git, `tar`, `shasum`, `jq` and Docker with Compose. Run from the committed checkout used by the installation. The tracked files must be clean, and the revision must be known on a retained branch at `origin`. Run `git fetch --prune origin` first if your remote-tracking refs are out of date. This also removes refs for deleted branches. Keep that remote history available for recovery. Put exported Postwhere settings into `infra/standalone/.env` before taking the backup.
 
 Set `project` to the installation's existing Compose project name. The default is `pipewhere-standalone`. If you use additional `-f` files, list their paths in `overrides`, in the same order as your deployment command. List any other configuration files they reference in `extra_files`. Use paths relative to the checkout root. The archive preserves their paths and file contents. Copy configuration outside the checkout separately.
 
@@ -98,7 +98,7 @@ Keep the old installation stopped. Running two copies can publish the same sched
 
 Use a fresh shell without exported Postwhere settings that would override the saved files.
 
-Set the two absolute paths below. Use a new directory and a Docker host where the saved project has no containers or volumes. Recovery keeps the original project name and configuration, so the installation still uses its usual Compose commands afterward.
+Install Bash, Git, `tar`, `shasum`, `jq` and Docker with Compose on the replacement host too. Set the two absolute paths below. The block creates a private checkout directory so other host users cannot read restored settings, even if individual files were readable inside the old private directory. Its parent must already exist. Use a Docker host where the saved project has no containers or volumes. Recovery keeps the original project name and configuration, so the installation still uses its usual Compose commands afterward.
 
 The block refuses existing target volumes. It restores before creating containers because Docker can copy image contents into an empty volume at container creation. RustFS 1.0.3 contains `.rustfs` directories this way.
 
@@ -121,6 +121,7 @@ for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
     exit 1
   fi
 done
+mkdir -m 700 "$restore_dir"
 git clone --no-checkout "$(cat "$backup_dir/repository")" "$restore_dir"
 git -C "$restore_dir" fetch origin "$(cat "$backup_dir/revision")"
 git -C "$restore_dir" checkout --detach "$(cat "$backup_dir/revision")"
@@ -150,10 +151,18 @@ for volume in postgres postgres-secrets data restate rustfs rustfs-secrets; do
 done
 compose up -d --no-build --wait --wait-timeout 180 postgres restate rustfs
 compose exec -T postgres psql -X -U postgres -d pipewhere -c \
-  "SELECT p.id, c.provider, COALESCE(c.handle, c.id) AS account, p.state,
+  "SELECT o.id AS organization_id, o.name AS organization, u.email AS saved_owner_email
+   FROM auth.organization o
+   LEFT JOIN auth.member m ON m.\"organizationId\" = o.id
+     AND 'owner' = ANY(string_to_array(m.role, ','))
+   LEFT JOIN auth.\"user\" u ON u.id = m.\"userId\"
+   ORDER BY o.name, o.id, u.email;
+   SELECT o.id AS organization_id, o.name AS organization, p.id,
+          c.provider, COALESCE(c.handle, c.id) AS account, p.state,
           p.planned_at, p.planned_at + p.tolerance_seconds * interval '1 second' AS deadline,
           p.body
    FROM pipewhere.publication p JOIN pipewhere.channel c ON c.id = p.channel_id
+   JOIN auth.organization o ON o.id = p.organization_id
    WHERE p.state NOT IN ('published', 'cancelled')
    ORDER BY p.planned_at, p.id;"
 )
@@ -161,7 +170,9 @@ compose exec -T postgres psql -X -U postgres -d pipewhere -c \
 
 Review the configuration differences. Changed checkout paths are expected; changed ports or settings need checking before startup. Do not publish the output: differences can contain secrets. Source files use ordinary readable permissions for the image's unprivileged services; extracted private files retain their archived permissions.
 
-Restore the HTTPS proxy or tunnel configuration with access restricted to the operator's administration device. Keep the original public address so sign-in and callbacks use the expected origin, but keep normal users and automations blocked at the network access rule. Do not use an allow rule that also admits other members through a shared proxy or NAT. Test from a normal member's connection that access is denied before starting the app. Keep this restriction until reconciliation is complete; asking teammates to wait is not an access control.
+Before starting the app, arrange a reconciliation session with verified current owners of every listed organization. The host operator's account may have no membership or authority in an organization. The first table shows owners in the snapshot; confirm through current organization contacts that each participant is still authorized. Each organization needs a participating owner whose restored account has owner access and who has their sign-in credentials ready. If none is available, keep the app stopped and resolve access with that organization first.
+
+Restore the HTTPS proxy or tunnel configuration with access restricted to the operator's administration device and the participating owners' devices. Keep the original public address so sign-in and callbacks use the expected origin, but keep everyone else and all automations blocked at the network access rule. Do not use an allow rule that also admits other members through a shared proxy or NAT. Test from an excluded member's connection that access is denied before starting the app. Keep this restriction until reconciliation is complete; asking teammates to wait is not an access control.
 
 If a restore fails, keep the app stopped. To start over, remove only that new project's containers and six target volumes, and the new checkout directory, then rerun the block. Never remove the original installation or its backup. Do not run `down --volumes` against an installation whose data you need.
 
@@ -173,7 +184,7 @@ Use this sequence:
 
 1. Identify unsafe `scheduled` or `preparing` publications. Keep the app stopped while any is due and its deadline has not passed. After its deadline, Worker fails it without starting a provider commit. Tolerance defaults to 30 minutes, but use the printed deadline: each publication keeps its own tolerance, up to 24 hours.
 2. For an unsafe future publication, allow time to start the app, sign in and cancel it before its planned time. If that margin is uncertain, keep the app stopped until its deadline passes too. Do not start while an unreconciled future publication could become due during startup.
-3. Start the app with operator-only network access, once that condition is satisfied. Cancel the unsafe future versions before their times. Create any corrected replacement after reconciliation. Do not approve or retry a restored publication until its intent and destination account have been checked.
+3. Start the app with access restricted to the operator and participating owners, once that condition is satisfied. Verify each owner's sign-in and access immediately; if either fails, stop the app again before unsafe work becomes due. Each owner cancels their organization's unsafe future versions before their times. Create any corrected replacement after reconciliation. Do not approve or retry a restored publication until its intent and destination account have been checked.
 4. Cancel an `awaiting_approval` publication that already went live. Leave an already-live `failed` publication alone; do not retry it. Record the live post by hand if it is missing from history. Resolve `outcome_unknown` through Web after checking the account, using the live link if it was published.
 5. Have organization owners reapply access changes made since the snapshot: members, roles, invitations and API-key revocations. Check reminders against posts published by hand, including reminders people withdrew or changed. Ask about new plans absent from the snapshot and recreate them only after checking the destination accounts.
 6. When reconciliation is complete, reopen normal proxy or tunnel access and tell teammates they can resume approvals and retries.
@@ -182,7 +193,7 @@ This uses the existing deadline and human recovery controls. It does not reconst
 
 ## Start and check
 
-Keep operator-only network access in place. Use the same paths as in the restore block. Set `probe_url` to the restored local HTTP address, including the port from any saved override. This block is complete and can run in a new Bash shell:
+Keep the restricted reconciliation access in place. Use the same paths as in the restore block. Set `probe_url` to the restored local HTTP address, including the port from any saved override. This block is complete and can run in a new Bash shell:
 
 ```bash
 (
@@ -225,6 +236,6 @@ Verified:
 - Another backup from the restored checkout kept the project, records and runtime image. It needed no restore-specific image configuration.
 - Corrupted checksums and an existing target installation were refused before cloning. The configuration archive and override reader also worked with no `.env` or overrides.
 
-Further targeted checks verified digest-pinned PostgreSQL selection, explanatory refusals for changed or unpublished source, configuration differences without aborting, and failure propagation from a container-state query. A local Caddy gate allowed the operator's IPv4 loopback route, denied approval requests from a separate IPv6 loopback route even with a forged forwarded-address header, and allowed that route after reopening. These checks used a disposable HTTP proxy, not the production HTTPS gateway.
+Further targeted checks verified digest-pinned PostgreSQL selection, explanatory refusals for changed or unpublished source, configuration differences without aborting, and failure propagation from a container-state query.
 
-Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
+Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Access restrictions were checked with a disposable local proxy, not the production HTTPS gateway. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
