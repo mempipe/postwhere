@@ -84,7 +84,9 @@ printf 'Backup complete: %s\n' "$backup_dir"
 
 For a planned move, omit the final `compose up` and leave the original installation stopped. For a routine backup, copy the completed directory to another device. A copy on the Docker host does not cover losing that host.
 
-If a command fails after stopping, the installation stays stopped. From the original checkout, resume it with the full command below. Add your original `-p` and extra `-f` arguments if you use them. This command works in a new shell:
+If copying or checking the archives fails before the final restart, the installation stays stopped. A failed final `compose up --wait` can leave containers running, including Worker. Inspect their state and logs rather than assuming the restart rolled back. Use the original project and Compose arguments with `ps -a`, `logs app` or `stop -t 60` as needed.
+
+From the original checkout, resume with the full command below. Add your original `-p` and extra `-f` arguments if you use them. This command works in a new shell:
 
 ```bash
 docker compose -f infra/standalone/compose.yaml up -d --no-build --wait --wait-timeout 180
@@ -197,11 +199,30 @@ This uses the existing deadline and human recovery controls. It does not automat
 
 During recovery, the host operator may manually restore a verified current owner's membership. This is an exceptional repair of restored data. It does not give the operator an application role or change normal owner permissions.
 
-Verify the person and the ownership transfer through records and contacts outside the snapshot. An email address alone is insufficient: this installation does not verify email ownership. Agree on the exact organization id and the person's account id. In PostgreSQL, `SELECT id, email FROM auth."user" ORDER BY email;` lists the accounts to check with them. Record the evidence and the repair privately.
+Verify the person and the ownership transfer through records and contacts outside the snapshot. An email address alone is insufficient: this installation does not verify email ownership. Agree on the exact organization id and the person's account id. Record the evidence and the repair privately.
 
 If their account is absent, let the person create it through Web under the restricted access rule. First satisfy the deadline conditions above: using Web requires starting the app and Worker together. Stop the app again before changing memberships. The same person must confirm the new account is theirs outside Postwhere before it receives owner access.
 
-Use the paths from the restore. Set the two ids to the verified organization and account. The block stops the app, refuses unknown ids, promotes an existing membership or inserts a missing one, and leaves the app stopped. It uses the saved application's id generator. It does not change other organizations or remove former owners.
+Use the saved paths to list account ids after any new account has been created. Check the person's account against this private output:
+
+```bash
+(
+set -eo pipefail
+backup_dir=/absolute/path/to/backup
+restore_dir="$HOME/postwhere"
+cd "$restore_dir"
+project=$(cat "$backup_dir/project")
+compose_files=(-f infra/standalone/compose.yaml)
+while IFS= read -r file; do
+  if [ -n "$file" ]; then compose_files+=(-f "$file"); fi
+done < "$backup_dir/overrides"
+docker compose -p "$project" "${compose_files[@]}" exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U postgres -d pipewhere \
+  -c 'SELECT id, email FROM auth."user" ORDER BY email;'
+)
+```
+
+Use the paths from the restore. Set the two ids to the verified organization and account. The block stops the app, refuses unknown ids, promotes an existing membership or inserts a missing one, and leaves the app stopped. It runs the id generator from the app image already built during restore, without building or pulling images. It does not change other organizations or remove former owners.
 
 ```bash
 (
@@ -230,7 +251,8 @@ if [ "$ids_exist" != t ]; then
   echo 'Refusing repair: unknown organization or account; no membership changed.' >&2
   exit 1
 fi
-member_id=$(compose run --quiet-build --rm --no-deps --entrypoint node app --input-type=module -e \
+app_image=$(compose config --format json | jq -r '.services.app.image // (.name + "-app")')
+member_id=$(docker run --rm --pull=never --network none --entrypoint node "$app_image" --input-type=module -e \
   "import { generateAuthId } from '/opt/postwhere/auth/apps/auth/src/ids.ts'; console.log(generateAuthId({ model: 'member' }));")
 printf '%s\n' "
 BEGIN;
@@ -298,5 +320,7 @@ Verified:
 Further targeted checks verified digest-pinned PostgreSQL selection, explanatory refusals for changed or unpublished source, configuration differences without aborting, and failure propagation from a container-state query.
 
 A focused restore drill used source revision `0cdc239` and passed 27 checks for the manual ownership repair and withdrawn approvals. It backed up before an ownership transfer, key revocation and approval withdrawal, then restored the stale records. The repaired owner could revoke the key and remove the former owner. Unknown account or organization ids were refused without changes. Repeating a repair kept one membership. An account created after recovery received a missing membership and could perform an owner-only action. Cancelling the withdrawn approval made another approval return 409 and left it with no Worker attempt.
+
+Eight more targeted checks verified id generation from default and custom app images with unbuildable source files, the standalone account lookup, and a failed readiness wait that left the app running and answering Auth requests.
 
 Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Access restrictions were checked with a disposable local proxy, not the production HTTPS gateway. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
