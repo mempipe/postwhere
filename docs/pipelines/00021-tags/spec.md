@@ -6,8 +6,6 @@ The intent has no open questions.
 
 ### D1 — A tag is a name on the content
 
-Proposed: awaiting operator approval.
-
 A tag is a name written on a piece of content, in `content.tags`. Everything made from that content shows its tags: the draft, each channel's publication, the reminders and the records. None of them keeps a copy. One change therefore reaches every channel at once, and it writes no publication, so the copy, the time, the approval and the `revision` stay as they are.
 
 - **No list to manage.** A tag exists while something that a list shows has it. Taking it off the last one removes it from the suggestions, so a misspelt tag goes away once nothing uses it. A cancelled reminder is in no list, so its tags do not count: nobody could take them off. Renaming a tag everywhere, colours and descriptions are left out until someone needs them.
@@ -34,8 +32,6 @@ The migration gives existing records their content in the same way.
 
 ### D3 — One filter on each list, and one request that changes tags
 
-Proposed: awaiting operator approval.
-
 | Request | Effect |
 | --- | --- |
 | `GET …/tags` | The names in use in the organization, in alphabetical order. |
@@ -50,15 +46,11 @@ There are no counts. No list needs them yet.
 
 ### D4 — An agent tags only what it submits
 
-Proposed: awaiting operator approval.
-
 `create_publication` takes `tags`, and a fifth MCP tool, `list_tags`, reads the names in use, so an agent can pick "Tutorial" instead of adding "Tutorials". This extends [00010 D6](../00010-agent-access/spec.md)'s four tools.
 
 An API key gets 403 `forbidden` when it changes the tags of existing content. A member may already rely on them to find their work.
 
 ### D5 — Web tags in the composer and on each card, and filters the organization's page
-
-Proposed: awaiting operator approval.
 
 - **Composer.** "Tags" is below the text, with the organization's tags as suggestions. A tag typed but not added yet counts, so it is not lost. Drafts keep their tags.
 - **Cards.** Each publication, reminder and record shows its tags, and "Change tags" edits them there in any state. Saving changes every card made from the same content, and the form says so.

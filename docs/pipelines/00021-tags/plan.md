@@ -9,7 +9,7 @@ One PR, for #100.
 3. Web: tags in the composer, on the cards and in drafts, and the filter, per D5. Done.
 4. README and product page. Done.
 5. Check each part of the outcome in a browser against `pnpm dev`. Done.
-6. The operator approves D1 and D3 to D5.
+6. The operator approves D1 and D3 to D5. Done.
 
 ## Verification
 
