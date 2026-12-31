@@ -224,6 +224,8 @@ docker compose -p "$project" "${compose_files[@]}" exec -T postgres \
 
 Use the paths from the restore. Set the two ids to the verified organization and account. The block stops the app, refuses unknown ids, promotes an existing membership or inserts a missing one, and leaves the app stopped. It runs the id generator from the app image already built during restore, without building or pulling images. It does not change other organizations or remove former owners.
 
+The image lookup prints Compose's build definition to obtain the image name. It does not run a build.
+
 ```bash
 (
 set -eo pipefail
@@ -251,7 +253,7 @@ if [ "$ids_exist" != t ]; then
   echo 'Refusing repair: unknown organization or account; no membership changed.' >&2
   exit 1
 fi
-app_image=$(compose config --format json | jq -r '.services.app.image // (.name + "-app")')
+app_image=$(compose build --print app | jq -er '.target.app.tags[0]')
 member_id=$(docker run --rm --pull=never --network none --entrypoint node "$app_image" --input-type=module -e \
   "import { generateAuthId } from '/opt/postwhere/auth/apps/auth/src/ids.ts'; console.log(generateAuthId({ model: 'member' }));")
 printf '%s\n' "
@@ -295,7 +297,24 @@ curl -fsS "$probe_url/v1/openapi.json" > /dev/null
 )
 ```
 
-Sign in with the original account. Check organizations, drafts, tags, schedules, recorded posts, history and channel status. Check scheduler status and overdue work. A healthy container alone does not prove the data or channel access survived.
+If any command in Start and check fails, the app and Worker may still be running. Keep access restricted and stop the app while investigating. This complete block uses the saved deployment settings and leaves the infrastructure available for inspection:
+
+```bash
+(
+set -eo pipefail
+backup_dir=/absolute/path/to/backup
+restore_dir="$HOME/postwhere"
+cd "$restore_dir"
+project=$(cat "$backup_dir/project")
+compose_files=(-f infra/standalone/compose.yaml)
+while IFS= read -r file; do
+  if [ -n "$file" ]; then compose_files+=(-f "$file"); fi
+done < "$backup_dir/overrides"
+docker compose -p "$project" "${compose_files[@]}" stop -t 60 app
+)
+```
+
+After fixing a startup failure, rerun Start and check. Once it succeeds, sign in with the original account. Check organizations, drafts, tags, schedules, recorded posts, history and channel status. Check scheduler status and overdue work. A healthy container alone does not prove the data or channel access survived.
 
 Future backups use this Git checkout and the original project name and override files. There is no restore-specific image configuration to retain. Changing settings, logs and removal use the usual standalone commands, with the same custom arguments you used before recovery. When intentionally upgrading, switch from the detached saved revision to the branch or release you want before rebuilding.
 
@@ -321,6 +340,6 @@ Further targeted checks verified digest-pinned PostgreSQL selection, explanatory
 
 A focused restore drill used source revision `0cdc239` and passed 27 checks for the manual ownership repair and withdrawn approvals. It backed up before an ownership transfer, key revocation and approval withdrawal, then restored the stale records. The repaired owner could revoke the key and remove the former owner. Unknown account or organization ids were refused without changes. Repeating a repair kept one membership. An account created after recovery received a missing membership and could perform an owner-only action. Cancelling the withdrawn approval made another approval return 409 and left it with no Worker attempt.
 
-Eight more targeted checks verified id generation from default and custom app images with unbuildable source files, the standalone account lookup, and a failed readiness wait that left the app running and answering Auth requests.
+Targeted checks also verified id generation from default, custom and compatibility-mode app images with unbuildable source files. The standalone account lookup worked. A failed readiness wait left the app running and answering Auth requests; the recovery stop block then stopped the app while keeping PostgreSQL available.
 
 Not verified: live-provider acceptance, a provider call interrupted in flight, reconciliation against real native accounts, a move between two hosts, external infrastructure, another CPU architecture, a fully cold build, or a large installation. Access restrictions were checked with a disposable local proxy, not the production HTTPS gateway. Sign-in and recovery actions were exercised through HTTP; no browser interaction was tested.
