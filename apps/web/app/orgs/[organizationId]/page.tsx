@@ -100,21 +100,11 @@ export default function OrganizationPage() {
 
   return (
     <Shell>
-      <header className="page-heading">
-        <div>
-          <p className="eyebrow">Organization</p>
-          <h1>{organization.name}</h1>
-        </div>
-        <nav className="section-nav" aria-label="Organization sections">
-          <a href="#publications">Publications</a>
-          <a href="#channels">Channels</a>
-          <a href="#members">Members</a>
-          {isOwner(me.role) && <a href="#api-keys">API keys</a>}
-        </nav>
-      </header>
       <Publishing
         key={`${organization.id} ${userId}`}
         organizationId={organization.id}
+        name={organization.name}
+        owner={isOwner(me.role)}
         members={organization.members}
         canManage={manages(me.role)}
       />
@@ -134,11 +124,15 @@ export default function OrganizationPage() {
 // One list for the three cards, so the composer offers a channel as soon as it is
 // connected. Publications loads it with every refresh, the first included.
 function Publishing({
+  name,
+  owner,
   organizationId,
   members,
   canManage,
 }: {
   organizationId: string;
+  name: string;
+  owner: boolean;
   members: Member[];
   canManage: boolean;
 }) {
@@ -161,6 +155,8 @@ function Publishing({
   return (
     <>
       <Publications
+        name={name}
+        owner={owner}
         organizationId={organizationId}
         members={members}
         list={list}

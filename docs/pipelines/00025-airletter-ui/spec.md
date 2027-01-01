@@ -14,15 +14,19 @@ The operator selected the identity in [DESIGN.md](../../../DESIGN.md). Use the s
 
 The existing system appearance setting chooses the treatment. No new account preference or theme store is needed.
 
-### D3 — Share the visual system through the existing shell and stylesheet
+### D3 — Adapt the Publishing desk demo to existing work
 
 Proposed: awaiting operator approval.
 
-Use Web's existing Shell and global CSS for the common layout, typography, controls, lists, notices and states. Keep the familiar screen content and apply the same treatment to organization, publishing, sign-in and recovery screens. Add no component library or remote font dependency for this visual refactor.
+The operator chose the Publishing desk demo as the UI reference. Use the December 28 desktop and phone layouts, including the midnight header, pale wordmark, date and time zone, compact navigation, cards and schedule rows. The header stays dark in both appearances. System appearance sets the rest of the page. Use Web's existing shell, stylesheet and system fonts.
 
-The shell provides clear navigation and keyboard access. Forms and lists reflow on phones without hiding actions or outcome details.
+- Organizations and My view keep their own routes. The account menu holds the signed-in email and Sign out. The organization list shows slugs. Full IDs remain on organization pages.
+- An organization's page shows drafts and the schedule first. Same-page links reach channel and member settings. The API keys link is for owners.
+- Drafts and organizations use decorative covers. They repeat by position and carry no information about the content. No artwork is attached to a post.
+- “Post here” opens the existing composer in place. Profile and channel choices sit next to the text, tags and timing on desktop and above them on phones. Going back leaves the form mounted. An unanswered submission keeps the form locked and its recovery controls visible.
+- Schedule rows show time, post text, destination and status. Expand one for the full destination, time with zone, details and actions. My view keeps its waiting and finished groups. Filtering by organization and profile uses the same rules as before.
 
-The organization's publishing section comes before channel and member administration. Same-page links reach the existing sections without adding routes, requests or navigation state. Section targets are focusable for keyboard users.
+The demo also shows future workflows. This unit uses the existing drafts, organizations and schedule. It adds no demo data or new publishing step.
 
 ### D4 — Serve the static artwork from one canonical directory
 

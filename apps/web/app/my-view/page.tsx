@@ -16,7 +16,7 @@ import {
 } from "../publishing";
 import { ReminderItem } from "../reminders";
 import { SignIn } from "../sign-in";
-import { ErrorText, Shell, useAnsweredSession } from "../ui";
+import { Dateline, Initials, Icon, ErrorText, Shell, useAnsweredSession } from "../ui";
 import {
   answered,
   byProgress,
@@ -160,18 +160,16 @@ function MyView() {
   }
 
   return (
-    <section className="card">
-      <div className="heading">
-        <h1>My view</h1>
+    <section className="schedule">
+      <header className="page-heading">
+        <div>
+          <Dateline />
+          <h1>My view</h1>
+        </div>
         <button className="ghost" onClick={refresh}>
-          Refresh
+          <Icon name="history" /> Refresh
         </button>
-      </div>
-      <p className="muted">
-        What is planned in every organization you belong to. Once a post published by hand is
-        recorded, it is only on the organization&apos;s own page. Times are in your browser&apos;s
-        time zone.
-      </p>
+      </header>
       {warning && (
         <div className="notice" role="alert">
           <p>{warning}</p>
@@ -195,39 +193,39 @@ function MyView() {
       ) : (
         <>
           {parts.length > 1 && (
-            <label>
-              Organization
-              <select
-                value={chosen?.organization.id ?? ""}
-                onChange={(event) => {
-                  setOrganizationId(event.target.value);
-                  setProfileId("");
-                }}
-              >
-                <option value="">All organizations</option>
-                {parts.map(({ organization }) => (
-                  <option key={organization.id} value={organization.id}>
-                    {organization.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="filters" role="group" aria-label="Organization">
+              {[
+                { id: "", name: "All organizations" },
+                ...parts.map((part) => part.organization),
+              ].map(({ id, name }) => (
+                <button
+                  key={id}
+                  aria-pressed={(chosen?.organization.id ?? "") === id}
+                  onClick={() => {
+                    setOrganizationId(id);
+                    setProfileId("");
+                  }}
+                >
+                  {id && <Initials name={name} />}
+                  {name}
+                </button>
+              ))}
+            </div>
           )}
           {chosen?.schedule && chosen.schedule.list.profiles.length > 0 && (
-            <label>
-              Profile
-              <select
-                value={profile?.id ?? ""}
-                onChange={(event) => setProfileId(event.target.value)}
-              >
-                <option value="">All channels</option>
-                {chosen.schedule.list.profiles.map(({ id, name }) => (
-                  <option key={id} value={id}>
+            <div className="filters" role="group" aria-label="Profile">
+              {[{ id: "", name: "All channels" }, ...chosen.schedule.list.profiles].map(
+                ({ id, name }) => (
+                  <button
+                    key={id}
+                    aria-pressed={(profile?.id ?? "") === id}
+                    onClick={() => setProfileId(id)}
+                  >
                     {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                  </button>
+                ),
+              )}
+            </div>
           )}
           {profile && reminders.length > 0 && (
             <p className="muted">
@@ -239,15 +237,15 @@ function MyView() {
           </p>
           {loading.length > 0 && <p className="muted">Loading {names(loading)}…</p>}
           {/* One list, so a card keeps its open form when it moves between the two parts. */}
-          <ul className="list">
+          <ul className="timeline">
             {[
               <li key="unfinished" className="part">
-                <h3>Waiting</h3>
+                <h2>Waiting</h2>
                 {complete && !unfinished.length && <p className="muted">Nothing is waiting.</p>}
               </li>,
               ...unfinished.map(item),
               <li key="finished" className="part">
-                <h3>Finished</h3>
+                <h2>Finished</h2>
                 {from && (
                   <p className="muted">
                     {complete && !finished.length ? "Nothing planned" : "Planned"} since{" "}
@@ -269,6 +267,10 @@ function MyView() {
           </button>
         </>
       )}
+      <p className="muted footnote">
+        Times are in your browser’s time zone. Posts recorded by hand appear on the organization’s
+        page.
+      </p>
     </section>
   );
 }

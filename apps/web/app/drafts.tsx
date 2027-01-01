@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { accountOf, type ChannelList } from "./channels";
 import { describeDraft, type SavedDraft } from "./publishing";
+import { Icon } from "./ui";
 import { TagNames } from "./tags";
 import type { WholeList } from "./whole-list";
 
@@ -38,58 +39,64 @@ export function DraftList({
 
   return (
     <section className="drafts" aria-labelledby="drafts">
-      <h3 id="drafts">Drafts</h3>
       {problem && (
         <p className="error" role="alert">
           {problem}
         </p>
       )}
       {loaded?.length ? (
-        <ul className="list">
+        <ul className="tiles">
           {(every ? loaded : loaded.slice(0, SHOWN)).map((draft) => (
-            <li key={draft.content_id} className="publication">
-              <p className="body clamped">{draft.body}</p>
-              <p className="muted">
-                {describeDraft(
-                  draft,
-                  list.channels
-                    .filter(({ id }) =>
-                      draft.channels.some(({ channel_id, chosen }) => chosen && channel_id === id),
-                    )
-                    .map(accountOf),
+            <li key={draft.content_id} className="tile card publication">
+              <div className="cover" aria-hidden="true" />
+              <div className="tile-info">
+                <TagNames tags={draft.tags} />
+                <p className="body clamped">{draft.body}</p>
+                <p className="muted">
+                  {describeDraft(
+                    draft,
+                    list.channels
+                      .filter(({ id }) =>
+                        draft.channels.some(
+                          ({ channel_id, chosen }) => chosen && channel_id === id,
+                        ),
+                      )
+                      .map(accountOf),
+                  )}
+                </p>
+                {draft.content_id === openId ? (
+                  <p className="muted">Current draft.</p>
+                ) : asking === draft.content_id && unsaved ? (
+                  <div className="row">
+                    <span>Your current text is not saved. Replace it with this draft?</span>
+                    <button className="ghost" onClick={() => open(draft)} disabled={busy}>
+                      Yes, replace it
+                    </button>
+                    <button className="ghost" onClick={() => setAsking(null)} disabled={busy}>
+                      Keep writing
+                    </button>
+                  </div>
+                ) : (
+                  <div className="row">
+                    <button
+                      className="ghost"
+                      onClick={() => (unsaved ? setAsking(draft.content_id) : open(draft))}
+                      disabled={busy}
+                    >
+                      Open <Icon name="right" />
+                    </button>
+                  </div>
                 )}
-              </p>
-              <TagNames tags={draft.tags} />
-              {draft.content_id === openId ? (
-                <p className="muted">Open in the form above.</p>
-              ) : asking === draft.content_id && unsaved ? (
-                <div className="row">
-                  <span>What you are writing above is not saved. Replace it with this draft?</span>
-                  <button className="ghost" onClick={() => open(draft)} disabled={busy}>
-                    Yes, replace it
-                  </button>
-                  <button className="ghost" onClick={() => setAsking(null)} disabled={busy}>
-                    Keep writing
-                  </button>
-                </div>
-              ) : (
-                <div className="row">
-                  <button
-                    className="ghost"
-                    onClick={() => (unsaved ? setAsking(draft.content_id) : open(draft))}
-                    disabled={busy}
-                  >
-                    Open
-                  </button>
-                </div>
-              )}
+              </div>
             </li>
           ))}
         </ul>
       ) : (
         loaded && (
           <p className="muted">
-            {tag ? `No draft is tagged “${tag}”.` : "No drafts. Save one above to finish it later."}
+            {tag
+              ? `No draft is tagged “${tag}”.`
+              : "No drafts yet. Choose “Post here” to start writing."}
           </p>
         )
       )}

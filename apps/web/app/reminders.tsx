@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { useState } from "react";
 
+import { ScheduleRow } from "./schedule-row";
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { ErrorLine, FixForm, TimeField } from "./forms";
 import {
-  formatTime,
   isDue,
   localTime,
   placeName,
@@ -99,22 +98,16 @@ export function ReminderItem({
   }
 
   return (
-    <li className="publication">
-      <div className="head">
-        <span className={`state ${due ? "unknown" : "reported"}`}>
-          {due ? "Due: publish by hand" : "Publish by hand"}
-        </span>
-        <span className="muted">
-          {formatTime(reminder.planned_at)} · {placeName(reminder)}
-          {organizationName && (
-            <>
-              {" · "}
-              <Link href={`/orgs/${organizationId}`}>{organizationName}</Link>
-            </>
-          )}
-        </span>
-      </div>
-      <p className="body">{reminder.body}</p>
+    <ScheduleRow
+      at={reminder.planned_at}
+      body={reminder.body}
+      network={reminder.network}
+      account={placeName(reminder)}
+      organizationName={organizationName}
+      organizationId={organizationId}
+      status={due ? "Due: publish by hand" : "Publish by hand"}
+      tone={due ? "unknown" : "reported"}
+    >
       <ContentTags {...{ organizationId, known, onTagged }} item={reminder} />
       {open !== "record" && (
         <p className="muted">
@@ -196,7 +189,7 @@ export function ReminderItem({
         {copied}
       </p>
       <ErrorLine problem={problem} />
-    </li>
+    </ScheduleRow>
   );
 }
 

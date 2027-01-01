@@ -7,9 +7,67 @@ import { useEffect, useState, type ReactNode } from "react";
 import { decodeClaims } from "./api";
 import { useAuth } from "./auth-client";
 
+const paths = {
+  grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+  calendar: "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4",
+  plus: "M5 12h14 M12 5v14",
+  right: "M4 12h16 M13 5l7 7-7 7",
+  back: "M20 12H4 M11 5l-7 7 7 7",
+  down: "M6 9l6 6 6-6",
+  next: "M9 6l6 6-6 6",
+  check: "M4 12l5 5L20 6",
+  write: "M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4",
+  history: "M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l3 2",
+};
+
+export function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="17"
+      height="17"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+export function Initials({ name }: { name: string }) {
+  const words = name.trim().split(/\s+/);
+  return (
+    <span className="initials" aria-hidden="true">
+      {words
+        .slice(0, 2)
+        .map((word) => Array.from(word)[0])
+        .join("")
+        .toUpperCase()}
+    </span>
+  );
+}
+
+export function Dateline() {
+  const now = new Date();
+  const date = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const zone = new Intl.DateTimeFormat("en-GB", { timeZoneName: "shortOffset" })
+    .formatToParts(now)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return (
+    <p className="eyebrow">
+      {date} · {zone?.replace("GMT", "UTC")}
+    </p>
+  );
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const { client } = useAuth();
   const session = client.useSession();
+  const user = session.data?.user;
   const pathname = usePathname();
   return (
     <div className="app-shell">
@@ -19,12 +77,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <div className="topbar-inner">
           <Link href="/" className="brand" aria-label="Postwhere home">
-            <picture>
-              <source srcSet="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
-              <img src="/brand/wordmark.svg" width={405} height={100} alt="" />
-            </picture>
+            <img src="/brand/wordmark-dark.svg" width={405} height={100} alt="" />
           </Link>
-          {session.data && (
+          {user && (
             <>
               <nav className="main-nav" aria-label="Main navigation">
                 <Link
@@ -33,20 +88,29 @@ export function Shell({ children }: { children: ReactNode }) {
                     pathname === "/" || pathname.startsWith("/orgs/") ? "page" : undefined
                   }
                 >
+                  <Icon name="grid" />
                   Organizations
                 </Link>
                 <Link href="/my-view" aria-current={pathname === "/my-view" ? "page" : undefined}>
+                  <Icon name="calendar" />
                   My view
                 </Link>
               </nav>
               <div className="account">
-                <span className="account-avatar" aria-hidden="true">
-                  {session.data.user.email.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="account-email">{session.data.user.email}</span>
-                <button className="ghost" onClick={() => client.signOut()}>
-                  Sign out
+                <button popoverTarget="account-menu" aria-label="Account">
+                  <Initials name={user.name || user.email} />
+                  <span>{user.name?.split(" ")[0] || user.email}</span>
+                  <Icon name="down" />
                 </button>
+                <div popover="auto" id="account-menu" className="card">
+                  <p>
+                    <strong>{user.name}</strong>
+                  </p>
+                  <p className="muted">{user.email}</p>
+                  <button className="ghost" onClick={() => client.signOut()}>
+                    Sign out
+                  </button>
+                </div>
               </div>
             </>
           )}

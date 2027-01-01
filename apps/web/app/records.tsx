@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 
+import { ScheduleRow } from "./schedule-row";
 import { answer } from "./api";
 import { useApi } from "./api-client";
 import {
@@ -74,7 +75,7 @@ export function RecordPost({
 
   if (!open) {
     return (
-      <div className="row tight record">
+      <div className="row spread tight record">
         <button
           className="ghost"
           onClick={() => {
@@ -85,7 +86,8 @@ export function RecordPost({
           Record a post
         </button>
         <span className="muted" role="status">
-          {done ?? "Published something yourself? Record it, so nobody posts it again."}
+          {done ??
+            `Latest first · ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}`}
         </span>
       </div>
     );
@@ -287,14 +289,14 @@ export function RecordItem({
   }
 
   return (
-    <li className="publication">
-      <div className="head">
-        <span className="state reported">Reported by hand</span>
-        <span className="muted">
-          {formatTime(record.published_at)} · {record.account} on {record.network}
-        </span>
-      </div>
-      <p className="body">{record.body}</p>
+    <ScheduleRow
+      at={record.published_at}
+      body={record.body}
+      network={record.network}
+      account={`${record.account} on ${record.network}`}
+      status="Reported by hand"
+      tone="reported"
+    >
       <ContentTags {...{ organizationId, known, onTagged }} item={record} />
       <p className="muted">
         {reporter ?? "Someone not listed under Members"} reported this post. Postwhere did not
@@ -327,6 +329,6 @@ export function RecordItem({
           {problem}
         </p>
       )}
-    </li>
+    </ScheduleRow>
   );
 }

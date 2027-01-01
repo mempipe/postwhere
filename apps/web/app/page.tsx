@@ -5,7 +5,16 @@ import { useState, type FormEvent } from "react";
 
 import { useAuth } from "./auth-client";
 import { SignIn } from "./sign-in";
-import { Claims, ErrorText, Shell, useAction, useAnsweredSession } from "./ui";
+import {
+  Dateline,
+  Initials,
+  Icon,
+  Claims,
+  ErrorText,
+  Shell,
+  useAction,
+  useAnsweredSession,
+} from "./ui";
 
 export default function Home() {
   const { session, answered } = useAnsweredSession();
@@ -49,58 +58,90 @@ function Dashboard() {
 
   return (
     <>
-      <section className="card">
-        <h1>Organizations</h1>
-        <p className="muted">
-          Each organization keeps its own records. Use one for yourself and another for a company.
-        </p>
-        {organizations.isPending ? (
-          <p className="muted">Loading…</p>
-        ) : organizations.data?.length ? (
-          <ul className="list">
-            {organizations.data.map((organization) => (
-              <li key={organization.id}>
-                <Link href={`/orgs/${organization.id}`}>{organization.name}</Link>
-                <code>{organization.id}</code>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>You have no organizations yet.</p>
-        )}
-        <form onSubmit={create} className="row">
-          <label className="grow">
-            Name
-            <input
-              placeholder="Name"
-              value={name}
-              required
-              onChange={(event) => {
-                setName(event.target.value);
-                if (!slugEdited) setSlug(slugify(event.target.value));
-              }}
-            />
-          </label>
-          <label className="grow">
-            Slug
-            <input
-              placeholder="slug"
-              value={slug}
-              required
-              pattern="[a-z0-9-]+"
-              onChange={(event) => {
-                setSlug(event.target.value);
-                setSlugEdited(true);
-              }}
-            />
-          </label>
-          <button type="submit" disabled={pending}>
-            Create
-          </button>
-        </form>
-        <ErrorText error={error} />
-      </section>
-      <SessionToken />
+      <header className="page-heading">
+        <div>
+          <Dateline />
+          <h1>Organizations</h1>
+        </div>
+        <a className="primary new-org" href="#new-organization">
+          <Icon name="plus" />
+          Create organization
+        </a>
+      </header>
+      {organizations.isPending ? (
+        <p className="muted">Loading…</p>
+      ) : organizations.data?.length ? (
+        <ul className="tiles">
+          {organizations.data.map((organization) => (
+            <li key={organization.id}>
+              <Link
+                className="tile card"
+                href={`/orgs/${organization.id}`}
+                aria-label={organization.name}
+              >
+                <div aria-hidden="true" className="cover" />
+                <div className="tile-info">
+                  <div className="identity">
+                    <Initials name={organization.name} />
+                    <h2>{organization.name}</h2>
+                  </div>
+                  <span className="muted">{organization.slug}</span>
+                  <span className="tile-action">
+                    Open organization <Icon name="right" />
+                  </span>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>You have no organizations yet.</p>
+      )}
+      <div className="heading">
+        <h2>Manage access</h2>
+        <Link href="/my-view">
+          My view <Icon name="right" />
+        </Link>
+      </div>
+      <div className="management">
+        <section className="card">
+          <h3>Create an organization</h3>
+          <p className="muted">
+            Each organization keeps its own records. Use one for yourself and another for a company.
+          </p>
+          <form onSubmit={create} className="row">
+            <label className="grow">
+              Name
+              <input
+                id="new-organization"
+                value={name}
+                required
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (!slugEdited) setSlug(slugify(event.target.value));
+                }}
+              />
+            </label>
+            <label className="grow">
+              Slug
+              <input
+                value={slug}
+                required
+                pattern="[a-z0-9-]+"
+                onChange={(event) => {
+                  setSlug(event.target.value);
+                  setSlugEdited(true);
+                }}
+              />
+            </label>
+            <button type="submit" disabled={pending}>
+              Create
+            </button>
+          </form>
+          <ErrorText error={error} />
+        </section>
+        <SessionToken />
+      </div>
     </>
   );
 }
@@ -120,7 +161,7 @@ function SessionToken() {
 
   return (
     <section className="card">
-      <h2>Access token</h2>
+      <h3>Access token</h3>
       <p className="muted">
         Every client calls the API with the same kind of token. Yours carries only your user id and
         expires within 15 minutes.

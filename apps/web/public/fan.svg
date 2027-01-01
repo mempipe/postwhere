@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 160">
+  <defs>
+    <g id="pair" stroke="#402014" stroke-linejoin="round">
+      <path fill="#ff804d" d="M0 0 -38 -89 Q-41 -98 -32 -98 H-10 Q-4 -98 -3 -92 L10 -12Z"/>
+      <path fill="#fff1d7" transform="rotate(15)" d="M0 0 -38 -89 Q-41 -98 -32 -98 H-10 Q-4 -98 -3 -92 L10 -12Z"/>
+    </g>
+    <g id="quarter">
+      <use href="#pair"/><use href="#pair" transform="rotate(30)"/><use href="#pair" transform="rotate(60)"/>
+    </g>
+  </defs>
+  <g transform="translate(237 80)">
+    <use href="#quarter"/><use href="#quarter" transform="rotate(90)"/><use href="#quarter" transform="rotate(180)"/><use href="#quarter" transform="rotate(270)"/>
+    <circle r="16" fill="#402014"/>
+  </g>
+</svg>

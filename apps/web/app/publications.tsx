@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { Dateline, Icon, Initials } from "./ui";
+import { Network, ScheduleRow } from "./schedule-row";
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
@@ -104,12 +106,16 @@ function cannotPublish(channel: Channel) {
 }
 
 export function Publications({
+  name,
+  owner,
   organizationId,
   members,
   list,
   reloadChannels,
 }: {
   organizationId: string;
+  name: string;
+  owner: boolean;
   members: Member[];
   list: ChannelList | null;
   reloadChannels: () => Promise<void>;
@@ -281,16 +287,36 @@ export function Publications({
   ]).filter(({ tags }) => !tag || tags.includes(tag));
   const loading =
     ((!publications || loadedTag !== tag) && !problem) || records.loading || reminders.loading;
+  const [writing, setWriting] = useState(false);
+  const postButton = useRef<HTMLButtonElement>(null);
   const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
 
   return (
-    <section className="card" id="publications" tabIndex={-1}>
-      <div className="heading">
-        <h2>Publications</h2>
-        <button className="ghost" onClick={refreshAll}>
-          Refresh
+    <section id="publications" tabIndex={-1}>
+      <header hidden={writing} className="page-heading">
+        <div>
+          <Dateline />
+          <h1>{name}</h1>
+        </div>
+        <button
+          className="primary"
+          ref={postButton}
+          disabled={!list}
+          onClick={() => setWriting(true)}
+        >
+          <Icon name="plus" />
+          Post here
         </button>
-      </div>
+      </header>
+      <nav hidden={writing} className="filters" aria-label="Organization sections">
+        <a href="#publications">
+          <Icon name="grid" />
+          Publications
+        </a>
+        <a href="#channels">Channels</a>
+        <a href="#members">Members</a>
+        {owner && <a href="#api-keys">API keys</a>}
+      </nav>
       {warning && (
         <div className="notice" role="alert">
           <p>{warning}</p>
@@ -299,6 +325,13 @@ export function Publications({
       {/* Kept mounted when no channel can publish, so writing and an unconfirmed submission survive a refresh. */}
       {list && (
         <Compose
+          writing={writing}
+          name={name}
+          show={() => setWriting(true)}
+          back={() => {
+            setWriting(false);
+            requestAnimationFrame(() => postButton.current?.focus());
+          }}
           organizationId={organizationId}
           list={list}
           drafts={drafts}
@@ -320,13 +353,18 @@ export function Publications({
           refresh={refreshHistory}
         />
       )}
-      <h3>Chronological list</h3>
-      <p className="muted">
-        Latest time first. Times are in your browser's time zone.{" "}
-        <a href={`/orgs/${organizationId}/activity`} target="_blank" rel="noreferrer">
-          See who did what
-        </a>
-      </p>
+      <div className="heading section-heading">
+        <h2>Schedule</h2>
+        <div className="tools">
+          <a href={`/orgs/${organizationId}/activity`} target="_blank" rel="noreferrer">
+            <Icon name="history" /> Activity
+          </a>
+          <button className="link" onClick={refreshAll}>
+            Refresh
+          </button>
+        </div>
+      </div>
+
       <RecordPost
         organizationId={organizationId}
         records={records}
@@ -349,7 +387,7 @@ export function Publications({
       <ErrorLine problem={reminders.problem} />
       {loading && <p className="muted">Loading. This list is not complete yet.</p>}
       {entries.length ? (
-        <ul className="list">
+        <ul className="timeline">
           {entries.map((entry) =>
             "published_at" in entry ? (
               <RecordItem
@@ -417,6 +455,10 @@ const BLANK: Draft = {
 };
 
 function Compose({
+  writing,
+  name,
+  show,
+  back,
   organizationId,
   list: latest,
   drafts,
@@ -428,6 +470,10 @@ function Compose({
   refresh,
 }: {
   organizationId: string;
+  writing: boolean;
+  name: string;
+  show: () => void;
+  back: () => void;
   list: ChannelList;
   drafts: WholeList<SavedDraft>;
   known: string[];
@@ -449,6 +495,12 @@ function Compose({
   const profile = list.profiles.find(({ id }) => id === profileId);
   const [draft, setDraft] = useState<Draft>(BLANK);
   const text = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (writing) {
+      text.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }, [writing]);
   // The saved draft being written, as it was opened or last saved.
   const [opened, setOpened] = useState<SavedDraft | null>(null);
   // API refused the open draft, because somebody saved, published or planned it since.
@@ -492,6 +544,7 @@ function Compose({
     setStopped(false);
     // A chosen profile would mark the draft's other channels as outside it.
     setProfileId("");
+    if (saved) show();
     text.current?.focus();
   }
 
@@ -623,7 +676,14 @@ function Compose({
 
   return (
     <>
-      <form onSubmit={submit} className="compose stack">
+      <form hidden={!writing} onSubmit={submit} className="compose stack">
+        <div className="editor-heading">
+          <button type="button" className="link" onClick={back} disabled={busy}>
+            <Icon name="back" />
+            Back to schedule
+          </button>
+          <h1>Post here</h1>
+        </div>
         {opened && (
           <div className="row spread tight">
             {closing && unsaved ? (
@@ -656,110 +716,124 @@ function Compose({
             )}
           </div>
         )}
-        {list.profiles.length > 0 && (
-          <label>
-            Profile
-            <select
-              value={profile?.id ?? ""}
-              disabled={submitted !== null}
-              onChange={(event) => {
-                const id = event.target.value;
-                const chosen = list.profiles.find((profile) => profile.id === id);
-                const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
-                const picked = draft.picked?.filter((id) => inside.includes(id));
-                setProfileId(id);
-                // With nothing written, a profile's only channel stands picked again.
-                change({ picked: picked?.length || draft.body ? picked : null });
-              }}
-            >
-              <option value="">All channels</option>
-              {list.profiles.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!usable.length && (
-          <p className="muted">
-            {profile
-              ? `No channel in ${profile.name} can publish.`
-              : "Connect a Mastodon or Threads account in Channels to publish. You can already write, save a draft, and plan a post to publish by hand."}
-          </p>
-        )}
-        <fieldset disabled={submitted !== null} className="stack">
-          <label>
-            Text
-            <textarea
-              ref={text}
-              value={draft.body}
-              required
-              rows={4}
-              onChange={(event) =>
-                change({
-                  body: event.target.value,
-                  // The text now belongs to the channel shown, even if nobody picked it.
-                  picked,
-                })
-              }
-            />
-          </label>
-          <TagFields value={draft.tags} known={known} onChange={(tags) => change({ tags })} />
-          <fieldset className="stack tight">
-            <legend>Channels</legend>
-            {!shown.length ? (
-              <span className="value">None can publish</span>
-            ) : (
-              shown.map((channel) => (
-                <label key={channel.id} className="value">
+        <div className="split">
+          <div className="card stack">
+            <fieldset className="stack tight profiles" disabled={submitted !== null}>
+              <legend>Publishing profile</legend>
+              {[{ id: "", name }, ...list.profiles].map(({ id, name: label }) => (
+                <label className="option" key={id}>
+                  <Initials name={label} />
+                  <span>
+                    {label}
+                    {!id && <small>All channels</small>}
+                  </span>
                   <input
-                    type="checkbox"
-                    checked={picked.includes(channel.id)}
-                    onChange={(event) =>
-                      change({
-                        picked: event.target.checked
-                          ? [...picked, channel.id]
-                          : picked.filter((id) => id !== channel.id),
-                      })
-                    }
+                    type="radio"
+                    name="profile"
+                    checked={id === (profile?.id ?? "")}
+                    onChange={() => {
+                      const chosen = list.profiles.find((item) => item.id === id);
+                      const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
+                      const picked = draft.picked?.filter((id) => inside.includes(id));
+                      setProfileId(id);
+                      // With nothing written, a profile's only channel stands picked again.
+                      change({ picked: picked?.length || draft.body ? picked : null });
+                    }}
                   />
-                  {accountOf(channel)}
-                  {!usable.includes(channel) && (
-                    <span className="error">
-                      {" "}
-                      {channel.status === "active"
-                        ? `No longer in ${profile?.name}.`
-                        : STATUS[channel.status]}
-                    </span>
-                  )}
+                  <Icon name="check" />
                 </label>
-              ))
-            )}
-            {targets.length < shown.length && shown.length > 1 && (
-              <div>
-                <button
-                  type="button"
-                  className="ghost"
-                  onClick={() => change({ picked: shown.map(({ id }) => id) })}
-                >
-                  Choose all {shown.length}
-                </button>
-              </div>
-            )}
-            {blocked.map((channel) => (
-              <p key={channel.id} className="channel error">
-                {accountOf(channel)}: {STATUS[channel.status]}
+              ))}
+            </fieldset>
+            {!usable.length && (
+              <p className="muted">
+                {profile
+                  ? `No channel in ${profile.name} can publish.`
+                  : "Connect a Mastodon or Threads account in Channels to publish. You can already write, save a draft, and plan a post to publish by hand."}
               </p>
-            ))}
-            <PlaceFields draft={draft} onChange={change} />
+            )}
+            <fieldset disabled={submitted !== null} className="stack">
+              <fieldset className="stack tight">
+                <legend>Channels</legend>
+                {!shown.length ? (
+                  <span className="value">None can publish</span>
+                ) : (
+                  shown.map((channel) => (
+                    <label key={channel.id} className="option">
+                      <Network name={PROVIDER[channel.provider]} />
+                      <input
+                        type="checkbox"
+                        checked={picked.includes(channel.id)}
+                        onChange={(event) =>
+                          change({
+                            picked: event.target.checked
+                              ? [...picked, channel.id]
+                              : picked.filter((id) => id !== channel.id),
+                          })
+                        }
+                      />
+                      <span>
+                        {PROVIDER[channel.provider]}
+                        <small>{channel.handle ?? "the account"}</small>
+                      </span>
+                      {!usable.includes(channel) && (
+                        <span className="error">
+                          {" "}
+                          {channel.status === "active"
+                            ? `No longer in ${profile?.name}.`
+                            : STATUS[channel.status]}
+                        </span>
+                      )}
+                    </label>
+                  ))
+                )}
+                {targets.length < shown.length && shown.length > 1 && (
+                  <div>
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => change({ picked: shown.map(({ id }) => id) })}
+                    >
+                      Choose all {shown.length}
+                    </button>
+                  </div>
+                )}
+                {blocked.map((channel) => (
+                  <p key={channel.id} className="channel error">
+                    {accountOf(channel)}: {STATUS[channel.status]}
+                  </p>
+                ))}
+                <PlaceFields draft={draft} onChange={change} />
+              </fieldset>
+            </fieldset>
+          </div>
+          <fieldset className="card stack" disabled={submitted !== null}>
+            <label>
+              Post text
+              <textarea
+                ref={text}
+                value={draft.body}
+                required
+                rows={7}
+                placeholder="What would you like to share?"
+                onChange={(event) =>
+                  change({
+                    body: event.target.value,
+                    // The text now belongs to the channel shown, even if nobody picked it.
+                    picked,
+                  })
+                }
+              />
+            </label>
+            <TagFields value={draft.tags} known={known} onChange={(tags) => change({ tags })} />
+            <TimingFields
+              timing={draft.timing}
+              now={now}
+              byHand={!targets.length && places.length > 0}
+              onChange={(timing) => change({ timing })}
+            />
           </fieldset>
-          <TimingFields
-            timing={draft.timing}
-            now={now}
-            byHand={!targets.length && places.length > 0}
-            onChange={(timing) => change({ timing })}
-          />
+        </div>
+        <fieldset className="stack" disabled={submitted !== null}>
           {(targets.length + places.length > 1 ||
             [...targets, ...places].some(
               ({ id }) => id in draft.bodies || id in draft.timings,
@@ -791,15 +865,15 @@ function Compose({
               </ul>
             </fieldset>
           )}
-          <div className="row tight">
+          <div className="row tight composer-actions">
+            <button type="button" className="ghost" onClick={save} disabled={stopped}>
+              Save draft
+            </button>
             <button
               type="submit"
               disabled={stuck || saving || stopped || !(usable.length || places.length)}
             >
               {submitLabel(draft, targets, places)}
-            </button>
-            <button type="button" className="ghost" onClick={save} disabled={stopped}>
-              Save draft
             </button>
           </div>
           {stuck && (usable.length > 0 || places.length > 0) && (
@@ -865,7 +939,15 @@ function Compose({
           </p>
         )}
       </form>
-      {filter}
+      <div className="heading section-heading">
+        <h2 id="drafts">Drafts</h2>
+        {!writing && (opened || unsaved) && (
+          <button className="link" type="button" onClick={show}>
+            Continue writing <Icon name="right" />
+          </button>
+        )}
+        {filter}
+      </div>
       <DraftList
         drafts={drafts}
         tag={tag}
@@ -922,7 +1004,8 @@ function PlaceFields({
 
   return (
     <>
-      <label className="value">
+      <label className="option">
+        <Icon name="write" />
         <input
           type="checkbox"
           checked={byHand}
@@ -933,7 +1016,9 @@ function PlaceFields({
             })
           }
         />
-        By hand, somewhere Postwhere does not publish
+        <span>
+          By hand<small>Manual reminder</small>
+        </span>
       </label>
       {byHand && (
         <div className="stack places">
@@ -1200,21 +1285,16 @@ export function PublicationItem({
   };
 
   return (
-    <li className="publication">
-      <div className="head">
-        <span className={`state ${view.tone}`}>{view.label}</span>
-        <span className="muted">
-          {formatTime(publication.planned_at)}
-          {account && ` · ${account}`}
-          {organizationName && (
-            <>
-              {" · "}
-              <Link href={`/orgs/${organizationId}`}>{organizationName}</Link>
-            </>
-          )}
-        </span>
-      </div>
-      <p className="body">{publication.body}</p>
+    <ScheduleRow
+      at={publication.planned_at}
+      body={publication.body}
+      network={channel && PROVIDER[channel.provider]}
+      account={account}
+      organizationName={organizationName}
+      organizationId={organizationId}
+      status={view.label}
+      tone={view.tone}
+    >
       <ContentTags {...{ organizationId, known, onTagged }} item={publication} />
       {view.detail && <p className="muted">{view.detail}</p>}
       {blocked && <p className="error">{blocked}</p>}
@@ -1272,7 +1352,7 @@ export function PublicationItem({
         </div>
       )}
       <ErrorLine problem={stopped ? null : problem} />
-    </li>
+    </ScheduleRow>
   );
 }
 
