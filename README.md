@@ -52,7 +52,7 @@ The addresses here are standalone's. In development, use `http://localhost:4380`
 
 You work in one organization at a time. The side bar names it. Choose the name to switch to another, or to see whether another needs you. On a phone, the same menu also has **Activity** and **Settings**.
 
-**Today** shows up to three posts that need you and the next three that are waiting. Choose a profile in the side bar to narrow it. **Post here** opens the composer.
+**Today** shows up to three posts that need you and the next three that are waiting. Choose a profile in the side bar to narrow it. **Post here** opens the composer over the page you are on.
 
 **Settings** has the organization's channels, profiles, members and, for owners, API keys. Open the menu with your name for your own settings, where you can create another organization.
 
@@ -60,9 +60,15 @@ To connect a Mastodon account, enter its instance's address in the organization'
 
 If you publish for several teams, group their channels into profiles on the same page. A channel links one account to your organization. Choosing a profile when you write shows only its channels. A channel can be in several profiles, and you can publish without any. A profile gives nobody more access, and changing one never moves a publication to another channel.
 
-To publish the same news to several channels, write it once and tick each channel. Every channel gets the shared text and time until you change its own. The composer lists what each one gets before you send. Postwhere then creates all the publications or none, and each has its own outcome.
+To publish the same news to several channels, write it once and tick each channel. Every channel gets the shared text and time until you change its own. The composer lists what each one gets before you send. Postwhere then creates all the publications or none, and each has its own outcome. The results open beside the page you were on, and update by themselves. You can close them: anything that needs you is also in **Today** and **Schedule**.
 
-You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under **Schedule → Drafts**, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
+Your browser keeps what you have not sent, for each organization, while you move around, close the composer or reload the page. It stays until you send it, clear it or sign out. Only you see it in Postwhere, and only in that browser. Postwhere tells you if the browser cannot keep it.
+
+If Postwhere does not answer when you send, choose **Send again**, even after a reload. It repeats the same request, and nothing is posted twice. The same is true when you have the same writing open in two windows.
+
+To write from an earlier text, open its post and choose **Use this text again**. Postwhere ticks no channel for you, and warns you when that post already went to a channel you choose.
+
+You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under **Schedule → Drafts**, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text. Drafts cannot be deleted yet.
 
 You can also plan a post that you will publish yourself, on a network Postwhere does not publish to. Tick **By hand** beside the channels, and give the network and the account. It takes the same text and time as the channels, or its own. Postwhere never sends it. It waits in the schedule as "Publish by hand", and as "Due" once its time has come, until someone acts, however late that is. Copy its text, publish it, then choose **Record the post** and add the link. Any member can do that, change the reminder, or cancel it. Postwhere sends no notification, so check **Today** or **Schedule**.
 

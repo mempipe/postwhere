@@ -536,32 +536,11 @@ legend {
   font-size: 13px;
 }
 
-.editor-heading button.link {
-  color: var(--muted);
-  margin-bottom: 14px;
-}
-
-.compose {
-  margin: 0 0 32px;
-}
 .split {
   display: grid;
   grid-template-columns: minmax(270px, 0.84fr) minmax(0, 1.55fr);
   gap: 22px;
   align-items: start;
-}
-.compose legend {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text);
-  letter-spacing: -0.025em;
-  margin-bottom: 12px;
-}
-.team-note {
-  padding-bottom: 16px;
-  margin: 0;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
 }
 .option {
   display: flex;
@@ -615,18 +594,9 @@ legend {
 .profiles .option:has(:checked) svg {
   visibility: visible;
 }
-.composer-actions {
-  justify-content: space-between;
-}
 .compose label:not(.option, .choices label) {
   color: var(--text);
   font-weight: 600;
-}
-.compose textarea {
-  font-weight: 400;
-  font-size: 14px;
-  line-height: 1.6;
-  min-height: 200px;
 }
 .compose .row.tight.add label {
   flex: 1;
@@ -654,11 +624,6 @@ p.channel {
 .channel .error,
 .value .error {
   margin: 0;
-}
-
-.spread {
-  align-items: center;
-  justify-content: space-between;
 }
 
 .publication {
@@ -1096,25 +1061,6 @@ dialog .identity svg {
 }
 .organizations > li {
   background: var(--surface);
-}
-.writing-panel {
-  min-width: 0;
-}
-.destinations {
-  position: relative;
-}
-.destinations .choose-all {
-  position: absolute;
-  right: 0;
-  top: -36px;
-}
-.composer-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.editor-heading h1 {
-  margin-bottom: 7px;
 }
 .compose .option {
   min-height: 52px;
@@ -1759,7 +1705,7 @@ button.icon:hover:not(:disabled) {
 .panel > p[role="status"]:not(:empty) {
   margin-bottom: 14px;
 }
-.panel > .identity .muted {
+.opened > .identity .muted {
   display: block;
   font-size: 13px;
 }
@@ -1803,6 +1749,224 @@ button.icon:hover:not(:disabled) {
 .panel > .tags,
 .panel > form {
   margin-top: 16px;
+}
+
+.opened + .opened {
+  margin-top: 24px;
+}
+.reuse {
+  margin: 14px 0;
+}
+.unsent {
+  display: block;
+  margin: -4px 0 12px;
+  padding: 8px 11px;
+  border: 1px dashed var(--accent-border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.unsent:hover {
+  background: var(--surface-soft);
+  text-decoration: none;
+}
+.unsent strong {
+  display: block;
+  color: var(--accent);
+}
+.unsent.unanswered strong {
+  color: var(--warning);
+}
+.unsent span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer {
+  width: min(1000px, calc(100vw - 48px));
+  max-width: none;
+  height: min(780px, calc(100dvh - 48px));
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 24px 70px #0b102255;
+}
+.compose {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+}
+.composer header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.composer header h1 {
+  margin: 0;
+  font-size: 22px;
+  white-space: nowrap;
+}
+.composer header .grow {
+  flex: 1;
+}
+.compose label.for {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+.for select {
+  width: auto;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.composer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+  overflow-wrap: anywhere;
+}
+.composer-body > .notice {
+  margin: 0;
+}
+.compose :is(legend, h2) {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.destinations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.destinations .option {
+  padding: 8px 14px 8px 12px;
+  line-height: 1.3;
+}
+.destinations .option input {
+  order: 0;
+  margin: 0;
+}
+.destinations > :is(p, .places) {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.composer .split {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+}
+.compose .split textarea {
+  background: var(--surface);
+  font-weight: 400;
+}
+.compose .split > fieldset > label textarea {
+  min-height: 210px;
+  padding: 14px 16px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.hint {
+  margin: -6px 0 0;
+}
+.previews {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.previews li {
+  display: grid;
+  gap: 10px;
+  padding: 13px 15px 9px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.previews p {
+  max-height: 220px;
+  margin: 0;
+  overflow-y: auto;
+}
+.previews .body {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.previews .network {
+  width: 24px;
+  height: 24px;
+}
+.preview-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.preview-foot .grow {
+  flex: 1 1 120px;
+}
+.nowhere {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 13px;
+  color: var(--muted);
+}
+.compose footer {
+  display: grid;
+  gap: 10px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.compose footer > :is(p, .notice) {
+  margin: 0;
+}
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+.composer-actions > .row {
+  flex: 1;
+  gap: 16px;
+}
+.composer-actions > label {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  order: 3;
+}
+.composer-actions > label input {
+  width: 240px;
+}
+.composer-actions > label span {
+  display: none;
 }
 
 @media (max-width: 1180px) {
@@ -1887,7 +2051,7 @@ button.icon:hover:not(:disabled) {
     border-top: 1px solid var(--border);
     background: var(--surface);
   }
-  .phone-bottom a:not(.primary) {
+  .phone-bottom a:not(.primary, .unsent) {
     position: relative;
     display: grid;
     justify-items: center;
@@ -1954,5 +2118,58 @@ button.icon:hover:not(:disabled) {
     flex: 1 1 100%;
     justify-content: center;
     min-height: 42px;
+  }
+  .phone-bottom .unsent {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 8px;
+    margin: 0;
+  }
+  .phone-bottom .unsent strong {
+    flex: none;
+  }
+  main:has(~ .phone-bottom .unsent) {
+    padding-bottom: 150px;
+  }
+  .composer {
+    width: 100vw;
+    height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .composer header {
+    padding: 8px 8px 8px 16px;
+  }
+  .composer-body {
+    padding: 16px 16px 20px;
+  }
+  .composer .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .compose .split > fieldset > label textarea {
+    min-height: 130px;
+  }
+  .destinations .option {
+    flex: 1 1 150px;
+  }
+  .compose footer {
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .composer-actions > .row {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .composer-actions > label {
+    justify-content: flex-start;
+  }
+  .composer-actions > label input {
+    flex: 1 1 200px;
+  }
+  .compose .composer-actions > button {
+    flex: 1 1 100%;
+    order: 4;
+    min-height: 46px;
   }
 }

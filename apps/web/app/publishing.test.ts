@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  Submitter,
   approvalTooLate,
   chronological,
   describeDraft,
@@ -41,7 +40,6 @@ import {
   type Publication,
   type Reminder,
   type SavedDraft,
-  type Sent,
 } from "./publishing.ts";
 
 // Node reads TZ again whenever it changes, so the zone tests see a fixed zone
@@ -67,8 +65,6 @@ function publication(fields: Partial<Publication> = {}): Publication {
   };
 }
 
-const created = publication();
-
 const NO_TAGS = { names: [], typed: "" };
 
 describe("newIdempotencyKey", () => {
@@ -76,105 +72,6 @@ describe("newIdempotencyKey", () => {
     const key = newIdempotencyKey();
     assert.match(key, /^[A-Za-z0-9_-]{22}$/);
     assert.notEqual(newIdempotencyKey(), key);
-  });
-});
-
-describe("Submitter", () => {
-  const request = { body: "Hello", publications: [{ channel_id: "chn_01" }] };
-
-  function recorder(answers: Sent[]) {
-    const calls: { key: string; request: object }[] = [];
-    const send = async (key: string, sent: object): Promise<Sent> => {
-      calls.push({ key, request: sent });
-      const answer = answers.shift();
-      if (!answer) throw new Error("no answer left");
-      return answer;
-    };
-    return { calls, send };
-  }
-
-  test("a second submit while the first is unanswered sends nothing", async () => {
-    let answer!: (sent: Sent) => void;
-    const calls: string[] = [];
-    const submitter = new Submitter(
-      (key) =>
-        new Promise<Sent>((resolve) => {
-          calls.push(key);
-          answer = resolve;
-        }),
-    );
-    const first = submitter.submit(request);
-    const second = submitter.submit(request);
-    assert.equal(calls.length, 1);
-    answer({ kind: "created", publications: [created], reminders: [] });
-    assert.deepEqual(await first, { kind: "created", publications: [created], reminders: [] });
-    assert.equal(await second, null);
-  });
-
-  test("an unconfirmed submission is sent again with its key and its first request", async () => {
-    const { calls, send } = recorder([
-      { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "created", publications: [created], reminders: [] },
-    ]);
-    const submitter = new Submitter(send);
-    await submitter.submit(request);
-    assert.deepEqual(submitter.unconfirmed, request);
-    await submitter.submit({ ...request, body: "Edited meanwhile" });
-    assert.equal(calls[1].key, calls[0].key);
-    assert.deepEqual(calls[1].request, request);
-    assert.equal(submitter.unconfirmed, null);
-  });
-
-  test("a refused submission created nothing, so the next one takes a new key", async () => {
-    const { calls, send } = recorder([
-      { kind: "refused", status: 422, code: "invalid_body" },
-      { kind: "created", publications: [created], reminders: [] },
-    ]);
-    const submitter = new Submitter(send);
-    await submitter.submit(request);
-    assert.equal(submitter.unconfirmed, null);
-    await submitter.submit(request);
-    assert.notEqual(calls[1].key, calls[0].key);
-  });
-
-  test("a refused resend stays unconfirmed, because the first send may have created it", async () => {
-    const { calls, send } = recorder([
-      { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "refused", status: 401, code: "unauthorized" },
-      { kind: "created", publications: [created], reminders: [] },
-    ]);
-    const submitter = new Submitter(send);
-    await submitter.submit(request);
-    const refused = await submitter.submit(request);
-    assert.equal(refused?.kind, "refused");
-    assert.deepEqual(submitter.unconfirmed, request);
-    await submitter.submit(request);
-    assert.equal(calls[2].key, calls[0].key);
-  });
-
-  test("a created publication ends its key, so the next submission is a new publication", async () => {
-    const { calls, send } = recorder([
-      { kind: "created", publications: [created], reminders: [] },
-      { kind: "created", publications: [created], reminders: [] },
-    ]);
-    const submitter = new Submitter(send);
-    await submitter.submit(request);
-    await submitter.submit(request);
-    assert.notEqual(calls[1].key, calls[0].key);
-  });
-
-  test("discarding an unconfirmed submission lets the next one start over", async () => {
-    const { calls, send } = recorder([
-      { kind: "unconfirmed", reason: "Failed to fetch" },
-      { kind: "created", publications: [created], reminders: [] },
-    ]);
-    const submitter = new Submitter(send);
-    await submitter.submit(request);
-    submitter.discard();
-    assert.equal(submitter.unconfirmed, null);
-    await submitter.submit({ ...request, body: "Another" });
-    assert.notEqual(calls[1].key, calls[0].key);
-    assert.deepEqual(calls[1].request, { ...request, body: "Another" });
   });
 });
 

@@ -91,7 +91,7 @@ A link to a post from before the finished work shown loads Schedule back to that
 
 Proposed: awaiting operator approval.
 
-The side bar, the loaded work and the composer belong to a layout around every page of the organization. Moving between pages loads nothing twice and keeps an open composer. The composer itself is unchanged. "Post here" opens it over the page the person is on. Switching organizations still loses what was not saved, until [00029](../00029-write-and-follow/intent.md).
+The side bar, the loaded work and the composer belong to a layout around every page of the organization. Moving between pages loads nothing twice and keeps an open composer. What the composer does is for [00029](../00029-write-and-follow/spec.md) to decide.
 
 ## Tolerated
 

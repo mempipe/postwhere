@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "../../auth-client";
 import { SignIn } from "../../sign-in";
-import { ErrorText, Shell, useAction, useAnsweredSession } from "../../ui";
+import { Shell } from "../../shell";
+import { ErrorText, useAction, useAnsweredSession } from "../../ui";
 
 interface Invitation {
   organizationId: string;

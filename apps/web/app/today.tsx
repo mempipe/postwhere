@@ -53,7 +53,7 @@ export function Today() {
           <h2>Recently published</h2>
           <ul className="tiles priorities" aria-label="Recently published">
             {recent.map((entry) => (
-              <EntryCard key={entry.id} entry={entry} href={at({ item: entry.id })} />
+              <EntryCard key={entry.id} entry={entry} href={at({ item: entry.id, sent: null })} />
             ))}
           </ul>
         </>
@@ -66,7 +66,7 @@ export function Today() {
             aria-label={priorities.length ? "Needs attention" : "Drafts"}
           >
             {priorities.map((entry) => (
-              <EntryCard key={entry.id} entry={entry} href={at({ item: entry.id })} />
+              <EntryCard key={entry.id} entry={entry} href={at({ item: entry.id, sent: null })} />
             ))}
             {cards.map((draft) => (
               <DraftCard

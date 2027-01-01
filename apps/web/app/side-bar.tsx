@@ -6,7 +6,9 @@ import { elsewhereLabel, inProfile, type Elsewhere } from "./entries";
 import { Swap, useHere } from "./here";
 import { useOrganizations } from "./organizations";
 import { closeOnLink, Icon, Initials, Wordmark } from "./ui";
+import { isUnsaved } from "./unsent";
 import { useWork } from "./work";
+import { useWriting } from "./writing";
 
 function Count({ of }: { of: number }) {
   return of ? (
@@ -15,6 +17,20 @@ function Count({ of }: { of: number }) {
       <span className="unseen"> {of === 1 ? "needs you" : "need you"}</span>
     </span>
   ) : null;
+}
+
+/** Says what waits in the composer while it is closed. */
+function UnsentNote({ href }: { href: string }) {
+  const { unsent } = useWriting();
+  if (!isUnsaved(unsent)) return null;
+  const { body, bodies } = unsent.draft;
+  const text = [body, ...Object.values(bodies)].find((text) => text.trim()) ?? "";
+  return (
+    <Swap className={`unsent${unsent.sent ? " unanswered" : ""}`} href={href}>
+      <strong>{unsent.sent ? "Not confirmed yet" : "Unsent writing"}</strong>
+      <span>{text}</span>
+    </Swap>
+  );
 }
 
 /** Where the side bar and the phone's bars lead, keeping the chosen profile. */
@@ -49,7 +65,7 @@ function usePlaces() {
     /** The same page for another profile, or Schedule where no page is narrowed by one. */
     narrowed: (id: string | null) =>
       narrows
-        ? at({ profile: id, item: null })
+        ? at({ profile: id, item: null, sent: null })
         : `${home}/schedule${id ? `?profile=${encodeURIComponent(id)}` : ""}`,
     current: (place: string) => (here === place ? ("page" as const) : undefined),
   };
@@ -90,6 +106,7 @@ export function SideBar() {
         <Icon name="plus" />
         Post here
       </Swap>
+      <UnsentNote href={places.compose} />
       <nav aria-label="Main">
         <Link href={places.today} aria-current={places.current("today")}>
           <Icon name="grid" />
@@ -199,6 +216,7 @@ export function PhoneBottom() {
   const places = usePlaces();
   return (
     <nav className="phone-bottom" aria-label="Main">
+      <UnsentNote href={places.compose} />
       <Link href={places.today} aria-current={places.current("today")}>
         <Icon name="grid" />
         Today

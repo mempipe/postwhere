@@ -45,7 +45,7 @@ export function postLink(item: Item): string | null {
 
 /** One post in a list, with how each of its channels stands. */
 export function EntryRow({ entry }: { entry: Entry }) {
-  const { identity, now, open } = useWork();
+  const { identity, now, opened } = useWork();
   const { at } = useHere();
   const placeOf = usePlaceOf();
   const places = entry.items.map((item) => ({ item, ...placeOf(item) }));
@@ -55,9 +55,9 @@ export function EntryRow({ entry }: { entry: Entry }) {
       at={entry.at}
       who={identity(channelsOf(entry))}
       body={entry.body}
-      href={at({ item: entry.id })}
+      href={at({ item: entry.id, sent: null })}
       id={entry.id}
-      selected={open?.id === entry.id}
+      selected={opened.includes(entry)}
       action={asked && ASK_LABEL[asked.ask]}
     >
       <ul className="legs">

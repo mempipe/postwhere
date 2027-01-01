@@ -13,6 +13,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - Web can [publish one piece of writing to several channels](pipelines/00023-several-channels/spec.md), each with its own text and time if it needs them.
 - Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. It can also [change a waiting publication, send a failed one again, and settle an unknown outcome](pipelines/00024-fix-publications/spec.md). Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
 - Web works in [one organization at a time](pipelines/00028-one-organization/spec.md). Today and Schedule show its work, with one entry for a post that went to several channels. A switcher shows when another organization needs the person.
+- Web [keeps unsent writing in the browser](pipelines/00029-write-and-follow/spec.md) through a reload, shows each channel's result after sending, and can use an earlier text again.
 - Agents can submit publications through the API or MCP. A person approves or rejects them.
 - An [activity log](pipelines/00010-agent-access/spec.md) shows who did what to each publication, and to each post planned or recorded by hand.
 - Web can [save a draft](pipelines/00017-find-drafts/spec.md) before a channel or time is chosen. Any member can find it, finish it and publish it. Drafts cannot be deleted yet.

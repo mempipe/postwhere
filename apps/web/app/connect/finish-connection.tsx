@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import { pendingConnection, type Channel } from "../channels";
-import { Shell } from "../ui";
+import { Shell } from "../shell";
 
 /**
  * Where a provider sends the browser after the operator approves Postwhere:

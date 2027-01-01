@@ -21,6 +21,17 @@ export function swap(href: string, replace = false) {
   window.history[replace ? "replaceState" : "pushState"](null, "", href);
 }
 
+/** Changes the query of whatever page is shown now, which an await may have changed. */
+export function swapNow(changes: Record<string, string | null>) {
+  const { pathname, search } = window.location;
+  const query = new URLSearchParams(search);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value === null) query.delete(name);
+    else query.set(name, value);
+  }
+  swap(pathname + (query.size ? `?${query}` : ""), true);
+}
+
 /** A link to the same page with another query. */
 export function Swap({ href, onClick, ...props }: ComponentProps<"a"> & { href: string }) {
   return (
@@ -43,9 +54,6 @@ export function Swap({ href, onClick, ...props }: ComponentProps<"a"> & { href: 
  * that item an entry of its own. Does nothing once the person opened another.
  */
 export function follow(items: string[], changed: string) {
-  const { pathname, search } = window.location;
-  const query = new URLSearchParams(search);
-  if (!items.includes(query.get("item") ?? "")) return;
-  query.set("item", changed);
-  swap(`${pathname}?${query}`, true);
+  const item = new URLSearchParams(window.location.search).get("item");
+  if (item && items.includes(item)) swapNow({ item: changed });
 }

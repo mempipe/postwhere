@@ -75,52 +75,6 @@ export function newIdempotencyKey(): string {
 }
 
 /**
- * Sends new publications, keeping each one's `Idempotency-Key` until API says
- * whether it took effect. A submission whose outcome is unconfirmed is sent
- * again with its key and its first request, so API answers with the
- * publication it may already have created, per 00011 D1.
- */
-export class Submitter {
-  #send: (key: string, request: PublicationRequest) => Promise<Sent>;
-  #pending: { key: string; request: PublicationRequest; sent: boolean } | null = null;
-  #sending = false;
-
-  constructor(send: (key: string, request: PublicationRequest) => Promise<Sent>) {
-    this.#send = send;
-  }
-
-  /** The request whose outcome API has not confirmed, if any. */
-  get unconfirmed(): PublicationRequest | null {
-    return this.#sending ? null : (this.#pending?.request ?? null);
-  }
-
-  /** Answers null, and sends nothing, while an earlier submission is unanswered. */
-  async submit(request: PublicationRequest): Promise<Sent | null> {
-    if (this.#sending) return null;
-    this.#pending ??= { key: newIdempotencyKey(), request, sent: false };
-    const pending = this.#pending;
-    this.#sending = true;
-    try {
-      const sent = await this.#send(pending.key, pending.request);
-      // A refusal says only that this request did nothing. After an earlier
-      // send went unanswered, that one may still have created the publication.
-      if (sent.kind === "created" || (sent.kind === "refused" && !pending.sent)) {
-        this.#pending = null;
-      }
-      return sent;
-    } finally {
-      pending.sent = true;
-      this.#sending = false;
-    }
-  }
-
-  /** Forgets an unconfirmed submission, so the next one is a new request. */
-  discard() {
-    if (!this.#sending) this.#pending = null;
-  }
-}
-
-/**
  * The channels a draft can use, those to show, and those it goes to, per 00023
  * D3. Until the operator picks, the only channel there is stands picked. A
  * picked channel stays, even once it cannot be used, so none is added or
@@ -907,6 +861,8 @@ const REFUSED: Record<string, string> = {
     "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
   channel_not_found:
     "A chosen channel is no longer in this organization, so nothing was created. Reload the page.",
+  idempotency_key_reused:
+    "This writing was already sent, perhaps from another window. Check Schedule before you send it again.",
   state_conflict: "It changed before that could be done. The list shows it as it is now.",
 };
 
