@@ -115,10 +115,10 @@ export function Desk({ today = false }: { today?: boolean }) {
               return { drafts: [], next_cursor: null };
             });
             if (today && !cursor && page.next_cursor && request === draftRequest.current) {
-              setDrafts((old) => ({
-                ...old,
-                [id]: { items: page.drafts, failed: false },
-              }));
+              // Only preview the first page on entry. A refresh may already show a match from a later page.
+              setDrafts((old) =>
+                old[id] ? old : { ...old, [id]: { items: page.drafts, failed: false } },
+              );
             }
             return { items: page.drafts, next_cursor: page.next_cursor };
           }).then((items) => {
