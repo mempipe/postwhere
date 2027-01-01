@@ -2,7 +2,7 @@
 
 ## Standing
 
-Built on #116. The isolated preview shows the version before review. Awaiting operator review of D4, D5, D6, D8 and the result. The intent remains in progress.
+The operator approved all eight decisions for #116. The isolated preview shows the version before review. The [two follow-ups](spec.md#follow-ups) remain open.
 
 ## Changes
 
