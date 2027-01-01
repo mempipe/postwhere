@@ -10,7 +10,7 @@ import { Shell } from "../ui";
 
 /**
  * Where a provider sends the browser after the operator approves Postwhere:
- * hands the code to API, then returns to the organization.
+ * hands the code to API, then returns to Channels in organization settings.
  */
 export function FinishConnection({
   provider,
@@ -43,7 +43,7 @@ export function FinishConnection({
     }
     const organizationId = state && sessionStorage.getItem(pendingConnection(provider, state));
     if (!state || !code || !organizationId) {
-      setProblem("Start connecting an account from your organization's page, in this browser tab.");
+      setProblem("In this tab, start again from Channels in organization settings.");
       return;
     }
     api(`/v1/orgs/${organizationId}/channels/${provider}`, {
@@ -52,7 +52,7 @@ export function FinishConnection({
     })
       .then(() => {
         sessionStorage.removeItem(pendingConnection(provider, state));
-        router.replace(`/orgs/${organizationId}`);
+        router.replace(`/orgs/${organizationId}?settings#channels`);
       })
       .catch((caught) => {
         const known = caught instanceof ApiError ? refused[caught.code] : undefined;
@@ -66,8 +66,7 @@ export function FinishConnection({
         <p className="muted">Loading…</p>
       ) : !session.data ? (
         <p>
-          <a href="/">Sign in</a>, then start connecting the account again from your organization's
-          page.
+          <a href="/">Sign in</a>, then start again from Channels in organization settings.
         </p>
       ) : problem ? (
         <p className="error">{problem}</p>
