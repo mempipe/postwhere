@@ -284,7 +284,7 @@ export function Publications({
   const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
 
   return (
-    <section className="card">
+    <section className="card" id="publications" tabIndex={-1}>
       <div className="heading">
         <h2>Publications</h2>
         <button className="ghost" onClick={refreshAll}>
@@ -685,7 +685,7 @@ function Compose({
           <p className="muted">
             {profile
               ? `No channel in ${profile.name} can publish.`
-              : "Connect a Mastodon or Threads account above to publish. You can already write, save a draft, and plan a post to publish by hand."}
+              : "Connect a Mastodon or Threads account in Channels to publish. You can already write, save a draft, and plan a post to publish by hand."}
           </p>
         )}
         <fieldset disabled={submitted !== null} className="stack">

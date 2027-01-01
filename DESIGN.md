@@ -12,9 +12,9 @@ In prose, page titles and accessible labels, write **Postwhere** as one word. Us
 
 | Use | Light surface | Dark surface |
 | --- | --- | --- |
-| Header or full name | [Wordmark](docs/brand/wordmark.svg) | [Wordmark](docs/brand/wordmark-dark.svg) |
-| App icon or avatar | [Plane](docs/brand/mark.svg) | [Plane](docs/brand/mark-dark.svg) |
-| 16–24 px favicon | [Small plane](docs/brand/mark-small.svg) | [Small plane](docs/brand/mark-small-dark.svg) |
+| Header or full name | [Wordmark](apps/web/public/brand/wordmark.svg) | [Wordmark](apps/web/public/brand/wordmark-dark.svg) |
+| App icon or avatar | [Plane](apps/web/public/brand/mark.svg) | [Plane](apps/web/public/brand/mark-dark.svg) |
+| 16–24 px favicon | [Small plane](apps/web/public/brand/mark-small.svg) | [Small plane](apps/web/public/brand/mark-small-dark.svg) |
 | Motion study | [Light animation](docs/brand/motion.svg) | [Dark animation](docs/brand/motion-dark.svg) |
 
 Keep the two feet of the w level, with a deep notch between them. The pointed opening is transparent so the surface shows through the fold. The small mark widens that opening to keep it legible at favicon size.

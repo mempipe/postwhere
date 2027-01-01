@@ -100,17 +100,29 @@ export default function OrganizationPage() {
 
   return (
     <Shell>
-      <OrganizationCard organization={organization} me={me} reload={load} />
+      <header className="page-heading">
+        <div>
+          <p className="eyebrow">Organization</p>
+          <h1>{organization.name}</h1>
+        </div>
+        <nav className="section-nav" aria-label="Organization sections">
+          <a href="#publications">Publications</a>
+          <a href="#channels">Channels</a>
+          <a href="#members">Members</a>
+          {isOwner(me.role) && <a href="#api-keys">API keys</a>}
+        </nav>
+      </header>
       <Publishing
         key={`${organization.id} ${userId}`}
         organizationId={organization.id}
         members={organization.members}
         canManage={manages(me.role)}
       />
+      <OrganizationCard organization={organization} me={me} reload={load} />
       {isOwner(me.role) ? (
         <ApiKeys organizationId={organization.id} />
       ) : (
-        <section className="card">
+        <section className="card" id="api-keys" tabIndex={-1}>
           <h2>API keys</h2>
           <p className="muted">Only an owner sees and manages the organization&apos;s API keys.</p>
         </section>
@@ -148,6 +160,12 @@ function Publishing({
 
   return (
     <>
+      <Publications
+        organizationId={organizationId}
+        members={members}
+        list={list}
+        reloadChannels={reload}
+      />
       <Channels
         organizationId={organizationId}
         canConnect={canManage}
@@ -162,12 +180,6 @@ function Publishing({
           onChanged={showProfile}
         />
       )}
-      <Publications
-        organizationId={organizationId}
-        members={members}
-        list={list}
-        reloadChannels={reload}
-      />
     </>
   );
 }
@@ -226,7 +238,7 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
   }
 
   return (
-    <section className="card">
+    <section className="card" id="api-keys" tabIndex={-1}>
       <h2>API keys</h2>
       <p className="muted">
         A key belongs to the organization, not to whoever created it. It keeps working after its
@@ -254,12 +266,10 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
         keys && <p>No keys yet.</p>
       )}
       <form onSubmit={create} className="row">
-        <input
-          placeholder="Key name"
-          value={name}
-          required
-          onChange={(event) => setName(event.target.value)}
-        />
+        <label className="grow">
+          Key name
+          <input value={name} required onChange={(event) => setName(event.target.value)} />
+        </label>
         <button type="submit" disabled={pending}>
           Create key
         </button>

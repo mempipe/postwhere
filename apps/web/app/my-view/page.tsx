@@ -162,7 +162,7 @@ function MyView() {
   return (
     <section className="card">
       <div className="heading">
-        <h2>My view</h2>
+        <h1>My view</h1>
         <button className="ghost" onClick={refresh}>
           Refresh
         </button>

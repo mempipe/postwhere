@@ -50,7 +50,7 @@ function Dashboard() {
   return (
     <>
       <section className="card">
-        <h2>Organizations</h2>
+        <h1>Organizations</h1>
         <p className="muted">
           Each organization keeps its own records. Use one for yourself and another for a company.
         </p>
@@ -69,25 +69,31 @@ function Dashboard() {
           <p>You have no organizations yet.</p>
         )}
         <form onSubmit={create} className="row">
-          <input
-            placeholder="Name"
-            value={name}
-            required
-            onChange={(event) => {
-              setName(event.target.value);
-              if (!slugEdited) setSlug(slugify(event.target.value));
-            }}
-          />
-          <input
-            placeholder="slug"
-            value={slug}
-            required
-            pattern="[a-z0-9-]+"
-            onChange={(event) => {
-              setSlug(event.target.value);
-              setSlugEdited(true);
-            }}
-          />
+          <label className="grow">
+            Name
+            <input
+              placeholder="Name"
+              value={name}
+              required
+              onChange={(event) => {
+                setName(event.target.value);
+                if (!slugEdited) setSlug(slugify(event.target.value));
+              }}
+            />
+          </label>
+          <label className="grow">
+            Slug
+            <input
+              placeholder="slug"
+              value={slug}
+              required
+              pattern="[a-z0-9-]+"
+              onChange={(event) => {
+                setSlug(event.target.value);
+                setSlugEdited(true);
+              }}
+            />
+          </label>
           <button type="submit" disabled={pending}>
             Create
           </button>

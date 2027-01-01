@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { decodeClaims } from "./api";
@@ -9,26 +10,52 @@ import { useAuth } from "./auth-client";
 export function Shell({ children }: { children: ReactNode }) {
   const { client } = useAuth();
   const session = client.useSession();
+  const pathname = usePathname();
   return (
-    <>
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
       <header className="topbar">
-        <nav className="who">
-          <Link href="/" className="brand">
-            Postwhere
+        <div className="topbar-inner">
+          <Link href="/" className="brand" aria-label="Postwhere home">
+            <picture>
+              <source srcSet="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
+              <img src="/brand/wordmark.svg" width={405} height={100} alt="" />
+            </picture>
           </Link>
-          {session.data && <Link href="/my-view">My view</Link>}
-        </nav>
-        {session.data && (
-          <div className="who">
-            <span className="muted">{session.data.user.email}</span>
-            <button className="ghost" onClick={() => client.signOut()}>
-              Sign out
-            </button>
-          </div>
-        )}
+          {session.data && (
+            <>
+              <nav className="main-nav" aria-label="Main navigation">
+                <Link
+                  href="/"
+                  aria-current={
+                    pathname === "/" || pathname.startsWith("/orgs/") ? "page" : undefined
+                  }
+                >
+                  Organizations
+                </Link>
+                <Link href="/my-view" aria-current={pathname === "/my-view" ? "page" : undefined}>
+                  My view
+                </Link>
+              </nav>
+              <div className="account">
+                <span className="account-avatar" aria-hidden="true">
+                  {session.data.user.email.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="account-email">{session.data.user.email}</span>
+                <button className="ghost" onClick={() => client.signOut()}>
+                  Sign out
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </header>
-      <main>{children}</main>
-    </>
+      <main id="main-content" tabIndex={-1}>
+        {children}
+      </main>
+    </div>
   );
 }
 
