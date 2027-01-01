@@ -1206,6 +1206,13 @@ details > summary {
 .priorities {
   margin: 18px 0 30px;
 }
+.priorities:has(+ .more-attention) {
+  margin-bottom: 10px;
+}
+.more-attention {
+  display: block;
+  margin-bottom: 30px;
+}
 .priorities .tile:hover {
   box-shadow: 0 5px 22px #263c7414;
 }
@@ -1364,8 +1371,8 @@ dialog .identity svg {
   max-width: 100%;
 }
 span.initials:not(.account .initials) {
-  background: #171923;
-  color: white;
+  background: var(--text);
+  color: var(--surface);
 }
 .timeline {
   margin: 12px 0 24px;

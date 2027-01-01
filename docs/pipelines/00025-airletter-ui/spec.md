@@ -42,7 +42,7 @@ Proposed: awaiting operator approval.
 
 Read optional artwork from the organization metadata already returned by Auth. Each entry in `artwork` uses a profile ID for a logo or a content ID for a cover. Its `file` is a basename under Web’s static `/artwork/` directory. An optional integer `order` puts marked profiles first in the selectors. Other profiles keep their API order. Set `fit` to `contain` to keep an illustration intact. Use only artwork suitable for everyone who can reach the site. Supply the files at deployment and keep private examples out of Git.
 
-An organization link shows its own profile filters. The All organizations link returns to the combined view.
+A direct organization link shows its own profile filters. The All organizations link returns to the combined view. Choosing a filter in the combined view keeps the other filters available when opening Schedule.
 
 Use the profile name and mark when exactly one profile contains all selected channels. Show the organization for ambiguous or unassigned work. A broken or missing image falls back to initials or a typographic cover. Images decorate Web only. They never go to a publishing provider.
 

@@ -10,6 +10,7 @@ import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import { PublicationItem, useAutoRefresh } from "../publications";
 import {
+  TOO_LATE,
   approvalTooLate,
   canStillGoOut,
   describeState,
@@ -64,15 +65,14 @@ export function Desk({ today = false }: { today?: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
   const organizationId = search.get("org") ?? search.get("filter") ?? "";
   const profileId = search.get("profile") ?? "";
-  function filter(id: string, profile?: string) {
+  function filterQuery(id: string, profile?: string) {
     const query = new URLSearchParams();
     if (id) query.set(scoped ? "org" : "filter", id);
     if (profile) query.set("profile", profile);
-    window.history.replaceState(
-      null,
-      "",
-      window.location.pathname + (query.size ? "?" + query : ""),
-    );
+    return query.size ? "?" + query : "";
+  }
+  function filter(id: string, profile?: string) {
+    window.history.replaceState(null, "", window.location.pathname + filterQuery(id, profile));
   }
   // What became of a reminder, once its card is gone.
   const [said, setSaid] = useState<string | null>(null);
@@ -86,7 +86,7 @@ export function Desk({ today = false }: { today?: boolean }) {
   const refresh = useCallback(
     async (includeDrafts = false) => {
       const request = ++latest.current;
-      const from = start.current;
+      const from = today ? daysBefore(new Date(), 7) : start.current;
       const organizations = (await client.organization.list().catch(() => null))?.data;
       if (request < seen.current) return;
       seen.current = request;
@@ -115,10 +115,26 @@ export function Desk({ today = false }: { today?: boolean }) {
               incomplete = true;
               return { drafts: [], next_cursor: null };
             });
+            if (today && !cursor && page.next_cursor && request === draftRequest.current) {
+              setDrafts((old) =>
+                old[id]?.items.length
+                  ? old
+                  : {
+                      ...old,
+                      [id]: { items: page.drafts, incomplete: false },
+                    },
+              );
+            }
             return { items: page.drafts, next_cursor: page.next_cursor };
           }).then((items) => {
-            if (request === draftRequest.current)
-              setDrafts((old) => ({ ...old, [id]: { items, incomplete } }));
+            if (request !== draftRequest.current) return;
+            setDrafts((old) => ({
+              ...old,
+              [id]: {
+                items: incomplete && old[id]?.items.length > items.length ? old[id].items : items,
+                incomplete,
+              },
+            }));
           });
         }
       }
@@ -211,11 +227,8 @@ export function Desk({ today = false }: { today?: boolean }) {
   const now = new Date();
   const { priorities, remaining, recent, upcoming } = deskItems(unfinished, finished, now);
   const org = chosen?.organization;
-  const scope = org
-    ? "?org=" +
-      encodeURIComponent(org.id) +
-      (profile ? "&profile=" + encodeURIComponent(profile.id) : "")
-    : "";
+  const scoped = chosen && search.get("org") === chosen.organization.id;
+  const scope = filterQuery(org?.id === organizationId ? organizationId : "", profile?.id);
   const schedule = "/my-view" + scope;
   const saved = shown.flatMap((part) =>
     (drafts[part.organization.id]?.items ?? [])
@@ -233,7 +246,6 @@ export function Desk({ today = false }: { today?: boolean }) {
         ),
       })),
   );
-  const scoped = chosen && search.get("org") === chosen.organization.id;
   const choices = scoped ? [chosen] : (parts ?? []);
   const profileNames = new Map<string, number>();
   for (const part of choices) {
@@ -294,12 +306,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     const destination = [account, network].filter(Boolean).join(" on ") || "this account";
     const [badge, tone, action, description] =
       entry.state === "awaiting_approval" && approvalTooLate(entry, now)
-        ? [
-            "Expired",
-            "failed",
-            "View post",
-            "This post can no longer be approved. Open it to cancel it.",
-          ]
+        ? ["Expired", "failed", "View post", TOO_LATE]
         : entry.state === "published"
           ? [
               "Published",
@@ -449,7 +456,8 @@ export function Desk({ today = false }: { today?: boolean }) {
       )}
       {draftErrors.length > 0 && (
         <p className="error" role="alert">
-          Some drafts could not be loaded for {names(draftErrors)}.
+          Some drafts could not be loaded for {names(draftErrors)}. The list may be incomplete or
+          out of date.
         </p>
       )}
       <ErrorText error={problem} />
@@ -462,6 +470,12 @@ export function Desk({ today = false }: { today?: boolean }) {
         </p>
       ) : (
         <>
+          {scoped && parts.length > 1 && (
+            <p className="muted">
+              {chosen.organization.name} ·{" "}
+              <Link href={today ? "/" : "/my-view"}>All organizations</Link>
+            </p>
+          )}
           <div className="filters" role="group" aria-label="Publishing profile">
             <button
               aria-pressed={!profile && (!chosen || choices.length === 1)}
@@ -524,7 +538,7 @@ export function Desk({ today = false }: { today?: boolean }) {
                 </>
               )}
               {remaining > 0 && (
-                <Link href={schedule}>
+                <Link className="more-attention" href={schedule}>
                   {remaining} more {remaining === 1 ? "item needs" : "items need"} attention in
                   Schedule
                 </Link>
@@ -609,11 +623,13 @@ export function Desk({ today = false }: { today?: boolean }) {
                   ))}
                 </ul>
               ) : (
-                <p className="muted">
-                  {profile
-                    ? "No drafts for these channels. Choose All profiles for unassigned drafts."
-                    : "No drafts to show."}
-                </p>
+                !draftErrors.length && (
+                  <p className="muted">
+                    {profile
+                      ? "No drafts for these channels. Choose All profiles for unassigned drafts."
+                      : "No drafts to show."}
+                  </p>
+                )
               )}
               <div className="heading section-heading">
                 <h2>Publications and records</h2>
@@ -630,9 +646,6 @@ export function Desk({ today = false }: { today?: boolean }) {
         </>
       )}
       <div className="desk-footer">
-        {scoped && parts && parts.length > 1 && (
-          <Link href={today ? "/" : "/my-view"}>All organizations</Link>
-        )}
         {today && !!parts?.length && (
           <Link href={schedule + (scope ? "&" : "?") + "drafts"}>View drafts</Link>
         )}
