@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Intent 00025 — Apply Airletter to the existing web UI

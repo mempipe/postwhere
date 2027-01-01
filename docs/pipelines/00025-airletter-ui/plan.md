@@ -2,7 +2,7 @@
 
 ## Standing
 
-The operator approved all eight decisions for #116. The isolated preview shows the version before review. The [two follow-ups](spec.md#follow-ups) remain open.
+The operator approved all eight decisions and accepted the Airletter refactor in [#116](https://github.com/mempipe/postwhere/pull/116). The private preview runs the merged build. The [two follow-ups](spec.md#follow-ups) remain open.
 
 ## Changes
 
@@ -19,6 +19,7 @@ The operator approved all eight decisions for #116. The isolated preview shows t
 
 ## Verification
 
+- CI passed on the [merged revision](https://github.com/mempipe/postwhere/commit/92b8ee43cc416992b8099c2396600949f72c3109). After the update, `docker inspect` reported a healthy app and `worker health` passed. HTTPS checks with `curl` confirmed that Web served the updated styles and all twelve brand and artwork files matched their sources. Read-only PostgreSQL checks found no changes to posts, attempts, reminders, writing, drafts, channels or profiles during the update.
 - `pnpm --filter @postwhere/web typecheck` passed. `pnpm --filter @postwhere/web test` passed all 132 tests, including priority selection, local date grouping, ambiguous channel membership, profile ordering, avatar metadata, recent work and artwork paths.
 - `docker compose build app` with the standalone file and a private preview override passed. The separate test installation used that image and synthetic data. The preview retained its existing volumes. `docker inspect` confirmed that both installations used the same image for the original comparison.
 - `node smoke.mjs` in the disposable test directory passed in Chrome. It opened the approval, manual reminder and unknown outcome from Today. It checked profile selection, draft loading, saving, tag filtering, unfinished writing, keyboard access to settings, owner and member access, and a draft request failure. Dropping a successful scheduling response locked the editor. Resending used the same body and key and produced one publication, which was then cancelled.
