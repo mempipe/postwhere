@@ -374,13 +374,25 @@ describe("describeState", () => {
     assert.deepEqual(STATES.filter(approvable), ["awaiting_approval"]);
   });
 
-  test("stops offering approval once the deadline has passed", () => {
-    const view = describeState(
-      publication({ state: "awaiting_approval", deadline: "2026-11-18T12:00:00Z" }),
-      now,
-    );
-    assert.equal(view.approvable, false);
-    assert.equal(view.cancellable, true);
+  test("shows an expired approval from its deadline until rescheduled", () => {
+    const waiting = publication({ state: "awaiting_approval", deadline: now.toISOString() });
+    const before = describeState(waiting, new Date(now.getTime() - 1));
+    assert.equal(before.label, "Awaiting approval");
+    assert.equal(before.tone, "waiting");
+    assert.equal(before.approvable, true);
+
+    for (const time of [now, new Date(now.getTime() + 1)]) {
+      const view = describeState(waiting, time);
+      assert.equal(view.label, "Expired");
+      assert.equal(view.tone, "failed");
+      assert.equal(view.approvable, false);
+      assert.equal(view.cancellable, true);
+    }
+
+    const moved = describeState({ ...waiting, deadline: "2026-11-19T12:00:00Z" }, now);
+    assert.equal(moved.label, before.label);
+    assert.equal(moved.tone, before.tone);
+    assert.equal(moved.approvable, true);
   });
 
   test("says an agent's publication goes out only once approved", () => {

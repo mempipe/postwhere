@@ -1341,9 +1341,7 @@ export function PublicationItem({
         )
       }
       organizationId={organizationId}
-      status={
-        publication.state === "awaiting_approval" && !view.approvable ? "Expired" : view.label
-      }
+      status={view.label}
       tone={view.tone}
     >
       <ContentTags {...{ organizationId, known, onTagged }} item={publication} />
