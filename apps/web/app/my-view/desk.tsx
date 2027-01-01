@@ -10,7 +10,6 @@ import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import { PublicationItem, useAutoRefresh } from "../publications";
 import {
-  TOO_LATE,
   approvalTooLate,
   canStillGoOut,
   describeState,
@@ -52,9 +51,9 @@ function identity(part: Part, channels: string[]) {
 
 export function Desk({ today = false }: { today?: boolean }) {
   const search = useSearchParams();
-  const [drafts, setDrafts] = useState<
-    Record<string, { items: SavedDraft[]; incomplete: boolean }>
-  >({});
+  const [drafts, setDrafts] = useState<Record<string, { items: SavedDraft[]; failed: boolean }>>(
+    {},
+  );
   const draftRequest = useRef(0);
   const chooser = useRef<HTMLDialogElement>(null);
   const api = useApi();
@@ -116,14 +115,10 @@ export function Desk({ today = false }: { today?: boolean }) {
               return { drafts: [], next_cursor: null };
             });
             if (today && !cursor && page.next_cursor && request === draftRequest.current) {
-              setDrafts((old) =>
-                old[id]?.items.length
-                  ? old
-                  : {
-                      ...old,
-                      [id]: { items: page.drafts, incomplete: false },
-                    },
-              );
+              setDrafts((old) => ({
+                ...old,
+                [id]: { items: page.drafts, failed: false },
+              }));
             }
             return { items: page.drafts, next_cursor: page.next_cursor };
           }).then((items) => {
@@ -131,8 +126,8 @@ export function Desk({ today = false }: { today?: boolean }) {
             setDrafts((old) => ({
               ...old,
               [id]: {
-                items: incomplete && old[id]?.items.length > items.length ? old[id].items : items,
-                incomplete,
+                items: incomplete && !items.length ? (old[id]?.items ?? []) : items,
+                failed: incomplete,
               },
             }));
           });
@@ -253,7 +248,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       profileNames.set(name, (profileNames.get(name) ?? 0) + 1);
     }
   }
-  const draftErrors = shown.filter((part) => drafts[part.organization.id]?.incomplete);
+  const draftErrors = shown.filter((part) => drafts[part.organization.id]?.failed);
   const jumpToDrafts = useRef(search.has("drafts"));
   const draftsLoading = shown.some(({ organization }) => drafts[organization.id] === undefined);
   useEffect(() => {
@@ -306,7 +301,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     const destination = [account, network].filter(Boolean).join(" on ") || "this account";
     const [badge, tone, action, description] =
       entry.state === "awaiting_approval" && approvalTooLate(entry, now)
-        ? ["Expired", "failed", "View post", TOO_LATE]
+        ? ["Expired", "failed", "View post", "Change its time to allow approval, or cancel it."]
         : entry.state === "published"
           ? [
               "Published",
