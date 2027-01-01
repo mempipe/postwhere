@@ -1,3 +1,4 @@
+import type { Art } from "./artwork";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
@@ -8,13 +9,24 @@ export function Network({ name }: { name: string }) {
   const network = name.toLowerCase();
   return (
     <span aria-hidden="true" className="network" data-network={network}>
-      {network === "mastodon"
-        ? "m"
-        : network === "threads"
-          ? "@"
-          : network === "linkedin"
-            ? "in"
-            : Array.from(name)[0]?.toUpperCase()}
+      {network === "mastodon" ? (
+        "m"
+      ) : network === "threads" ? (
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="white"
+          strokeWidth="2.1"
+        >
+          <path d="M20 8Q18 2 12 2Q3 2 3 12Q3 22 12 22C22 22 23 11 13 11C6 11 8 17 12 17C17 17 17 7 12 7Q9 7 8 9" />
+        </svg>
+      ) : network === "linkedin" ? (
+        "in"
+      ) : (
+        Array.from(name)[0]?.toUpperCase()
+      )}
     </span>
   );
 }
@@ -34,6 +46,7 @@ export function ScheduleRow({
   network,
   account,
   organizationName,
+  identity,
   organizationId,
   status,
   tone,
@@ -45,6 +58,7 @@ export function ScheduleRow({
   network?: string;
   account?: string;
   organizationName?: string;
+  identity?: { name: string; logo?: Art };
   organizationId?: string;
   status: string;
   tone: string;
@@ -68,11 +82,16 @@ export function ScheduleRow({
             {today ? "Today" : (organizationName ? day : fullDay).format(date)}
             <strong>{time.format(date)}</strong>
           </time>
-          {organizationName && <Initials name={organizationName} />}
+          {organizationName && (
+            <Initials name={identity?.name ?? organizationName} logo={identity?.logo} />
+          )}
           <span className="entry-copy">
             <strong>{body.trim().split("\n")[0]}</strong>
             <span className="muted">
-              {[organizationName, organizationName ? (network ?? account) : account]
+              {[
+                identity?.name ?? organizationName,
+                organizationName ? (network ?? account) : account,
+              ]
                 .filter(Boolean)
                 .join(" · ")}
             </span>

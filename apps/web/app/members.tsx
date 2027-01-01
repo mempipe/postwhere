@@ -30,6 +30,7 @@ interface Invitation {
 }
 
 export interface Organization {
+  metadata?: unknown;
   id: string;
   name: string;
   slug: string;

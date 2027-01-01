@@ -11,7 +11,8 @@ import { Profiles } from "../../profiles";
 import { Publications } from "../../publications";
 import { withProfile } from "../../publishing";
 import { isOwner, manages } from "../../roles";
-import { Claims, ErrorText, Shell, useAction } from "../../ui";
+import { artwork } from "../../artwork";
+import { OrganizationArt, Claims, ErrorText, Shell, useAction } from "../../ui";
 
 interface ApiKey {
   id: string;
@@ -112,14 +113,16 @@ export default function OrganizationPage() {
           <a href={"/orgs/" + organizationId}>View publications</a>
         </header>
       )}
-      <Publishing
-        key={`${organization.id} ${userId}`}
-        organizationId={organization.id}
-        name={organization.name}
-        settings={settings}
-        members={organization.members}
-        canManage={manages(me.role)}
-      />
+      <OrganizationArt value={artwork(organization.metadata)}>
+        <Publishing
+          key={`${organization.id} ${userId}`}
+          organizationId={organization.id}
+          name={organization.name}
+          settings={settings}
+          members={organization.members}
+          canManage={manages(me.role)}
+        />
+      </OrganizationArt>
       {settings && <OrganizationCard organization={organization} me={me} reload={load} />}
       {settings && isOwner(me.role) && <ApiKeys organizationId={organization.id} />}
     </Shell>

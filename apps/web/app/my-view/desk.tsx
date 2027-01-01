@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { artwork, displayProfiles, profileFor } from "../artwork";
 import { answer, type Answer } from "../api";
 import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
@@ -36,6 +37,13 @@ import {
 } from "./schedules";
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+
+function identity(part: Part, channels: string[]) {
+  const profile = profileFor(part.schedule?.list.profiles ?? [], channels);
+  return profile
+    ? { name: profile.name, logo: part.organization.artwork?.[profile.id] }
+    : { name: part.organization.name };
+}
 
 export function Desk({ today = false }: { today?: boolean }) {
   const search = useSearchParams();
@@ -76,7 +84,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       setParts((parts) =>
         listed(
           parts ?? [],
-          organizations.map(({ id, name }) => ({ id, name })),
+          organizations.map(({ id, name, metadata }) => ({ id, name, artwork: artwork(metadata) })),
         ),
       );
       // Drafts refresh on entry and return. A draft failure cannot hide the schedule.
@@ -167,6 +175,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         key={publication.id}
         organizationId={publication.organization_id}
         organizationName={part?.organization.name}
+        identity={part && identity(part, [publication.channel_id])}
         publication={publication}
         channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
         onChanged={(result) => {
@@ -195,10 +204,19 @@ export function Desk({ today = false }: { today?: boolean }) {
           !profile ||
           draft.channels.some((c) => c.chosen && profile.channel_ids.includes(c.channel_id)),
       )
-      .map((draft) => ({ draft, part })),
+      .map((draft) => ({
+        draft,
+        part,
+        author: identity(
+          part,
+          draft.channels.filter((c) => c.chosen).map((c) => c.channel_id),
+        ),
+      })),
   );
+  const scoped = chosen && search.get("org") === chosen.organization.id;
+  const choices = scoped ? [chosen] : (parts ?? []);
   const profileNames = new Map<string, number>();
-  for (const part of parts ?? []) {
+  for (const part of choices) {
     for (const { name } of part.schedule?.list.profiles ?? []) {
       profileNames.set(name, (profileNames.get(name) ?? 0) + 1);
     }
@@ -259,7 +277,8 @@ export function Desk({ today = false }: { today?: boolean }) {
     return (
       <WorkCard
         key={entry.id}
-        name={part.organization.name}
+        {...identity(part, "channel_id" in entry ? [entry.channel_id] : [])}
+        art={part.organization.artwork?.[entry.content_id]}
         body={entry.body}
         description={
           channel && channel.status !== "active" && entry.state === "awaiting_approval"
@@ -276,7 +295,7 @@ export function Desk({ today = false }: { today?: boolean }) {
   }
   const cards = [
     ...priorities.map(priority),
-    ...saved.slice(0, 3 - priorities.length).map(({ draft, part }) => {
+    ...saved.slice(0, 3 - priorities.length).map(({ draft, part, author }) => {
       const networks =
         part.schedule?.list.channels
           .filter((c) => draft.channels.some((d) => d.chosen && d.channel_id === c.id))
@@ -284,7 +303,8 @@ export function Desk({ today = false }: { today?: boolean }) {
       return (
         <WorkCard
           key={draft.content_id}
-          name={part.organization.name}
+          {...author}
+          art={part.organization.artwork?.[draft.content_id]}
           body={draft.body}
           description={
             draft.body.split("\n").slice(1).join(" ").trim() ||
@@ -379,16 +399,16 @@ export function Desk({ today = false }: { today?: boolean }) {
         <>
           <div className="filters" role="group" aria-label="Publishing profile">
             <button
-              aria-pressed={!profile && (!chosen || parts.length === 1)}
+              aria-pressed={!profile && (!chosen || choices.length === 1)}
               onClick={() => {
-                setOrganizationId("");
+                setOrganizationId(scoped ? chosen.organization.id : "");
                 setProfileId("");
               }}
             >
               All profiles
             </button>
-            {parts.map(({ organization: { id, name }, schedule }) => [
-              parts.length > 1 && (
+            {choices.map(({ organization: { id, name, artwork }, schedule }) => [
+              choices.length > 1 && (
                 <button
                   key={id}
                   aria-pressed={org?.id === id && !profile}
@@ -401,7 +421,7 @@ export function Desk({ today = false }: { today?: boolean }) {
                   {name}
                 </button>
               ),
-              ...(schedule?.list.profiles ?? []).map((p) => (
+              ...displayProfiles(schedule?.list.profiles ?? [], artwork).map((p) => (
                 <button
                   key={p.id}
                   aria-pressed={profile?.id === p.id}
@@ -411,7 +431,7 @@ export function Desk({ today = false }: { today?: boolean }) {
                     setProfileId(p.id);
                   }}
                 >
-                  <Initials name={p.name} />
+                  <Initials name={p.name} logo={artwork?.[p.id]} />
                   {(profileNames.get(p.name) ?? 0) > 1 ? name + " · " + p.name : p.name}
                 </button>
               )),
@@ -486,16 +506,16 @@ export function Desk({ today = false }: { today?: boolean }) {
                 <p className="muted">Loading drafts…</p>
               ) : saved.length ? (
                 <ul className="timeline">
-                  {saved.map(({ part, draft }) => (
+                  {saved.map(({ part, draft, author }) => (
                     <li key={draft.content_id} className="publication">
                       <Link
                         className="draft-row"
                         href={"/orgs/" + part.organization.id + "?draft=" + draft.content_id}
                       >
-                        <Initials name={part.organization.name} />
+                        <Initials {...author} />
                         <span className="entry-copy">
                           <strong>{draft.body}</strong>
-                          <span className="muted">{part.organization.name}</span>
+                          <span className="muted">{author.name}</span>
                         </span>
                         <span className="state">Draft</span>
                         <Icon name="next" />
@@ -525,6 +545,17 @@ export function Desk({ today = false }: { today?: boolean }) {
         </>
       )}
       <div className="desk-footer">
+        {scoped && parts && parts.length > 1 && (
+          <Link
+            href={today ? "/" : "/my-view"}
+            onClick={() => {
+              setOrganizationId("");
+              setProfileId("");
+            }}
+          >
+            All organizations
+          </Link>
+        )}
         {today && !!parts?.length && (
           <Link href={schedule + (scope ? "&" : "?") + "drafts"}>View drafts</Link>
         )}

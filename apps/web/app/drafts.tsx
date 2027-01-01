@@ -51,7 +51,7 @@ export function DraftList({
         <ul className="tiles">
           {(every ? loaded : loaded.slice(0, SHOWN)).map((draft) => (
             <li key={draft.content_id} className="tile card publication">
-              <Cover name={name} body={draft.body} />
+              <Cover name={name} body={draft.body} contentId={draft.content_id} />
               <div className="tile-info">
                 <TagNames tags={draft.tags} />
                 <p className="body clamped">{draft.body}</p>

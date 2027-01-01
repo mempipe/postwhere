@@ -1,9 +1,11 @@
 "use client";
 
+import { displayProfiles, type Art } from "./artwork";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   useCallback,
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -12,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { Dateline, Icon, Initials } from "./ui";
+import { Dateline, Icon, Initials, OrganizationArt } from "./ui";
 import { Network, ScheduleRow } from "./schedule-row";
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
@@ -488,6 +490,7 @@ function Compose({
   const [submitted, setSubmitted] = useState<{ list: ChannelList; now: Date } | null>(null);
   const { list, now } = submitted ?? { list: latest, now: new Date() };
   const search = useSearchParams();
+  const files = useContext(OrganizationArt);
   const [profileId, setProfileId] = useState(search.get("profile") ?? "");
   const profile = list.profiles.find(({ id }) => id === profileId);
   const [draft, setDraft] = useState<Draft>(BLANK);
@@ -727,29 +730,31 @@ function Compose({
           <div className="card stack">
             <fieldset className="stack profiles" disabled={submitted !== null}>
               <legend>Publishing profile</legend>
-              {[{ id: "", name }, ...list.profiles].map(({ id, name: label }) => (
-                <label className="option" key={id}>
-                  <Initials name={label} />
-                  <span>
-                    {label}
-                    {!id && <small>All channels</small>}
-                  </span>
-                  <input
-                    type="radio"
-                    name="profile"
-                    checked={id === (profile?.id ?? "")}
-                    onChange={() => {
-                      const chosen = list.profiles.find((item) => item.id === id);
-                      const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
-                      const picked = draft.picked?.filter((id) => inside.includes(id));
-                      setProfileId(id);
-                      // With nothing written, a profile's only channel stands picked again.
-                      change({ picked: picked?.length || draft.body ? picked : null });
-                    }}
-                  />
-                  <Icon name="check" />
-                </label>
-              ))}
+              {[{ id: "", name }, ...displayProfiles(list.profiles, files)].map(
+                ({ id, name: label }) => (
+                  <label className="option" key={id}>
+                    <Initials name={label} profileId={id} />
+                    <span>
+                      {label}
+                      {!id && <small>All channels</small>}
+                    </span>
+                    <input
+                      type="radio"
+                      name="profile"
+                      checked={id === (profile?.id ?? "")}
+                      onChange={() => {
+                        const chosen = list.profiles.find((item) => item.id === id);
+                        const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
+                        const picked = draft.picked?.filter((id) => inside.includes(id));
+                        setProfileId(id);
+                        // With nothing written, a profile's only channel stands picked again.
+                        change({ picked: picked?.length || draft.body ? picked : null });
+                      }}
+                    />
+                    <Icon name="check" />
+                  </label>
+                ),
+              )}
             </fieldset>
             {!usable.length && (
               <p className="muted">
@@ -1205,6 +1210,7 @@ function OwnDraft({
 export function PublicationItem({
   organizationId,
   organizationName,
+  identity,
   publication,
   channel,
   onChanged,
@@ -1214,6 +1220,7 @@ export function PublicationItem({
   organizationId: string;
   /** Given where a list holds several organizations. */
   organizationName?: string;
+  identity?: { name: string; logo?: Art };
   publication: Publication;
   channel: Channel | undefined;
   onChanged: (publication: Publication | null) => void;
@@ -1304,6 +1311,7 @@ export function PublicationItem({
       network={channel && PROVIDER[channel.provider]}
       account={account}
       organizationName={organizationName}
+      identity={identity}
       organizationId={organizationId}
       status={view.label}
       tone={view.tone}

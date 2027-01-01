@@ -1,3 +1,4 @@
+import type { Artwork } from "../artwork.ts";
 import type { Answer, ApiRequest } from "../api.ts";
 import type { ChannelList, Profile } from "../channels.tsx";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../publishing.ts";
 
 export interface Organization {
+  artwork?: Artwork;
   id: string;
   name: string;
 }

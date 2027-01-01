@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import type { Art, Artwork } from "./artwork";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { decodeClaims } from "./api";
 import { useAuth } from "./auth-client";
@@ -38,7 +39,25 @@ export function Icon({ name }: { name: keyof typeof paths }) {
   );
 }
 
-export function Initials({ name }: { name: string }) {
+export const OrganizationArt = createContext<Artwork>({});
+
+export function Initials({
+  name,
+  logo,
+  profileId,
+}: {
+  name: string;
+  logo?: Art;
+  profileId?: string;
+}) {
+  const files = useContext(OrganizationArt);
+  const file = (profileId ? files[profileId] : logo)?.file;
+  const [failed, setFailed] = useState<string>();
+  if (file && failed !== file) {
+    return (
+      <img alt="" className="initials" src={"/artwork/" + file} onError={() => setFailed(file)} />
+    );
+  }
   const words = name.trim().split(/\s+/);
   return (
     <span className="initials" aria-hidden="true">

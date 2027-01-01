@@ -16,7 +16,7 @@ The existing system appearance setting chooses the treatment. No new account pre
 
 ### D3 — Use the December 28 publishing desk
 
-The operator chose Today and Schedule as the main navigation, profile filters, three priority cards, Up next and a dedicated composer. The account menu leads to organization settings. Use the demo's dimensions, typography and responsive layouts. Cards use real writing and typographic covers until the product supports attached media.
+The operator chose Today and Schedule as the main navigation, profile filters, three priority cards, Up next and a dedicated composer. The account menu leads to organization settings. Use the demo's dimensions, typography and responsive layouts. Cards use real writing. The operator chose the demo’s profile marks and cover illustrations. Typographic covers remain the fallback.
 
 Today presents work that already exists. It introduces no new workflow, state or API. Follow-ups, campaigns, media and the prototype's review step remain outside this work.
 
@@ -35,3 +35,13 @@ Proposed: awaiting operator approval.
 Show up to three cards. Fill them from requests for approval, due reminders, unknown outcomes, recent failures, then drafts, in that order. Up next shows up to three upcoming items. Schedule keeps the full waiting list, finished work and older history. Both screens use the existing organization requests. Drafts load independently so a failed request cannot hide the schedule.
 
 A card opens the relevant schedule row or the saved draft. It never approves, publishes or retries anything. The selected profile passes through to new writing. If several organizations are in view, ask which one owns the new writing before opening the composer. Channel and member settings stay scoped to that organization.
+
+### D6 — Match artwork to existing records
+
+Proposed: awaiting operator approval.
+
+Read optional artwork from the organization metadata already returned by Auth. Each entry in `artwork` uses a profile ID for a logo or a content ID for a cover. Its `file` is a basename under Web’s static `/artwork/` directory. An optional integer `order` puts marked profiles first in the selectors. Other profiles keep their API order. Set `fit` to `contain` to keep an illustration intact. Use only artwork suitable for everyone who can reach the site. Supply the files at deployment and keep private examples out of Git.
+
+An organization link shows its own profile filters. The All organizations link returns to the combined view.
+
+Use the profile name and mark when exactly one profile contains all selected channels. Show the organization for ambiguous or unassigned work. A broken or missing image falls back to initials or a typographic cover. Images decorate Web only. They never go to a publishing provider.

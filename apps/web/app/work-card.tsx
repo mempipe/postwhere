@@ -1,9 +1,36 @@
+import { useContext, useState } from "react";
+import type { Art } from "./artwork";
 import Link from "next/link";
 
-import { Icon, Initials } from "./ui";
+import { OrganizationArt, Icon, Initials } from "./ui";
 import { Network } from "./schedule-row";
 
-export function Cover({ name, body }: { name: string; body: string }) {
+export function Cover({
+  name,
+  body,
+  art,
+  contentId,
+}: {
+  name: string;
+  body: string;
+  art?: Art;
+  contentId?: string;
+}) {
+  const files = useContext(OrganizationArt);
+  const source = contentId ? files[contentId] : art;
+  const [failed, setFailed] = useState<string>();
+  if (source && failed !== source.file) {
+    return (
+      <div className="cover illustrated">
+        <img
+          alt=""
+          src={"/artwork/" + source.file}
+          data-fit={source.fit}
+          onError={() => setFailed(source.file)}
+        />
+      </div>
+    );
+  }
   return (
     <div className="cover" aria-hidden="true">
       <span className="imprint">
@@ -17,6 +44,8 @@ export function Cover({ name, body }: { name: string; body: string }) {
 
 export function WorkCard({
   name,
+  logo,
+  art,
   body,
   description,
   badge,
@@ -26,6 +55,8 @@ export function WorkCard({
   href,
 }: {
   name: string;
+  logo?: Art;
+  art?: Art;
   body: string;
   description: string;
   badge: string;
@@ -38,10 +69,10 @@ export function WorkCard({
   return (
     <li>
       <Link className="tile card" href={href}>
-        <Cover name={name} body={title} />
+        <Cover name={name} body={title} art={art} />
         <div className="tile-info">
           <div className="identity">
-            <Initials name={name} />
+            <Initials name={name} logo={logo} />
             <span>{name}</span>
             <span className={"state " + tone}>{badge}</span>
           </div>

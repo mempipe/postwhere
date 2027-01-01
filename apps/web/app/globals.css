@@ -89,7 +89,9 @@ summary {
 }
 
 .app-shell {
+  container-type: inline-size;
   min-height: 100vh;
+  padding: 1px;
 }
 
 .skip-link {
@@ -152,7 +154,7 @@ button.link,
 .brand img {
   display: block;
   width: 154px;
-  height: 38px;
+  height: auto;
 }
 .main-nav {
   align-self: stretch;
@@ -270,7 +272,7 @@ main:focus {
 }
 .filters a,
 .filters button {
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
   border-radius: 99px;
   padding: 7px 12px;
@@ -279,9 +281,13 @@ main:focus {
   font-weight: 500;
   color: var(--muted);
 }
+img.initials {
+  background: transparent;
+  object-fit: cover;
+}
 .filters .initials {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
   font-size: 10px;
 }
 .filters a:hover,
@@ -290,8 +296,9 @@ main:focus {
 .filters a:focus {
   background: var(--surface);
   color: var(--text);
-  border-color: var(--border);
-  box-shadow: 0 2px 3px #132b5308;
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 2px 3px #132b5308;
   text-decoration: none;
 }
 .filters button[aria-pressed="true"],
@@ -353,7 +360,7 @@ h3 {
 
 h1 {
   margin: 0 0 12px;
-  font-size: clamp(28px, 3vw, 38px);
+  font-size: clamp(28px, 3cqw, 38px);
   line-height: 1.17;
   letter-spacing: -0.048em;
 }
@@ -1056,6 +1063,27 @@ details > summary {
   background: #ffdec7 url("/fan.svg") center/cover;
   color: #34221c;
 }
+.cover.illustrated {
+  padding: 0;
+  background: #f8f4eb;
+}
+.illustrated > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 55%;
+}
+.illustrated > img[src$=".svg"] {
+  position: static;
+  height: auto;
+  flex: none;
+}
+.illustrated > img[data-fit="contain"] {
+  object-fit: contain;
+  object-position: center;
+}
 .cover .imprint,
 .cover strong {
   margin-inline: 5%;
@@ -1089,13 +1117,13 @@ details > summary {
   letter-spacing: -0.05em;
   text-wrap: balance;
 }
-.tiles li:nth-child(3n + 2) .cover {
+.tiles li:nth-child(3n + 2) .cover:not(.illustrated) {
   color: white;
   background:
     radial-gradient(ellipse at bottom right, #fa8253 0%, #dd5364 15%, transparent 49%),
     radial-gradient(ellipse at 70% 100%, #485ff0, transparent 75%), #101c43;
 }
-.tiles li:nth-child(3n + 2) .cover::after {
+.tiles li:nth-child(3n + 2) .cover:not(.illustrated)::after {
   content: "";
   position: absolute;
   width: 87%;
@@ -1106,14 +1134,14 @@ details > summary {
   transform: skewX(-25deg);
   mask-image: linear-gradient(90deg, transparent, black 43%);
 }
-.tiles li:nth-child(3n + 2) .cover strong {
+.tiles li:nth-child(3n + 2) .cover:not(.illustrated) strong {
   width: 70%;
 }
-.tiles li:nth-child(3n) .cover {
+.tiles li:nth-child(3n) .cover:not(.illustrated) {
   color: #2d271f;
   background: #f8f4eb;
 }
-.tiles li:nth-child(3n) .cover::before {
+.tiles li:nth-child(3n) .cover:not(.illustrated)::before {
   content: "";
   position: absolute;
   inset: 19% 8% 19% 57%;
@@ -1123,7 +1151,7 @@ details > summary {
     #1e2024;
   box-shadow: 5px 5px 0 #d4c6a5;
 }
-.tiles li:nth-child(3n) .cover strong {
+.tiles li:nth-child(3n) .cover:not(.illustrated) strong {
   font-size: 6.1cqw;
   width: 46%;
 }
@@ -1162,6 +1190,7 @@ details > summary {
   font-size: 10px;
 }
 .tile-info .state {
+  line-height: 1.4;
   margin-left: auto;
   flex: none;
   white-space: nowrap;
@@ -1171,7 +1200,7 @@ details > summary {
   color: light-dark(#7441bc, #cfbfff);
 }
 .tile-info h2 {
-  font-size: clamp(18px, 1.8vw, 23px);
+  font-size: clamp(18px, 1.8cqw, 23px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1299,17 +1328,17 @@ dialog .identity svg {
   overflow-wrap: anywhere;
   max-width: 100%;
 }
-.initials:not(.account .initials) {
+span.initials:not(.account .initials) {
   background: #171923;
   color: white;
 }
-.filters button:nth-child(3n) .initials,
-.profiles label:nth-of-type(3n + 2) .initials {
+.filters button:nth-child(3n) span.initials,
+.profiles label:nth-of-type(3n + 2) span.initials {
   background: #ffde50;
   color: #221e16;
 }
-.filters button:nth-child(3n + 1) .initials,
-.profiles label:nth-of-type(3n + 3) .initials {
+.filters button:nth-child(3n + 1) span.initials,
+.profiles label:nth-of-type(3n + 3) span.initials {
   background: #cfdbff;
   color: #253e94;
 }
@@ -1409,7 +1438,7 @@ dialog .identity svg {
   color: white;
 }
 .network[data-network="threads"] {
-  background: #171927;
+  background: #171925;
   color: white;
   font-size: 18px;
 }
@@ -1473,9 +1502,6 @@ dialog .identity svg {
   .main-nav a {
     font-size: 13px;
   }
-  .brand img {
-    height: 33px;
-  }
 
   .management,
   .split,
@@ -1502,7 +1528,7 @@ dialog .identity svg {
   .timeline time {
     width: 78px;
   }
-  .timeline summary svg {
+  .timeline summary > svg {
     display: none;
   }
 }
@@ -1518,6 +1544,13 @@ dialog .identity svg {
     padding: 0;
     gap: 8px;
   }
+  .priorities p {
+    min-height: 0;
+    font-size: 13px;
+  }
+  .card-bottom {
+    padding-top: 2px;
+  }
   .tile.card .cover {
     height: auto;
     aspect-ratio: 1.9;
@@ -1530,6 +1563,9 @@ dialog .identity svg {
     flex-wrap: wrap;
     gap: 0;
     padding: 9px 16px;
+  }
+  .brand img {
+    width: 135px;
   }
   .topbar-inner:has(.main-nav) {
     padding-bottom: 0;
@@ -1602,13 +1638,14 @@ dialog .identity svg {
   .schedule .filters {
     gap: 1px;
   }
-  .schedule .filters button {
-    padding: 6px 2px;
-    font-size: 11.5px;
-    letter-spacing: -0.02em;
+  .schedule .filters .initials {
+    width: 16px;
+    height: 16px;
   }
-  .schedule .filters button[aria-pressed="true"] {
-    padding-inline: 6px;
+  .schedule .filters button {
+    padding: 6px;
+    min-height: 31px;
+    gap: 5px;
   }
   .schedule .filters button:focus-visible {
     outline-offset: 0;
@@ -1626,7 +1663,6 @@ dialog .identity svg {
     min-height: 32px;
   }
   .filters svg,
-  .filters .initials,
   .timeline .initials,
   .timeline .network {
     display: none;
@@ -1689,7 +1725,18 @@ dialog .identity svg {
     margin-top: 18px;
   }
 }
-@media (max-width: 375px) {
+@media (max-width: 412px) {
+  .schedule .filters button {
+    font-size: 11.5px;
+  }
+  .schedule .filters .initials {
+    display: none;
+  }
+}
+@media (max-width: 377px) {
+  .schedule .filters button {
+    padding: 5px 6px;
+  }
   h1 {
     font-size: 25px;
   }
