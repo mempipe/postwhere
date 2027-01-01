@@ -2,6 +2,7 @@ import type { Artwork } from "../artwork.ts";
 import type { Answer, ApiRequest } from "../api.ts";
 import type { ChannelList, Profile } from "../channels.tsx";
 import {
+  approvalTooLate,
   chronological,
   isDue,
   loadAll,
@@ -51,7 +52,7 @@ export async function loadSchedule(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,
   organizationId: string,
   from: Date,
-  waited: Map<string, string>,
+  waited?: Map<string, string>,
 ): Promise<Schedule> {
   const path = `/v1/orgs/${organizationId}`;
   const [{ publications }, list, reminders] = await Promise.all([
@@ -69,6 +70,7 @@ export async function loadSchedule(
       return { items, next_cursor };
     }),
   ]);
+  if (!waited) return { publications, reminders, list, from };
   for (const publication of publications) {
     if (!isFinished(publication)) waited.set(publication.id, organizationId);
   }
@@ -202,12 +204,17 @@ export function daysBefore(time: Date, days: number): Date {
 type Entry = Publication | Reminder;
 
 export function deskItems(unfinished: Entry[], finished: Publication[], now: Date) {
-  const priorities = [
-    ...unfinished.filter((item) => item.state === "awaiting_approval"),
+  const approvals = unfinished.filter(
+    (item): item is Publication => item.state === "awaiting_approval",
+  );
+  const attention = [
+    ...approvals.filter((item) => !approvalTooLate(item, now)),
     ...unfinished.filter((item) => item.state === "waiting" && isDue(item, now)),
     ...unfinished.filter((item) => item.state === "outcome_unknown"),
     ...finished.filter((item) => item.state === "failed"),
-  ].slice(0, 3);
+    ...approvals.filter((item) => approvalTooLate(item, now)),
+  ];
+  const priorities = attention.slice(0, 3);
   const upcoming = unfinished.filter(
     (item) =>
       item.state === "scheduled" ||
@@ -218,7 +225,12 @@ export function deskItems(unfinished: Entry[], finished: Publication[], now: Dat
   const recent = priorities.length
     ? []
     : finished.filter((item) => item.state === "published").slice(0, 3);
-  return { priorities, recent, upcoming: upcoming.slice(0, 3) };
+  return {
+    priorities,
+    remaining: attention.length - priorities.length,
+    recent,
+    upcoming: upcoming.slice(0, 3),
+  };
 }
 
 export function dateGroups(entries: Entry[]) {

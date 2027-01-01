@@ -10,7 +10,9 @@ import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import { PublicationItem, useAutoRefresh } from "../publications";
 import {
+  approvalTooLate,
   canStillGoOut,
+  describeState,
   formatTime,
   loadAll,
   type SavedDraft,
@@ -20,6 +22,7 @@ import {
   type Scheduler,
 } from "../publishing";
 import { ReminderItem } from "../reminders";
+import { ScheduleRow } from "../schedule-row";
 import { WorkCard } from "../work-card";
 import { PROVIDER } from "../channels";
 import { Dateline, Initials, Icon, ErrorText } from "../ui";
@@ -48,7 +51,9 @@ function identity(part: Part, channels: string[]) {
 
 export function Desk({ today = false }: { today?: boolean }) {
   const search = useSearchParams();
-  const [drafts, setDrafts] = useState<Record<string, SavedDraft[] | null>>({});
+  const [drafts, setDrafts] = useState<
+    Record<string, { items: SavedDraft[]; incomplete: boolean }>
+  >({});
   const draftRequest = useRef(0);
   const chooser = useRef<HTMLDialogElement>(null);
   const api = useApi();
@@ -57,8 +62,18 @@ export function Desk({ today = false }: { today?: boolean }) {
   const [parts, setParts] = useState<Part[] | null>(null);
   const [scheduler, setScheduler] = useState<Answer<Scheduler> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [organizationId, setOrganizationId] = useState(search.get("org") ?? "");
-  const [profileId, setProfileId] = useState(search.get("profile") ?? "");
+  const organizationId = search.get("org") ?? search.get("filter") ?? "";
+  const profileId = search.get("profile") ?? "";
+  function filter(id: string, profile?: string) {
+    const query = new URLSearchParams();
+    if (id) query.set(scoped ? "org" : "filter", id);
+    if (profile) query.set("profile", profile);
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + (query.size ? "?" + query : ""),
+    );
+  }
   // What became of a reminder, once its card is gone.
   const [said, setSaid] = useState<string | null>(null);
   // Where the finished publications start.
@@ -91,22 +106,24 @@ export function Desk({ today = false }: { today?: boolean }) {
       // Drafts refresh on entry and return. A draft failure cannot hide the schedule.
       if (includeDrafts) {
         draftRequest.current = request;
-        setDrafts({});
         for (const { id } of organizations) {
+          let incomplete = false;
           loadAll<SavedDraft>(async (cursor) => {
             const page = await api<{ drafts: SavedDraft[]; next_cursor: string | null }>(
               `/v1/orgs/${id}/drafts${cursor ? "?cursor=" + encodeURIComponent(cursor) : ""}`,
-            );
-            return { items: page.drafts, next_cursor: page.next_cursor };
-          })
-            .catch(() => null)
-            .then((items) => {
-              if (request === draftRequest.current) setDrafts((old) => ({ ...old, [id]: items }));
+            ).catch(() => {
+              incomplete = true;
+              return { drafts: [], next_cursor: null };
             });
+            return { items: page.drafts, next_cursor: page.next_cursor };
+          }).then((items) => {
+            if (request === draftRequest.current)
+              setDrafts((old) => ({ ...old, [id]: { items, incomplete } }));
+          });
         }
       }
       for (const { id } of organizations) {
-        answer(() => loadSchedule(api, id, from, waited.current)).then((sent) =>
+        answer(() => loadSchedule(api, id, from, today ? undefined : waited.current)).then((sent) =>
           setParts((parts) => parts && answered(parts, id, request, sent)),
         );
       }
@@ -118,7 +135,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         if (request >= seen.current) setScheduler(sent);
       }
     },
-    [api, client],
+    [api, client, today],
   );
 
   const { chosen, profile, shown, publications, reminders } = narrowed(
@@ -191,7 +208,8 @@ export function Desk({ today = false }: { today?: boolean }) {
     );
   }
 
-  const { priorities, recent, upcoming } = deskItems(unfinished, finished, new Date());
+  const now = new Date();
+  const { priorities, remaining, recent, upcoming } = deskItems(unfinished, finished, now);
   const org = chosen?.organization;
   const scope = org
     ? "?org=" +
@@ -200,7 +218,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     : "";
   const schedule = "/my-view" + scope;
   const saved = shown.flatMap((part) =>
-    (drafts[part.organization.id] ?? [])
+    (drafts[part.organization.id]?.items ?? [])
       .filter(
         (draft) =>
           !profile ||
@@ -223,7 +241,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       profileNames.set(name, (profileNames.get(name) ?? 0) + 1);
     }
   }
-  const draftErrors = shown.filter((part) => drafts[part.organization.id] === null);
+  const draftErrors = shown.filter((part) => drafts[part.organization.id]?.incomplete);
   const jumpToDrafts = useRef(search.has("drafts"));
   const draftsLoading = shown.some(({ organization }) => drafts[organization.id] === undefined);
   useEffect(() => {
@@ -241,6 +259,32 @@ export function Desk({ today = false }: { today?: boolean }) {
       Post here
     </>
   );
+  const itemLink = (id: string) =>
+    schedule + (scope ? "&" : "?") + "item=" + encodeURIComponent(id);
+  function upcomingLink(entry: Publication | Reminder) {
+    const part = shown.find((p) => p.organization.id === entry.organization_id)!;
+    const channel =
+      "channel_id" in entry && part.schedule?.list.channels.find((c) => c.id === entry.channel_id);
+    const view =
+      "network" in entry
+        ? { label: "Publish by hand", tone: "reported" }
+        : describeState(entry, now);
+    return (
+      <ScheduleRow
+        key={entry.id}
+        href={itemLink(entry.id)}
+        at={entry.planned_at}
+        body={entry.body}
+        organizationName={part.organization.name}
+        identity={identity(part, "channel_id" in entry ? [entry.channel_id] : [])}
+        network={
+          "network" in entry ? entry.network : channel ? PROVIDER[channel.provider] : undefined
+        }
+        status={view.label}
+        tone={view.tone}
+      />
+    );
+  }
   function postCard(entry: Publication | Reminder) {
     const part = shown.find((p) => p.organization.id === entry.organization_id)!;
     const channel =
@@ -249,40 +293,47 @@ export function Desk({ today = false }: { today?: boolean }) {
     const account = "network" in entry ? entry.account : channel ? channel.handle : null;
     const destination = [account, network].filter(Boolean).join(" on ") || "this account";
     const [badge, tone, action, description] =
-      entry.state === "published"
+      entry.state === "awaiting_approval" && approvalTooLate(entry, now)
         ? [
-            "Published",
-            "published",
-            "View details",
-            destination + "\nPlanned for " + formatTime(entry.planned_at),
+            "Expired",
+            "failed",
+            "View post",
+            "This post can no longer be approved. Open it to cancel it.",
           ]
-        : entry.state === "awaiting_approval"
+        : entry.state === "published"
           ? [
-              "To review",
-              "review",
-              "Review post",
-              "Review the text and time for " + destination + ".",
+              "Published",
+              "published",
+              "View details",
+              destination + "\nPlanned for " + formatTime(entry.planned_at),
             ]
-          : entry.state === "waiting"
+          : entry.state === "awaiting_approval"
             ? [
-                "Due now",
-                "unknown",
-                "View reminder",
-                "Publish on " + network + " as " + account + ", then record the link.",
+                "To review",
+                "review",
+                "Review post",
+                "Review the text and time for " + destination + ".",
               ]
-            : entry.state === "outcome_unknown"
+            : entry.state === "waiting"
               ? [
-                  "Outcome unknown",
-                  "uncertain",
-                  "Check outcome",
-                  "Check " + destination + " and record what happened.",
+                  "Due now",
+                  "unknown",
+                  "View reminder",
+                  "Publish on " + network + " as " + account + ", then record the link.",
                 ]
-              : [
-                  "Failed",
-                  "failed",
-                  "Review failure",
-                  "See why this didn’t reach " + destination + " before retrying.",
-                ];
+              : entry.state === "outcome_unknown"
+                ? [
+                    "Outcome unknown",
+                    "uncertain",
+                    "Check outcome",
+                    "Check " + destination + " and record what happened.",
+                  ]
+                : [
+                    "Failed",
+                    "failed",
+                    "Review failure",
+                    "See why this didn’t reach " + destination + " before retrying.",
+                  ];
     return (
       <WorkCard
         key={entry.id}
@@ -291,7 +342,10 @@ export function Desk({ today = false }: { today?: boolean }) {
         art={part.organization.artwork?.[entry.content_id]}
         body={entry.body}
         description={
-          channel && channel.status !== "active" && entry.state === "awaiting_approval"
+          channel &&
+          channel.status !== "active" &&
+          entry.state === "awaiting_approval" &&
+          !approvalTooLate(entry, now)
             ? "Reconnect " + destination + " in organization settings before publishing."
             : description
         }
@@ -299,7 +353,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         badge={badge}
         tone={tone}
         action={action}
-        href={schedule + (scope ? "&" : "?") + "item=" + encodeURIComponent(entry.id)}
+        href={itemLink(entry.id)}
       />
     );
   }
@@ -395,7 +449,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       )}
       {draftErrors.length > 0 && (
         <p className="error" role="alert">
-          Drafts could not be loaded for {names(draftErrors)}.
+          Some drafts could not be loaded for {names(draftErrors)}.
         </p>
       )}
       <ErrorText error={problem} />
@@ -411,10 +465,7 @@ export function Desk({ today = false }: { today?: boolean }) {
           <div className="filters" role="group" aria-label="Publishing profile">
             <button
               aria-pressed={!profile && (!chosen || choices.length === 1)}
-              onClick={() => {
-                setOrganizationId(scoped ? chosen.organization.id : "");
-                setProfileId("");
-              }}
+              onClick={() => filter(scoped ? chosen.organization.id : "")}
             >
               All profiles
             </button>
@@ -423,10 +474,7 @@ export function Desk({ today = false }: { today?: boolean }) {
                 <button
                   key={id}
                   aria-pressed={org?.id === id && !profile}
-                  onClick={() => {
-                    setOrganizationId(id);
-                    setProfileId("");
-                  }}
+                  onClick={() => filter(id)}
                 >
                   <Initials name={name} />
                   {name}
@@ -437,10 +485,7 @@ export function Desk({ today = false }: { today?: boolean }) {
                   key={p.id}
                   aria-pressed={profile?.id === p.id}
                   title={name}
-                  onClick={() => {
-                    setOrganizationId(id);
-                    setProfileId(p.id);
-                  }}
+                  onClick={() => filter(id, p.id)}
                 >
                   <Initials name={p.name} logo={artwork?.[p.id]} />
                   {(profileNames.get(p.name) ?? 0) > 1 ? name + " · " + p.name : p.name}
@@ -478,6 +523,12 @@ export function Desk({ today = false }: { today?: boolean }) {
                   </ul>
                 </>
               )}
+              {remaining > 0 && (
+                <Link href={schedule}>
+                  {remaining} more {remaining === 1 ? "item needs" : "items need"} attention in
+                  Schedule
+                </Link>
+              )}
               <div className="heading next-heading">
                 <h2>Up next</h2>
                 <Link className="identity" href={schedule}>
@@ -485,9 +536,18 @@ export function Desk({ today = false }: { today?: boolean }) {
                 </Link>
               </div>
               {!!upcoming.length ? (
-                <ul className="timeline">{upcoming.map(item)}</ul>
+                <ul className="timeline">{upcoming.map(upcomingLink)}</ul>
               ) : (
-                complete && <p className="muted">Nothing scheduled yet.</p>
+                complete && (
+                  <p className="muted">
+                    Nothing scheduled yet.{" "}
+                    {chosen?.schedule?.list.channels.length === 0 && (
+                      <Link href={`/orgs/${chosen.organization.id}?settings#channels`}>
+                        See how to connect an account in organization settings.
+                      </Link>
+                    )}
+                  </p>
+                )
               )}
             </>
           ) : (
@@ -571,15 +631,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       )}
       <div className="desk-footer">
         {scoped && parts && parts.length > 1 && (
-          <Link
-            href={today ? "/" : "/my-view"}
-            onClick={() => {
-              setOrganizationId("");
-              setProfileId("");
-            }}
-          >
-            All organizations
-          </Link>
+          <Link href={today ? "/" : "/my-view"}>All organizations</Link>
         )}
         {today && !!parts?.length && (
           <Link href={schedule + (scope ? "&" : "?") + "drafts"}>View drafts</Link>

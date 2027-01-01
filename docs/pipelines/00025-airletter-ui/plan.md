@@ -2,7 +2,7 @@
 
 ## Standing
 
-Built on #116 and deployed to an isolated preview. Awaiting operator review of D4, D5, D6, D8 and the result. The intent remains in progress.
+Built on #116. The isolated preview shows the version before review. Awaiting operator review of D4, D5, D6, D8 and the result. The intent remains in progress.
 
 ## Changes
 
@@ -19,8 +19,8 @@ Built on #116 and deployed to an isolated preview. Awaiting operator review of D
 
 ## Verification
 
-- `pnpm --filter @postwhere/web typecheck` passed. `pnpm --filter @postwhere/web test` passed all 131 tests, including priority selection, local date grouping, ambiguous channel membership, profile ordering, avatar metadata, recent work and artwork paths.
-- `docker compose build app` with the standalone file and a private preview override passed. The separate test installation used that image and synthetic data. The preview retained its existing volumes. `docker inspect` confirmed that the running preview and disposable installation used the same image.
+- `pnpm --filter @postwhere/web typecheck` passed. `pnpm --filter @postwhere/web test` passed all 132 tests, including priority selection, local date grouping, ambiguous channel membership, profile ordering, avatar metadata, recent work and artwork paths.
+- `docker compose build app` with the standalone file and a private preview override passed. The separate test installation used that image and synthetic data. The preview retained its existing volumes. `docker inspect` confirmed that both installations used the same image for the original comparison.
 - `node smoke.mjs` in the disposable test directory passed in Chrome. It opened the approval, manual reminder and unknown outcome from Today. It checked profile selection, draft loading, saving, tag filtering, unfinished writing, keyboard access to settings, owner and member access, and a draft request failure. Dropping a successful scheduling response locked the editor. Resending used the same body and key and produced one publication, which was then cancelled.
 - The same check measured horizontal overflow on Today, Schedule, publications, the composer and both settings screens at 320, 375, 390, 570, 600, 768, 816, 960, 1200 and 1440 pixels. All fit.
 - `LIVE=1 node capture.mjs` signed in through the private HTTPS address. `node gallery.mjs` verified the twelve images of Today, Schedule and the composer in both appearances at 1200 × 1100 and 390 × 844. These checks used the typographic fallback.
@@ -28,6 +28,7 @@ Built on #116 and deployed to an isolated preview. Awaiting operator review of D
 - `node verify-art.mjs` compared the demo with the private preview in Chrome at 1200, 768 and 390 px. Each cover and avatar matched the reference dimensions. Some pixel values differed. It checked filters, Schedule, the composer, settings, both appearances and image failures. Today fit from 320 to 1440 px.
 - `node records.mjs` in the isolated installation checked image validation, owner upload and removal, reload, member visibility and Auth’s refusal of a member update. It substituted two published records in the browser to check the quiet desk, details, links and history at six widths from 320 to 1200 px in both appearances.
 - `node quiet.mjs` used two distinct published records with identical text in the disposable database. Each card opened the correct record and provider link on an emulated phone. No real provider was contacted.
+- On a separate standalone build, `node review.mjs` checked the overflow link, Up next destinations, browser history after filtering, and writing across organization settings. It interrupted a scheduling request, opened settings, went back and compared the original request body and key with the resend. `node drafts.mjs` simulated a failed second page of drafts and an organization with no channels. The first three cards remained visible, profile names matched across views and setup links kept the writing on return. The updated `node smoke.mjs` passed at all ten widths.
 
 ## Limits
 

@@ -1075,11 +1075,6 @@ details > summary {
   object-fit: cover;
   object-position: center 55%;
 }
-.illustrated > img[src$=".svg"] {
-  position: static;
-  height: auto;
-  flex: none;
-}
 .illustrated > img[data-fit="contain"] {
   object-fit: contain;
   object-position: center;
@@ -1372,16 +1367,6 @@ span.initials:not(.account .initials) {
   background: #171923;
   color: white;
 }
-.filters button:nth-child(3n) span.initials,
-.profiles label:nth-of-type(3n + 2) span.initials {
-  background: #ffde50;
-  color: #221e16;
-}
-.filters button:nth-child(3n + 1) span.initials,
-.profiles label:nth-of-type(3n + 3) span.initials {
-  background: #cfdbff;
-  color: #253e94;
-}
 .timeline {
   margin: 12px 0 24px;
 }
@@ -1408,7 +1393,8 @@ span.initials:not(.account .initials) {
   margin: 26px 0 12px;
   justify-content: space-between;
 }
-.timeline summary {
+.timeline :is(summary, .upcoming) {
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 16px;
@@ -1424,7 +1410,7 @@ span.initials:not(.account .initials) {
 .timeline details {
   border-radius: inherit;
 }
-.timeline summary:hover,
+.timeline :is(summary, .upcoming):hover,
 .timeline details[open] summary {
   background: var(--surface-soft);
 }
@@ -1485,10 +1471,6 @@ span.initials:not(.account .initials) {
 .network[data-network="linkedin"] {
   background: #1268bc;
   color: white;
-}
-.footnote {
-  font-size: 13px;
-  margin-top: 14px;
 }
 @media (min-width: 816px) {
   .tiles:has(> li:nth-child(2):last-child) {
@@ -1564,14 +1546,14 @@ span.initials:not(.account .initials) {
   .account > button > span:nth-child(2) {
     display: none;
   }
-  .timeline summary {
+  .timeline :is(summary, .upcoming) {
     gap: 10px;
     padding: 14px;
   }
   .timeline time {
     width: 78px;
   }
-  .timeline summary > svg {
+  .timeline :is(summary, .upcoming) > svg {
     display: none;
   }
 }
@@ -1706,8 +1688,8 @@ span.initials:not(.account .initials) {
     min-height: 32px;
   }
   .filters svg,
-  .timeline summary .initials,
-  .timeline summary .network,
+  .timeline :is(summary, .upcoming) .initials,
+  .timeline :is(summary, .upcoming) .network,
   .timeline .draft-row .initials {
     display: none;
   }
@@ -1749,7 +1731,7 @@ span.initials:not(.account .initials) {
   .entry-copy .muted {
     font-size: 12px;
   }
-  .timeline summary {
+  .timeline :is(summary, .upcoming) {
     min-height: 66px;
     gap: 9px;
   }

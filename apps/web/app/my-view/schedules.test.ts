@@ -119,6 +119,9 @@ describe("loadSchedule", () => {
     const loaded = await loadSchedule(after.api, "org_a", from, waited);
     assert.deepEqual(loaded, { publications: [settled], reminders: [late], list, from });
     assert.equal(after.requests.length, 4);
+    const today = await loadSchedule(after.api, "org_a", from);
+    assert.deepEqual(today.publications, []);
+    assert.equal(after.requests.length, 7);
   });
 });
 
@@ -255,6 +258,16 @@ describe("Publishing desk", () => {
     assert.deepEqual(priorities, [review, due, uncertain]);
     assert.deepEqual(upcoming, [post, next]);
   });
+  test("counts overflow and puts expired approvals behind actionable work", () => {
+    const expired = publication("expired", "awaiting_approval", now.toISOString());
+    const approval = publication("now", "awaiting_approval", later);
+    const due = reminder("due", early);
+    const unknown = publication("check", "outcome_unknown", early);
+    const failed = publication("error", "failed", early);
+    const desk = deskItems([expired, due, unknown, approval], [failed], now);
+    assert.deepEqual(desk.priorities, [approval, due, unknown]);
+    assert.equal(desk.remaining, 2);
+  });
   test("shows failed work but never treats published or cancelled as actionable", () => {
     const failed = publication("retry", "failed", early);
     assert.deepEqual(
@@ -292,7 +305,7 @@ test("on a quiet desk, show only the latest three published records in schedule 
   );
   assert.deepEqual(deskItems([], finished, now).recent, [live[3], live[2], live[1]]);
   assert.deepEqual(
-    deskItems([publication("review", "awaiting_approval", now.toISOString())], finished, now)
+    deskItems([publication("review", "awaiting_approval", "2027-01-02T12:00:00Z")], finished, now)
       .recent,
     [],
   );
