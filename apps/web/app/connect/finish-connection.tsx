@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -53,14 +54,13 @@ export function FinishConnection({
       });
       return;
     }
+    // The provider may have consumed the code even if no answer reaches us.
+    sessionStorage.removeItem(pendingConnection(provider, state));
     api(`/v1/orgs/${organizationId}/channels/${provider}`, {
       method: "POST",
       body: { authorization_id: state, code },
     })
-      .then(() => {
-        sessionStorage.removeItem(pendingConnection(provider, state));
-        router.replace(channels);
-      })
+      .then(() => router.replace(channels))
       .catch((caught) => {
         const known = caught instanceof ApiError ? refused[caught.code] : undefined;
         setProblem({
@@ -81,9 +81,9 @@ export function FinishConnection({
       ) : problem ? (
         <>
           <p className="error">{problem.message}</p>
-          <a href={problem.channels ?? "/?settings"}>
+          <Link replace href={problem.channels ?? "/?settings"}>
             {problem.channels ? "Back to Channels" : "Open settings"}
-          </a>
+          </Link>
         </>
       ) : (
         <p className="muted">Connecting the account…</p>
