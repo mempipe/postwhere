@@ -17,6 +17,7 @@ import {
   loadThrough,
   localTime,
   merged,
+  nextApprovalDeadline,
   newIdempotencyKey,
   openDraft,
   plannedAt,
@@ -374,13 +375,42 @@ describe("describeState", () => {
     assert.deepEqual(STATES.filter(approvable), ["awaiting_approval"]);
   });
 
-  test("stops offering approval once the deadline has passed", () => {
-    const view = describeState(
-      publication({ state: "awaiting_approval", deadline: "2026-11-18T12:00:00Z" }),
-      now,
-    );
-    assert.equal(view.approvable, false);
-    assert.equal(view.cancellable, true);
+  test("only the next live approval needs to wake an open view", () => {
+    const waiting = (ms: number) =>
+      publication({
+        state: "awaiting_approval",
+        deadline: new Date(now.getTime() + ms).toISOString(),
+      });
+    const items = [
+      waiting(20),
+      waiting(-1),
+      waiting(10),
+      { ...waiting(5), state: "scheduled" as const },
+    ];
+    assert.equal(nextApprovalDeadline(items, now), now.getTime() + 10);
+    assert.equal(nextApprovalDeadline(items, new Date(now.getTime() + 10)), now.getTime() + 20);
+    assert.equal(nextApprovalDeadline(items, new Date(now.getTime() + 20)), undefined);
+  });
+
+  test("shows an expired approval from its deadline until rescheduled", () => {
+    const waiting = publication({ state: "awaiting_approval", deadline: now.toISOString() });
+    const before = describeState(waiting, new Date(now.getTime() - 1));
+    assert.equal(before.label, "Awaiting approval");
+    assert.equal(before.tone, "waiting");
+    assert.equal(before.approvable, true);
+
+    for (const time of [now, new Date(now.getTime() + 1)]) {
+      const view = describeState(waiting, time);
+      assert.equal(view.label, "Expired");
+      assert.equal(view.tone, "failed");
+      assert.equal(view.approvable, false);
+      assert.equal(view.cancellable, true);
+    }
+
+    const moved = describeState({ ...waiting, deadline: "2026-11-19T12:00:00Z" }, now);
+    assert.equal(moved.label, before.label);
+    assert.equal(moved.tone, before.tone);
+    assert.equal(moved.approvable, true);
   });
 
   test("says an agent's publication goes out only once approved", () => {

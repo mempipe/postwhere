@@ -10,7 +10,6 @@ import { useApi } from "../api-client";
 import { useAuth } from "../auth-client";
 import { PublicationItem, useAutoRefresh } from "../publications";
 import {
-  approvalTooLate,
   canStillGoOut,
   describeState,
   formatTime,
@@ -26,6 +25,7 @@ import { ScheduleRow } from "../schedule-row";
 import { WorkCard } from "../work-card";
 import { PROVIDER } from "../channels";
 import { Dateline, Initials, Icon, ErrorText } from "../ui";
+import { useApprovalTime } from "../use-approval-time";
 import {
   answered,
   byProgress,
@@ -207,6 +207,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         identity={part && identity(part, [publication.channel_id])}
         art={part?.organization.artwork?.[publication.content_id]}
         publication={publication}
+        now={now}
         channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
         onChanged={(result) => {
           if (result) {
@@ -219,7 +220,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     );
   }
 
-  const now = new Date();
+  const now = useApprovalTime(publications);
   const { priorities, remaining, recent, upcoming } = deskItems(unfinished, finished, now);
   const org = chosen?.organization;
   const scoped = chosen && search.get("org") === chosen.organization.id;
@@ -299,9 +300,15 @@ export function Desk({ today = false }: { today?: boolean }) {
     const network = "network" in entry ? entry.network : channel ? PROVIDER[channel.provider] : "";
     const account = "network" in entry ? entry.account : channel ? channel.handle : null;
     const destination = [account, network].filter(Boolean).join(" on ") || "this account";
+    const approval = entry.state === "awaiting_approval" && describeState(entry, now);
     const [badge, tone, action, description] =
-      entry.state === "awaiting_approval" && approvalTooLate(entry, now)
-        ? ["Expired", "failed", "View post", "Change its time to allow approval, or cancel it."]
+      approval && !approval.approvable
+        ? [
+            approval.label,
+            approval.tone,
+            "View post",
+            "Change its time to allow approval, or cancel it.",
+          ]
         : entry.state === "published"
           ? [
               "Published",
@@ -309,7 +316,7 @@ export function Desk({ today = false }: { today?: boolean }) {
               "View details",
               destination + "\nPlanned for " + formatTime(entry.planned_at),
             ]
-          : entry.state === "awaiting_approval"
+          : approval
             ? [
                 "To review",
                 "review",
@@ -344,10 +351,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         art={part.organization.artwork?.[entry.content_id]}
         body={entry.body}
         description={
-          channel &&
-          channel.status !== "active" &&
-          entry.state === "awaiting_approval" &&
-          !approvalTooLate(entry, now)
+          channel && channel.status !== "active" && approval && approval.approvable
             ? "Reconnect " + destination + " in organization settings before publishing."
             : description
         }

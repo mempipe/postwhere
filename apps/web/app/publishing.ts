@@ -802,6 +802,16 @@ export function approvalTooLate(publication: Publication, now: Date): boolean {
   return Date.parse(publication.deadline) <= now.getTime();
 }
 
+export function nextApprovalDeadline(publications: Publication[], now: Date) {
+  let next: number | undefined;
+  for (const publication of publications) {
+    if (publication.state !== "awaiting_approval") continue;
+    const deadline = Date.parse(publication.deadline);
+    if (deadline > now.getTime() && (next === undefined || deadline < next)) next = deadline;
+  }
+  return next;
+}
+
 export interface StateView {
   label: string;
   tone: "waiting" | "working" | "published" | "failed" | "unknown" | "cancelled";
@@ -819,9 +829,18 @@ export function describeState(
   now: Date,
   account = "the channel's account",
 ): StateView {
+  if (publication.state === "awaiting_approval" && approvalTooLate(publication, now)) {
+    return {
+      label: "Expired",
+      tone: "failed",
+      detail: TOO_LATE,
+      cancellable: true,
+      approvable: false,
+    };
+  }
   return {
     ...describe(publication, now, account),
-    approvable: publication.state === "awaiting_approval" && !approvalTooLate(publication, now),
+    approvable: publication.state === "awaiting_approval",
   };
 }
 
@@ -835,9 +854,8 @@ function describe(
       return {
         label: "Awaiting approval",
         tone: "waiting",
-        detail: approvalTooLate(publication, now)
-          ? TOO_LATE
-          : Date.parse(publication.planned_at) <= now.getTime()
+        detail:
+          Date.parse(publication.planned_at) <= now.getTime()
             ? `An API key created this. Its time has passed. Approved now, it goes out if it starts by ${formatTime(publication.deadline)}.`
             : "An API key created this. It goes out at its time only after you approve it.",
         cancellable: true,

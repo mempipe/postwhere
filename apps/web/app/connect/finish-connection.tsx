@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -10,7 +11,7 @@ import { Shell } from "../ui";
 
 /**
  * Where a provider sends the browser after the operator approves Postwhere:
- * hands the code to API, then returns to the organization.
+ * hands the code to API, then returns to Channels in organization settings.
  */
 export function FinishConnection({
   provider,
@@ -27,7 +28,7 @@ export function FinishConnection({
   const session = client.useSession();
   const api = useApi();
   const router = useRouter();
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ message: string; channels: string | null } | null>(null);
   // A code works once, and React runs an effect twice in development.
   const started = useRef(false);
 
@@ -37,26 +38,35 @@ export function FinishConnection({
     const query = new URLSearchParams(window.location.search);
     const state = query.get("state");
     const code = query.get("code");
-    if (query.get("error")) {
-      setProblem(`Postwhere was not approved at ${where}, so nothing was connected.`);
-      return;
-    }
     const organizationId = state && sessionStorage.getItem(pendingConnection(provider, state));
-    if (!state || !code || !organizationId) {
-      setProblem("Start connecting an account from your organization's page, in this browser tab.");
+    const channels = organizationId ? `/orgs/${organizationId}?settings#channels` : null;
+    if (query.get("error")) {
+      setProblem({
+        message: `Postwhere was not approved at ${where}, so nothing was connected.`,
+        channels,
+      });
       return;
     }
+    if (!state || !code || !channels) {
+      setProblem({
+        message: "In this tab, start again from Channels in organization settings.",
+        channels,
+      });
+      return;
+    }
+    // The provider may have consumed the code even if no answer reaches us.
+    sessionStorage.removeItem(pendingConnection(provider, state));
     api(`/v1/orgs/${organizationId}/channels/${provider}`, {
       method: "POST",
       body: { authorization_id: state, code },
     })
-      .then(() => {
-        sessionStorage.removeItem(pendingConnection(provider, state));
-        router.replace(`/orgs/${organizationId}`);
-      })
+      .then(() => router.replace(channels))
       .catch((caught) => {
         const known = caught instanceof ApiError ? refused[caught.code] : undefined;
-        setProblem(known ?? (caught instanceof Error ? caught.message : String(caught)));
+        setProblem({
+          message: known ?? (caught instanceof Error ? caught.message : String(caught)),
+          channels,
+        });
       });
   }, [api, provider, refused, router, session.data, where]);
 
@@ -66,11 +76,15 @@ export function FinishConnection({
         <p className="muted">Loading…</p>
       ) : !session.data ? (
         <p>
-          <a href="/">Sign in</a>, then start connecting the account again from your organization's
-          page.
+          <a href="/">Sign in</a>, then start again from Channels in organization settings.
         </p>
       ) : problem ? (
-        <p className="error">{problem}</p>
+        <>
+          <p className="error">{problem.message}</p>
+          <Link replace href={problem.channels ?? "/?settings"}>
+            {problem.channels ? "Back to Channels" : "Open settings"}
+          </Link>
+        </>
       ) : (
         <p className="muted">Connecting the account…</p>
       )}

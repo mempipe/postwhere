@@ -70,6 +70,7 @@ import { NetworkInput, RecordItem, RecordPost } from "./records";
 import { ReminderItem } from "./reminders";
 import { ContentTags, TagFields, TagFilter, type OnTagged } from "./tags";
 import { useWholeList, type WholeList } from "./whole-list";
+import { useApprovalTime } from "./use-approval-time";
 
 // Worker looks for due work every 5 seconds, so a publication sent now shows
 // its outcome within one or two refreshes.
@@ -300,7 +301,8 @@ export function Publications({
     if (!writing) window.history.pushState(null, "", "?compose");
   }
   const postButton = useRef<HTMLButtonElement>(null);
-  const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
+  const now = useApprovalTime(publications ?? []);
+  const due = reminders.loaded?.filter((reminder) => isDue(reminder, now)).length ?? 0;
 
   return (
     <section id="publications" tabIndex={-1}>
@@ -416,6 +418,7 @@ export function Publications({
                   key={entry.id}
                   organizationId={organizationId}
                   publication={entry}
+                  now={now}
                   identity={profileIdentity(entry.channel_id)}
                   channel={handles.get(entry.channel_id)}
                   known={known}
@@ -1227,6 +1230,7 @@ export function PublicationItem({
   identity,
   art,
   publication,
+  now,
   channel,
   onChanged,
   known,
@@ -1238,6 +1242,7 @@ export function PublicationItem({
   identity?: { name: string; logo?: Art };
   art?: Art;
   publication: Publication;
+  now: Date;
   channel: Channel | undefined;
   onChanged: (publication: Publication | null) => void;
   known?: string[];
@@ -1246,7 +1251,7 @@ export function PublicationItem({
 }) {
   const api = useApi();
   const account = channel && accountOf(channel);
-  const view = describeState(publication, new Date(), account);
+  const view = describeState(publication, now, account);
   const fix = fixFor(publication.state);
   const [open, setOpen] = useState<Fix | "cancel" | null>(null);
   const [acting, setActing] = useState(false);
@@ -1280,7 +1285,7 @@ export function PublicationItem({
   }
 
   function approve() {
-    // The card can be up to one refresh behind the deadline.
+    // The deadline may have passed since the last render.
     if (approvalTooLate(publication, new Date())) {
       setProblem(TOO_LATE);
       onChanged(null);
@@ -1305,7 +1310,9 @@ export function PublicationItem({
       ? publication.state === "scheduled"
         ? `${cannotPublish(channel)} It fails at its planned time unless the account is connected again.`
         : publication.state === "awaiting_approval"
-          ? `${cannotPublish(channel)} If approved, it fails unless the account is connected again before it is sent.`
+          ? view.approvable
+            ? `${cannotPublish(channel)} If approved, it fails unless the account is connected again before it is sent.`
+            : cannotPublish(channel)
           : publication.state === "failed"
             ? `${cannotPublish(channel)} Sent again, it fails unless the account is connected first.`
             : null
@@ -1341,9 +1348,7 @@ export function PublicationItem({
         )
       }
       organizationId={organizationId}
-      status={
-        publication.state === "awaiting_approval" && !view.approvable ? "Expired" : view.label
-      }
+      status={view.label}
       tone={view.tone}
     >
       <ContentTags {...{ organizationId, known, onTagged }} item={publication} />
