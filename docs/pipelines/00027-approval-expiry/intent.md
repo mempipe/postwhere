@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 ---
 
 # Intent 00027 — Recognize expired approvals
