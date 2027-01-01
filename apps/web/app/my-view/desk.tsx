@@ -25,6 +25,7 @@ import { ScheduleRow } from "../schedule-row";
 import { WorkCard } from "../work-card";
 import { PROVIDER } from "../channels";
 import { Dateline, Initials, Icon, ErrorText } from "../ui";
+import { useApprovalTime } from "../use-approval-time";
 import {
   answered,
   byProgress,
@@ -206,6 +207,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         identity={part && identity(part, [publication.channel_id])}
         art={part?.organization.artwork?.[publication.content_id]}
         publication={publication}
+        now={now}
         channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
         onChanged={(result) => {
           if (result) {
@@ -218,7 +220,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     );
   }
 
-  const now = new Date();
+  const now = useApprovalTime(publications);
   const { priorities, remaining, recent, upcoming } = deskItems(unfinished, finished, now);
   const org = chosen?.organization;
   const scoped = chosen && search.get("org") === chosen.organization.id;

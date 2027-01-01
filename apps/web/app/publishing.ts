@@ -802,6 +802,16 @@ export function approvalTooLate(publication: Publication, now: Date): boolean {
   return Date.parse(publication.deadline) <= now.getTime();
 }
 
+export function nextApprovalDeadline(publications: Publication[], now: Date) {
+  let next: number | undefined;
+  for (const publication of publications) {
+    if (publication.state !== "awaiting_approval") continue;
+    const deadline = Date.parse(publication.deadline);
+    if (deadline > now.getTime() && (next === undefined || deadline < next)) next = deadline;
+  }
+  return next;
+}
+
 export interface StateView {
   label: string;
   tone: "waiting" | "working" | "published" | "failed" | "unknown" | "cancelled";

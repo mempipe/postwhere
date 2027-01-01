@@ -17,6 +17,7 @@ import {
   loadThrough,
   localTime,
   merged,
+  nextApprovalDeadline,
   newIdempotencyKey,
   openDraft,
   plannedAt,
@@ -372,6 +373,23 @@ describe("describeState", () => {
     const approvable = (state: Publication["state"]) =>
       describeState(publication({ state, deadline: "2026-11-19T00:30:00Z" }), now).approvable;
     assert.deepEqual(STATES.filter(approvable), ["awaiting_approval"]);
+  });
+
+  test("only the next live approval needs to wake an open view", () => {
+    const waiting = (ms: number) =>
+      publication({
+        state: "awaiting_approval",
+        deadline: new Date(now.getTime() + ms).toISOString(),
+      });
+    const items = [
+      waiting(20),
+      waiting(-1),
+      waiting(10),
+      { ...waiting(5), state: "scheduled" as const },
+    ];
+    assert.equal(nextApprovalDeadline(items, now), now.getTime() + 10);
+    assert.equal(nextApprovalDeadline(items, new Date(now.getTime() + 10)), now.getTime() + 20);
+    assert.equal(nextApprovalDeadline(items, new Date(now.getTime() + 20)), undefined);
   });
 
   test("shows an expired approval from its deadline until rescheduled", () => {

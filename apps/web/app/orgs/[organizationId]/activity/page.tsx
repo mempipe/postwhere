@@ -29,6 +29,7 @@ import {
 } from "../../../publishing";
 import { SignIn } from "../../../sign-in";
 import { ErrorText, Shell, useAnsweredSession } from "../../../ui";
+import { useApprovalTime } from "../../../use-approval-time";
 
 export default function ActivityPageRoute() {
   const { organizationId } = useParams<{ organizationId: string }>();
@@ -245,7 +246,8 @@ function Subject({
   publication: Publication;
   account: string | undefined;
 }) {
-  const { label, tone } = describeState(publication, new Date(), account);
+  const now = useApprovalTime([publication]);
+  const { label, tone } = describeState(publication, now, account);
   return (
     <div className="publication subject">
       <div className="head">
