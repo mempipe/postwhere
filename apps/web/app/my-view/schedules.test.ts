@@ -280,3 +280,24 @@ describe("Publishing desk", () => {
     );
   });
 });
+
+test("on a quiet desk, show only the latest three published records in schedule order", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const live = [1, 2, 3, 4].map((i) =>
+    publication(String(i), "published", "2027-01-01T0" + i + ":00:00Z"),
+  );
+  const { finished } = byProgress(
+    [...live, publication("cancel", "cancelled", now.toISOString())],
+    [],
+  );
+  assert.deepEqual(deskItems([], finished, now).recent, [live[3], live[2], live[1]]);
+  assert.deepEqual(
+    deskItems([publication("review", "awaiting_approval", now.toISOString())], finished, now)
+      .recent,
+    [],
+  );
+  assert.deepEqual(
+    deskItems([], [publication("failed", "failed", now.toISOString()), ...finished], now).recent,
+    [],
+  );
+});

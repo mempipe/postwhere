@@ -9,20 +9,23 @@ export function Cover({
   name,
   body,
   art,
+  logo,
   contentId,
 }: {
   name: string;
   body: string;
   art?: Art;
-  contentId?: string;
+  contentId: string;
+  logo?: Art;
 }) {
   const files = useContext(OrganizationArt);
-  const source = contentId ? files[contentId] : art;
+  const source = art ?? files[contentId];
   const [failed, setFailed] = useState<string>();
   if (source && failed !== source.file) {
     return (
       <div className="cover illustrated">
         <img
+          loading="lazy"
           alt=""
           src={"/artwork/" + source.file}
           data-fit={source.fit}
@@ -32,17 +35,22 @@ export function Cover({
     );
   }
   return (
-    <div className="cover" aria-hidden="true">
+    <div
+      className="cover letterpress"
+      data-design={contentId.charCodeAt(contentId.length - 1) % 3}
+      aria-hidden="true"
+    >
       <span className="imprint">
-        <Initials name={name} />
+        <Initials name={name} logo={logo} />
         {name}
       </span>
-      <strong>{body}</strong>
+      <strong>{body.trim().split("\n")[0]}</strong>
     </div>
   );
 }
 
 export function WorkCard({
+  contentId,
   name,
   logo,
   art,
@@ -58,6 +66,7 @@ export function WorkCard({
   logo?: Art;
   art?: Art;
   body: string;
+  contentId: string;
   description: string;
   badge: string;
   tone: string;
@@ -69,7 +78,7 @@ export function WorkCard({
   return (
     <li>
       <Link className="tile card" href={href}>
-        <Cover name={name} body={title} art={art} />
+        <Cover name={name} body={title} art={art} logo={logo} contentId={contentId} />
         <div className="tile-info">
           <div className="identity">
             <Initials name={name} logo={logo} />

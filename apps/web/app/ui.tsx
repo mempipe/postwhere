@@ -55,7 +55,12 @@ export function Initials({
   const [failed, setFailed] = useState<string>();
   if (file && failed !== file) {
     return (
-      <img alt="" className="initials" src={"/artwork/" + file} onError={() => setFailed(file)} />
+      <img
+        alt=""
+        className="initials"
+        src={file.startsWith("data:image/jpeg;base64,") ? file : "/artwork/" + file}
+        onError={() => setFailed(file)}
+      />
     );
   }
   const words = name.trim().split(/\s+/);
@@ -180,7 +185,7 @@ export function useAction() {
       setPending(false);
     }
   }
-  return { pending, error, run };
+  return { pending, error, run, clearError: () => setError(null) };
 }
 
 // While signed out, Better Auth marks every refetch as pending, such as the

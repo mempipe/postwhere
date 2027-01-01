@@ -1,6 +1,6 @@
 "use client";
 
-import { displayProfiles, type Art } from "./artwork";
+import { displayProfiles, profileFor, type Art } from "./artwork";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -19,6 +19,7 @@ import { Network, ScheduleRow } from "./schedule-row";
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
+import { Cover } from "./work-card";
 import { DraftList } from "./drafts";
 import { ErrorLine, FixForm, TimeField } from "./forms";
 import type { Member } from "./members";
@@ -122,6 +123,11 @@ export function Publications({
   reloadChannels: () => Promise<void>;
 }) {
   const api = useApi();
+  const files = useContext(OrganizationArt);
+  function profileIdentity(channelId: string) {
+    const profile = profileFor(list?.profiles ?? [], [channelId]);
+    return profile ? { name: profile.name, logo: files[profile.id] } : { name };
+  }
   const [publications, setPublications] = useState<Publication[] | null>(null);
   // The cursor after the oldest page shown: undefined until the first page
   // loads, and null once every page is shown. The ref lets a refresh read it
@@ -412,6 +418,7 @@ export function Publications({
                   key={entry.id}
                   organizationId={organizationId}
                   publication={entry}
+                  identity={profileIdentity(entry.channel_id)}
                   channel={handles.get(entry.channel_id)}
                   known={known}
                   onTagged={onTagged}
@@ -1211,6 +1218,7 @@ export function PublicationItem({
   organizationId,
   organizationName,
   identity,
+  art,
   publication,
   channel,
   onChanged,
@@ -1221,6 +1229,7 @@ export function PublicationItem({
   /** Given where a list holds several organizations. */
   organizationName?: string;
   identity?: { name: string; logo?: Art };
+  art?: Art;
   publication: Publication;
   channel: Channel | undefined;
   onChanged: (publication: Publication | null) => void;
@@ -1310,8 +1319,20 @@ export function PublicationItem({
       body={publication.body}
       network={channel && PROVIDER[channel.provider]}
       account={account}
+      handle={channel?.handle ?? undefined}
       organizationName={organizationName}
       identity={identity}
+      publishedCover={
+        publication.state === "published" &&
+        identity && (
+          <Cover
+            {...identity}
+            body={publication.body}
+            art={art}
+            contentId={publication.content_id}
+          />
+        )
+      }
       organizationId={organizationId}
       status={view.label}
       tone={view.tone}
@@ -1325,8 +1346,13 @@ export function PublicationItem({
       {publication.state === "published" &&
         publication.remote_url &&
         /^https?:\/\//i.test(publication.remote_url) && (
-          <a href={publication.remote_url} target="_blank" rel="noreferrer">
-            View the post
+          <a
+            className="primary live-link"
+            href={publication.remote_url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            View the post <Icon name="right" />
           </a>
         )}
       <p>

@@ -118,6 +118,7 @@ export default function OrganizationPage() {
           key={`${organization.id} ${userId}`}
           organizationId={organization.id}
           name={organization.name}
+          reloadOrganization={load}
           settings={settings}
           members={organization.members}
           canManage={manages(me.role)}
@@ -131,6 +132,7 @@ export default function OrganizationPage() {
 
 // Settings and publishing use the same channel list. Publications refreshes it with the schedule.
 function Publishing({
+  reloadOrganization,
   name,
   settings,
   organizationId,
@@ -140,6 +142,7 @@ function Publishing({
   organizationId: string;
   name: string;
   settings: boolean;
+  reloadOrganization: () => Promise<void>;
   members: Member[];
   canManage: boolean;
 }) {
@@ -192,6 +195,7 @@ function Publishing({
               organizationId={organizationId}
               canManage={canManage}
               list={list}
+              reloadOrganization={reloadOrganization}
               onChanged={showProfile}
             />
           )}

@@ -215,7 +215,10 @@ export function deskItems(unfinished: Entry[], finished: Publication[], now: Dat
       item.state === "publishing" ||
       (item.state === "waiting" && !isDue(item, now)),
   );
-  return { priorities, upcoming: upcoming.slice(0, 3) };
+  const recent = priorities.length
+    ? []
+    : finished.filter((item) => item.state === "published").slice(0, 3);
+  return { priorities, recent, upcoming: upcoming.slice(0, 3) };
 }
 
 export function dateGroups(entries: Entry[]) {

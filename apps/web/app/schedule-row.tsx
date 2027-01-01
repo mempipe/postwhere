@@ -45,8 +45,10 @@ export function ScheduleRow({
   body,
   network,
   account,
+  handle,
   organizationName,
   identity,
+  publishedCover,
   organizationId,
   status,
   tone,
@@ -57,8 +59,10 @@ export function ScheduleRow({
   body: string;
   network?: string;
   account?: string;
+  handle?: string;
   organizationName?: string;
   identity?: { name: string; logo?: Art };
+  publishedCover?: ReactNode;
   organizationId?: string;
   status: string;
   tone: string;
@@ -89,7 +93,7 @@ export function ScheduleRow({
             <strong>{body.trim().split("\n")[0]}</strong>
             <span className="muted">
               {[
-                identity?.name ?? organizationName,
+                organizationName && (identity?.name ?? organizationName),
                 organizationName ? (network ?? account) : account,
               ]
                 .filter(Boolean)
@@ -100,20 +104,48 @@ export function ScheduleRow({
           <span className={`state ${tone}`}>{status}</span>
           <Icon name="next" />
         </summary>
-        <div className="entry-detail">
-          <div className="muted">
-            {formatTime(at)}
-            {account && ` · ${account}`}
-            {organizationName && (
-              <>
-                {" · "}
-                <Link href={`/orgs/${organizationId}`}>{organizationName}</Link>
-              </>
-            )}
+        {publishedCover && identity ? (
+          <div className="entry-detail published-detail">
+            <div className="record-context">
+              {publishedCover}
+              <div className="identity">
+                <Initials {...identity} />
+                <strong>{identity.name}</strong>
+              </div>
+              {organizationName && <Link href={`/orgs/${organizationId}`}>{organizationName}</Link>}
+            </div>
+            <div className="record-post">
+              <div className="identity">
+                {network && <Network name={network} />}
+                <div className="grow">
+                  <strong>{network ?? "Post"}</strong>
+                  {handle && <div className="muted">{handle}</div>}
+                </div>
+                <span className="state published">{status}</span>
+              </div>
+              <p className="body" dir="auto">
+                {body}
+              </p>
+              <div className="muted">Planned for {formatTime(at)}</div>
+              {children}
+            </div>
           </div>
-          <p className="body">{body}</p>
-          {children}
-        </div>
+        ) : (
+          <div className="entry-detail">
+            <div className="muted">
+              {formatTime(at)}
+              {account && ` · ${account}`}
+              {organizationName && (
+                <>
+                  {" · "}
+                  <Link href={`/orgs/${organizationId}`}>{organizationName}</Link>
+                </>
+              )}
+            </div>
+            <p className="body">{body}</p>
+            {children}
+          </div>
+        )}
       </details>
     </li>
   );

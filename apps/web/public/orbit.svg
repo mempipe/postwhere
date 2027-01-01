@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">
+  <defs>
+    <linearGradient id="sun" x2="0.28" y2="1">
+      <stop stop-color="#fff1bf"/><stop offset=".45" stop-color="#ff9d69"/><stop offset="1" stop-color="#e94f68"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(171 153) rotate(-25)" fill="none" stroke="#a9c9ff" stroke-width="2">
+    <circle r="124" opacity=".4"/><circle r="146" opacity=".2"/>
+    <circle r="96" fill="url(#sun)" stroke="none"/>
+    <path d="M-91 -33C-210 -16 -206 42 0 42S211 -16 91 -33M-88 -42C-236 -30 -244 57 0 57S236 -30 88 -42" stroke="#fff6df"/>
+    <circle cx="-139" cy="19" r="12" fill="#ffca84" stroke="none"/>
+  </g>
+  <path d="M55 29 60 51 81 56 60 61 55 83 50 61 29 56 50 51ZM261 231 264 246 279 249 264 252 261 267 258 252 243 249 258 246Z" fill="white"/>
+</svg>

@@ -32,7 +32,7 @@ Web's standalone image must copy the public directory so the same artwork works 
 
 Proposed: awaiting operator approval.
 
-Show up to three cards. Fill them from requests for approval, due reminders, unknown outcomes, recent failures, then drafts, in that order. Up next shows up to three upcoming items. Schedule keeps the full waiting list, finished work and older history. Both screens use the existing organization requests. Drafts load independently so a failed request cannot hide the schedule.
+Show up to three priority and draft cards. Fill them from requests for approval, due reminders, unknown outcomes, recent failures, then drafts, in that order. Up next shows up to three upcoming items. Schedule keeps the full waiting list, finished work and older history. Both screens use the existing organization requests. Drafts load independently so a failed request cannot hide the schedule.
 
 A card opens the relevant schedule row or the saved draft. It never approves, publishes or retries anything. The selected profile passes through to new writing. If several organizations are in view, ask which one owns the new writing before opening the composer. Channel and member settings stay scoped to that organization.
 
@@ -45,3 +45,15 @@ Read optional artwork from the organization metadata already returned by Auth. E
 An organization link shows its own profile filters. The All organizations link returns to the combined view.
 
 Use the profile name and mark when exactly one profile contains all selected channels. Show the organization for ambiguous or unassigned work. A broken or missing image falls back to initials or a typographic cover. Images decorate Web only. They never go to a publishing provider.
+
+### D7 — Make the desk useful after publishing
+
+The operator chose configurable profile avatars, recent publications on a quiet Today, designed covers for text and the demo’s published detail layout. These are presentation changes. No image is attached to a post and no work is published by opening a card.
+
+### D8 — Reuse the organization’s settings and the schedule
+
+Proposed: awaiting operator approval.
+
+Owners and admins can choose a JPEG, PNG or WebP of up to 5 MB. Web crops the center square to a 128 px JPEG and saves the thumbnail under the profile ID in the organization’s `avatars` metadata through Auth. Removing it restores the deployment logo or initials. Deleting a profile does not remove its thumbnail from Auth. Remove the photo first to clear it. Keep deployment artwork and unrelated settings when changing a photo. Read the latest settings before saving. Two concurrent saves to organization metadata can still overwrite each other because Auth updates it as a whole. Revisit storage if the thumbnails make the organization list slow or concurrent editing becomes common.
+
+If no item needs action, show a separate Recently published section above any drafts. Use up to three published items from the existing week of schedule history, newest planned time first. Keep each channel’s publication separate, even when two posts have the same text. The time shown is the planned time. The list cannot establish an exact delivery time. Keep the content’s cover stable when filtering. The published record shows the full text, destination, status, available link and history without inventing follow-ups or statistics.

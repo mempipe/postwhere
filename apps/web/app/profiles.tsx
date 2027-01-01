@@ -2,6 +2,7 @@
 
 import { useContext, useState, type FormEvent } from "react";
 
+import { AvatarEditor } from "./avatar-editor";
 import { useApi } from "./api-client";
 import { accountOf, STATUS, type Channel, type ChannelList, type Profile } from "./channels";
 import { channelsIn } from "./publishing";
@@ -9,6 +10,7 @@ import { displayProfiles } from "./artwork";
 import { OrganizationArt, Initials, ErrorText, useAction } from "./ui";
 
 export function Profiles({
+  reloadOrganization,
   organizationId,
   canManage,
   list,
@@ -17,6 +19,7 @@ export function Profiles({
   organizationId: string;
   canManage: boolean;
   list: ChannelList;
+  reloadOrganization: () => Promise<void>;
   /** Takes a profile as API answered it, or only its id once it is deleted. */
   onChanged: (id: string, saved?: Profile) => void;
 }) {
@@ -59,6 +62,13 @@ export function Profiles({
                     {profile.name}
                     <ProfileChannels channels={channelsIn(channels, profile)} />
                   </div>
+                  {canOpen && (
+                    <AvatarEditor
+                      organizationId={organizationId}
+                      profile={profile}
+                      reload={reloadOrganization}
+                    />
+                  )}
                   {canOpen && (
                     <button className="ghost" onClick={() => setEditing(profile.id)}>
                       Edit

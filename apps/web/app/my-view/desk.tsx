@@ -11,6 +11,7 @@ import { useAuth } from "../auth-client";
 import { PublicationItem, useAutoRefresh } from "../publications";
 import {
   canStillGoOut,
+  formatTime,
   loadAll,
   type SavedDraft,
   schedulerWarning,
@@ -176,6 +177,7 @@ export function Desk({ today = false }: { today?: boolean }) {
         organizationId={publication.organization_id}
         organizationName={part?.organization.name}
         identity={part && identity(part, [publication.channel_id])}
+        art={part?.organization.artwork?.[publication.content_id]}
         publication={publication}
         channel={part?.schedule?.list.channels.find(({ id }) => id === publication.channel_id)}
         onChanged={(result) => {
@@ -189,7 +191,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     );
   }
 
-  const { priorities, upcoming } = deskItems(unfinished, finished, new Date());
+  const { priorities, recent, upcoming } = deskItems(unfinished, finished, new Date());
   const org = chosen?.organization;
   const scope = org
     ? "?org=" +
@@ -239,7 +241,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       Post here
     </>
   );
-  function priority(entry: Publication | Reminder) {
+  function postCard(entry: Publication | Reminder) {
     const part = shown.find((p) => p.organization.id === entry.organization_id)!;
     const channel =
       "channel_id" in entry && part.schedule?.list.channels.find((c) => c.id === entry.channel_id);
@@ -247,36 +249,44 @@ export function Desk({ today = false }: { today?: boolean }) {
     const account = "network" in entry ? entry.account : channel ? channel.handle : null;
     const destination = [account, network].filter(Boolean).join(" on ") || "this account";
     const [badge, tone, action, description] =
-      entry.state === "awaiting_approval"
+      entry.state === "published"
         ? [
-            "To review",
-            "review",
-            "Review post",
-            "Review the text and time for " + destination + ".",
+            "Published",
+            "published",
+            "View details",
+            destination + "\nPlanned for " + formatTime(entry.planned_at),
           ]
-        : entry.state === "waiting"
+        : entry.state === "awaiting_approval"
           ? [
-              "Due now",
-              "unknown",
-              "View reminder",
-              "Publish on " + network + " as " + account + ", then record the link.",
+              "To review",
+              "review",
+              "Review post",
+              "Review the text and time for " + destination + ".",
             ]
-          : entry.state === "outcome_unknown"
+          : entry.state === "waiting"
             ? [
-                "Outcome unknown",
-                "uncertain",
-                "Check outcome",
-                "Check " + destination + " and record what happened.",
+                "Due now",
+                "unknown",
+                "View reminder",
+                "Publish on " + network + " as " + account + ", then record the link.",
               ]
-            : [
-                "Failed",
-                "failed",
-                "Review failure",
-                "See why this didn’t reach " + destination + " before retrying.",
-              ];
+            : entry.state === "outcome_unknown"
+              ? [
+                  "Outcome unknown",
+                  "uncertain",
+                  "Check outcome",
+                  "Check " + destination + " and record what happened.",
+                ]
+              : [
+                  "Failed",
+                  "failed",
+                  "Review failure",
+                  "See why this didn’t reach " + destination + " before retrying.",
+                ];
     return (
       <WorkCard
         key={entry.id}
+        contentId={entry.content_id}
         {...identity(part, "channel_id" in entry ? [entry.channel_id] : [])}
         art={part.organization.artwork?.[entry.content_id]}
         body={entry.body}
@@ -294,7 +304,7 @@ export function Desk({ today = false }: { today?: boolean }) {
     );
   }
   const cards = [
-    ...priorities.map(priority),
+    ...priorities.map(postCard),
     ...saved.slice(0, 3 - priorities.length).map(({ draft, part, author }) => {
       const networks =
         part.schedule?.list.channels
@@ -303,6 +313,7 @@ export function Desk({ today = false }: { today?: boolean }) {
       return (
         <WorkCard
           key={draft.content_id}
+          contentId={draft.content_id}
           {...author}
           art={part.organization.artwork?.[draft.content_id]}
           body={draft.body}
@@ -448,10 +459,24 @@ export function Desk({ today = false }: { today?: boolean }) {
           {loading.length > 0 && <p className="muted">Loading {names(loading)}…</p>}
           {today ? (
             <>
+              {complete && recent.length > 0 && (
+                <>
+                  <h2 className="recent-heading">Recently published</h2>
+                  <ul className="tiles priorities" aria-label="Recently published">
+                    {recent.map(postCard)}
+                  </ul>
+                </>
+              )}
               {!!cards.length && (
-                <ul className="tiles priorities" aria-label="Needs attention">
-                  {cards}
-                </ul>
+                <>
+                  {complete && !!recent.length && <h2>Drafts</h2>}
+                  <ul
+                    className="tiles priorities"
+                    aria-label={priorities.length ? "Needs attention" : "Drafts"}
+                  >
+                    {cards}
+                  </ul>
+                </>
               )}
               <div className="heading next-heading">
                 <h2>Up next</h2>
