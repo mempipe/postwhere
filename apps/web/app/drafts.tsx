@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { accountOf, type ChannelList } from "./channels";
 import { describeDraft, type SavedDraft } from "./publishing";
 import { Cover } from "./work-card";
-import { Icon } from "./ui";
+import { profileFor } from "./artwork";
+import { Icon, OrganizationArt } from "./ui";
 import { TagNames } from "./tags";
 import type { WholeList } from "./whole-list";
 
@@ -31,6 +32,7 @@ export function DraftList({
   busy: boolean;
   onOpen: (draft: SavedDraft) => void;
 }) {
+  const files = useContext(OrganizationArt);
   const [every, setEvery] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const loaded = all?.filter(({ tags }) => !tag || tags.includes(tag));
@@ -49,50 +51,61 @@ export function DraftList({
       )}
       {loaded?.length ? (
         <ul className="tiles">
-          {(every ? loaded : loaded.slice(0, SHOWN)).map((draft) => (
-            <li key={draft.content_id} className="tile card publication">
-              <Cover name={name} body={draft.body} contentId={draft.content_id} />
-              <div className="tile-info">
-                <TagNames tags={draft.tags} />
-                <p className="body clamped">{draft.body}</p>
-                <p className="muted">
-                  {describeDraft(
-                    draft,
-                    list.channels
-                      .filter(({ id }) =>
-                        draft.channels.some(
-                          ({ channel_id, chosen }) => chosen && channel_id === id,
-                        ),
-                      )
-                      .map(accountOf),
+          {(every ? loaded : loaded.slice(0, SHOWN)).map((draft) => {
+            const profile = profileFor(
+              list.profiles,
+              draft.channels.filter((c) => c.chosen).map((c) => c.channel_id),
+            );
+            return (
+              <li key={draft.content_id} className="tile card publication">
+                <Cover
+                  name={profile?.name ?? name}
+                  logo={profile && files[profile.id]}
+                  body={draft.body}
+                  contentId={draft.content_id}
+                />
+                <div className="tile-info">
+                  <TagNames tags={draft.tags} />
+                  <p className="body clamped">{draft.body}</p>
+                  <p className="muted">
+                    {describeDraft(
+                      draft,
+                      list.channels
+                        .filter(({ id }) =>
+                          draft.channels.some(
+                            ({ channel_id, chosen }) => chosen && channel_id === id,
+                          ),
+                        )
+                        .map(accountOf),
+                    )}
+                  </p>
+                  {draft.content_id === openId ? (
+                    <p className="muted">Current draft.</p>
+                  ) : asking === draft.content_id && unsaved ? (
+                    <div className="row">
+                      <span>Your current text is not saved. Replace it with this draft?</span>
+                      <button className="ghost" onClick={() => open(draft)} disabled={busy}>
+                        Yes, replace it
+                      </button>
+                      <button className="ghost" onClick={() => setAsking(null)} disabled={busy}>
+                        Keep writing
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="row">
+                      <button
+                        className="ghost"
+                        onClick={() => (unsaved ? setAsking(draft.content_id) : open(draft))}
+                        disabled={busy}
+                      >
+                        Edit draft <Icon name="right" />
+                      </button>
+                    </div>
                   )}
-                </p>
-                {draft.content_id === openId ? (
-                  <p className="muted">Current draft.</p>
-                ) : asking === draft.content_id && unsaved ? (
-                  <div className="row">
-                    <span>Your current text is not saved. Replace it with this draft?</span>
-                    <button className="ghost" onClick={() => open(draft)} disabled={busy}>
-                      Yes, replace it
-                    </button>
-                    <button className="ghost" onClick={() => setAsking(null)} disabled={busy}>
-                      Keep writing
-                    </button>
-                  </div>
-                ) : (
-                  <div className="row">
-                    <button
-                      className="ghost"
-                      onClick={() => (unsaved ? setAsking(draft.content_id) : open(draft))}
-                      disabled={busy}
-                    >
-                      Edit draft <Icon name="right" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            </li>
-          ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         loaded && (

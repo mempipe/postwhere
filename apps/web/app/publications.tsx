@@ -295,7 +295,10 @@ export function Publications({
   const loading =
     ((!publications || loadedTag !== tag) && !problem) || records.loading || reminders.loading;
   const search = useSearchParams();
-  const [writing, setWriting] = useState(search.has("compose"));
+  const writing = search.has("compose");
+  function compose() {
+    if (!writing) window.history.pushState(null, "", "?compose");
+  }
   const postButton = useRef<HTMLButtonElement>(null);
   const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
 
@@ -309,12 +312,7 @@ export function Publications({
           <Dateline />
           <h1>{name}</h1>
         </div>
-        <button
-          className="primary"
-          ref={postButton}
-          disabled={!list}
-          onClick={() => setWriting(true)}
-        >
+        <button className="primary" ref={postButton} disabled={!list} onClick={compose}>
           <Icon name="plus" />
           Post here
         </button>
@@ -329,9 +327,9 @@ export function Publications({
         <Compose
           writing={writing}
           name={name}
-          show={() => setWriting(true)}
+          show={compose}
           back={() => {
-            setWriting(false);
+            window.history.replaceState(null, "", window.location.pathname);
             requestAnimationFrame(() => postButton.current?.focus());
           }}
           organizationId={organizationId}
@@ -551,7 +549,10 @@ function Compose({
     setStopped(false);
     // A chosen profile would mark the draft's other channels as outside it.
     setProfileId("");
-    if (saved) show();
+    if (saved && !writing) {
+      if (search.has("draft")) window.history.replaceState(null, "", "?compose");
+      else show();
+    }
     text.current?.focus();
   }
 
@@ -766,8 +767,14 @@ function Compose({
             {!usable.length && (
               <p className="muted">
                 {profile
-                  ? `No channel in ${profile.name} can publish.`
-                  : "Connect a Mastodon or Threads account in organization settings to publish. You can already write, save a draft, and plan a post to publish by hand."}
+                  ? `No channel in ${profile.name} can publish. `
+                  : "No connected channel can publish. "}
+                Check{" "}
+                <Link href={`/orgs/${organizationId}?settings#channels`}>
+                  organization settings
+                </Link>{" "}
+                to connect an account. You can already write, save a draft, and plan a post to
+                publish by hand.
               </p>
             )}
             <p className="muted team-note">Shared with {name}.</p>
@@ -963,9 +970,9 @@ function Compose({
         <div className="heading section-heading">
           <h2 id="drafts">Drafts</h2>
           {missingDraft && <p role="alert">The requested draft is no longer available.</p>}
-          {!writing && (opened || unsaved) && (
+          {!writing && (opened || unsaved || busy) && (
             <button className="link" type="button" onClick={show}>
-              Continue writing <Icon name="right" />
+              {submitted ? "Return to submission" : "Continue writing"} <Icon name="right" />
             </button>
           )}
           {filter}

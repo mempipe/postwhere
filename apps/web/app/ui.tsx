@@ -118,7 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </Link>
               </nav>
               <div className="account">
-                <button popoverTarget="account-menu" aria-label="Account">
+                <button popoverTarget="account-menu" aria-label="My view, Account">
                   <Initials name={user.name || user.email} />
                   <span>My view</span>
                   <Icon name="down" />

@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Activity, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "../../auth-client";
 import { useApi } from "../../api-client";
@@ -110,7 +111,7 @@ export default function OrganizationPage() {
             <a href="#members">Members</a>
             {isOwner(me.role) && <a href="#api-keys">API keys</a>}
           </nav>
-          <a href={"/orgs/" + organizationId}>View publications</a>
+          <Link href={"/orgs/" + organizationId}>View publications</Link>
         </header>
       )}
       <OrganizationArt value={artwork(organization.metadata)}>
@@ -172,7 +173,7 @@ function Publishing({
 
   return (
     <>
-      {!settings && (
+      <Activity mode={settings ? "hidden" : "visible"}>
         <Publications
           name={name}
           organizationId={organizationId}
@@ -180,7 +181,7 @@ function Publishing({
           list={list}
           reloadChannels={reload}
         />
-      )}
+      </Activity>
       {settings && (
         <>
           <ErrorText error={problem} />
