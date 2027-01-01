@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
-import { formatTime, plannedAt } from "./publishing";
+import { formatTime, plannedAt, type Timing } from "./publishing";
 
 export function ErrorLine({ problem }: { problem: string | null }) {
   return problem ? (
@@ -88,5 +88,53 @@ export function FixForm({
         </button>
       </div>
     </form>
+  );
+}
+
+export function TimingFields({
+  timing,
+  now,
+  byHand,
+  onChange,
+}: {
+  timing: Timing;
+  now?: Date;
+  /** A person publishes it, so nothing goes out. */
+  byHand?: boolean;
+  onChange: (timing: Timing) => void;
+}) {
+  const name = useId();
+  return (
+    <>
+      <div className="choices" role="radiogroup" aria-label="When to publish">
+        <label>
+          <input
+            type="radio"
+            name={name}
+            checked={timing.when === "now"}
+            onChange={() => onChange({ ...timing, when: "now" })}
+          />
+          {byHand ? "Due now" : "Publish now"}
+        </label>
+        <label>
+          <input
+            type="radio"
+            name={name}
+            checked={timing.when === "later"}
+            onChange={() => onChange({ ...timing, when: "later" })}
+          />
+          {byHand ? "Due at a time" : "Schedule for a time"}
+        </label>
+      </div>
+      {timing.when === "later" && (
+        <TimeField
+          local={timing.local}
+          exact={timing.exact}
+          now={now}
+          verb={byHand ? "Due" : undefined}
+          onChange={(local) => onChange({ when: timing.when, local })}
+        />
+      )}
+    </>
   );
 }

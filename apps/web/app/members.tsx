@@ -176,8 +176,8 @@ function MemberRow({
         setConfirming(false);
         return result;
       }
+      await reload();
       if (self) router.push("/");
-      else await reload();
     });
   }
 

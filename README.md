@@ -50,9 +50,11 @@ Then open <http://localhost:3000>, create an account, and create an organization
 
 The addresses here are standalone's. In development, use `http://localhost:4380` instead of `http://localhost:3000`.
 
-**Today** shows up to three items that need attention and the next three scheduled items. Choose an organization or profile to narrow the list. **Post here** opens the composer. If several organizations are in view, choose which one to write for first.
+You work in one organization at a time. The side bar names it. Choose the name to switch to another, or to see whether another needs you. On a phone, the same menu also has **Activity** and **Settings**.
 
-Open **My view → Settings** to create or manage organizations. Choose **Publications** beside an organization for its drafts, tags, activity and manual records. Choose **Settings** beside it for channels, profiles, members and, for owners, API keys.
+**Today** shows up to three posts that need you and the next three that are waiting. Choose a profile in the side bar to narrow it. **Post here** opens the composer.
+
+**Settings** has the organization's channels, profiles, members and, for owners, API keys. Open the menu with your name for your own settings, where you can create another organization.
 
 To connect a Mastodon account, enter its instance's address in the organization's settings, such as `mastodon.social`. Approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app of your own first; see [Connect a Threads account](#connect-a-threads-account).
 
@@ -60,17 +62,19 @@ If you publish for several teams, group their channels into profiles on the same
 
 To publish the same news to several channels, write it once and tick each channel. Every channel gets the shared text and time until you change its own. The composer lists what each one gets before you send. Postwhere then creates all the publications or none, and each has its own outcome.
 
-You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under Drafts, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
+You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under **Schedule → Drafts**, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
 
-You can also plan a post that you will publish yourself, on a network Postwhere does not publish to. Tick **By hand** beside the channels, and give the network and the account. It takes the same text and time as the channels, or its own. Postwhere never sends it. It waits in the schedule as "Publish by hand", and as "Due" once its time has come, until someone acts, however late that is. Copy its text, publish it, then choose **Record the post** and add the link. Any member can do that, change the reminder, or cancel it. Postwhere sends no notification, so check **Schedule** or the organization's publications.
+You can also plan a post that you will publish yourself, on a network Postwhere does not publish to. Tick **By hand** beside the channels, and give the network and the account. It takes the same text and time as the channels, or its own. Postwhere never sends it. It waits in the schedule as "Publish by hand", and as "Due" once its time has come, until someone acts, however late that is. Copy its text, publish it, then choose **Record the post** and add the link. Any member can do that, change the reminder, or cancel it. Postwhere sends no notification, so check **Today** or **Schedule**.
 
-If you published something yourself, on any network, use **Record a post** above the organization's list. Give the network, the account, the text, when it went live and its link. Postwhere sends nothing. The record appears in the list as "Reported by hand" with the name of whoever recorded it, so nobody posts it again. Postwhere does not check the link. Any member can remove a record. To correct one, remove it and record the post again.
+If you published something yourself, on any network, use **Record a post** in Schedule. Give the network, the account, the text, when it went live and its link. Postwhere sends nothing. The record appears under Finished as "Reported by hand" with the name of whoever recorded it, so nobody posts it again. Postwhere does not check the link. Any member can remove a record. To correct one, remove it and record the post again.
 
-**History** on a publication's card shows who created, changed, approved, cancelled, sent again or settled it, when, and the text and time before and after. **Activity**, above the organization's list, shows the same for the whole organization. It also shows who planned, changed, cancelled, recorded or removed a post published by hand, and what it said. Actions from before your copy of Postwhere had this log are not in it. Only an owner sees an API key's name there. Other members see its id.
+**History** beside a channel's result shows who created, changed, approved, cancelled, sent again or settled it, when, and the text and time before and after. **Activity**, in the side bar, shows the same for the whole organization. It also shows who planned, changed, cancelled, recorded or removed a post published by hand, and what it said. Actions from before your copy of Postwhere had this log are not in it. Only an owner sees an API key's name there. Other members see its id.
 
-**Schedule** groups work from your organizations by date in your browser's time zone. What is still waiting is first, including anything that needs you, such as a post due to be published by hand, then the finished posts planned since a week ago. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded. Once a post published by hand is recorded, it is only in its organization's own list.
+**Schedule** is the organization's whole list, by date in your browser's time zone. What needs you is first, then what is waiting, then drafts, then the posts planned since a week ago that are finished. A post that went to several channels is one entry, with each channel's result. A channel with its own text or time has its own entry. You can narrow the list to one part, one profile or one tag. Choosing a tag finds every post that has it, however old. Postwhere tells you when the list could not be loaded.
 
-Each publication, there and in its organization's list, can be put right from its own card:
+These need you: a request to approve, even an expired one, a post that is due to be published by hand, an unknown outcome, and a failure from the past week.
+
+Choose a post to open it beside the list. Each publication can be put right there:
 
 - **Scheduled or awaiting approval.** Change its text or its time. Changing an agent's draft does not approve it.
 - **Failed.** Correct the text and send it again, now or later.

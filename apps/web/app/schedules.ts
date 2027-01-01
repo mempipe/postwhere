@@ -1,17 +1,14 @@
-import type { Artwork } from "../artwork.ts";
-import type { Answer, ApiRequest } from "../api.ts";
-import type { ChannelList, Profile } from "../channels.tsx";
+import type { Artwork } from "./artwork.ts";
+import type { Answer, ApiRequest } from "./api.ts";
+import type { ChannelList, Profile } from "./channels.tsx";
 import {
-  approvalTooLate,
-  chronological,
-  isDue,
   loadAll,
   loadThrough,
   merged,
   type Page,
   type Publication,
   type Reminder,
-} from "../publishing.ts";
+} from "./publishing.ts";
 
 export interface Organization {
   artwork?: Artwork;
@@ -28,7 +25,7 @@ export interface Schedule {
   from: Date;
 }
 
-/** One organization's part of My view, from requests that named it alone. */
+/** What one organization has to do, from requests that named it alone. */
 export interface Part {
   organization: Organization;
   /** Null until it first loads. */
@@ -44,15 +41,15 @@ function isFinished({ state }: Publication): boolean {
 
 /**
  * One organization's schedule. `waited` holds the id and organization of every
- * publication this page has shown unfinished. One that finished since then stays
- * in view, however old it is, so a person sees what became of it and an open
- * form does not vanish.
+ * publication this page has shown unfinished, and of those in one entry with it.
+ * One that finished since then stays in view, however old it is, so a person sees
+ * what became of it and an open form does not vanish.
  */
 export async function loadSchedule(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,
   organizationId: string,
   from: Date,
-  waited?: Map<string, string>,
+  waited: Map<string, string>,
 ): Promise<Schedule> {
   const path = `/v1/orgs/${organizationId}`;
   const [{ publications }, list, reminders] = await Promise.all([
@@ -70,9 +67,11 @@ export async function loadSchedule(
       return { items, next_cursor };
     }),
   ]);
-  if (!waited) return { publications, reminders, list, from };
   for (const publication of publications) {
-    if (!isFinished(publication)) waited.set(publication.id, organizationId);
+    // API lists an older finished one only beside unfinished work, per 00028 D3.
+    if (!isFinished(publication) || Date.parse(publication.planned_at) < from.getTime()) {
+      waited.set(publication.id, organizationId);
+    }
   }
   const ids = new Set(publications.map(({ id }) => id));
   const settled = await Promise.all(
@@ -146,100 +145,25 @@ export function remindersChanged(
   );
 }
 
-/**
- * The parts of one organization, and of one of its profiles. The only
- * organization is always chosen. A choice that is gone narrows nothing. A
- * reminder is in no profile, so none is left out by one, per 00020 D6.
- */
-export function narrowed(
+/** The parts after a profile changed in one organization. */
+export function profilesChanged(
   parts: Part[],
   organizationId: string,
-  profileId: string,
-): {
-  chosen?: Part;
-  profile?: Profile;
-  shown: Part[];
-  publications: Publication[];
-  reminders: Reminder[];
-} {
-  const chosen =
-    parts.length === 1 ? parts[0] : parts.find((part) => part.organization.id === organizationId);
-  const profile = chosen?.schedule?.list.profiles.find(({ id }) => id === profileId);
-  const shown = chosen ? [chosen] : parts;
-  const publications = shown.flatMap((part) => part.schedule?.publications ?? []);
-  return {
-    chosen,
-    profile,
-    shown,
-    publications: profile
-      ? publications.filter(({ channel_id }) => profile.channel_ids.includes(channel_id))
-      : publications,
-    reminders: shown.flatMap((part) => part.schedule?.reminders ?? []),
-  };
-}
-
-/**
- * What is unfinished, soonest first, and the finished publications, latest
- * first, per 00018 D3. A reminder is unfinished for as long as it is listed.
- */
-export function byProgress(
-  publications: Publication[],
-  reminders: Reminder[],
-): {
-  unfinished: (Publication | Reminder)[];
-  finished: Publication[];
-} {
-  const waiting = publications.filter((publication) => !isFinished(publication));
-  return {
-    unfinished: chronological([...waiting, ...reminders]).reverse(),
-    finished: chronological(publications.filter(isFinished)),
-  };
+  update: (profiles: Profile[]) => Profile[],
+  request: number,
+): Part[] {
+  return parts.map((part) => {
+    if (!part.schedule || part.organization.id !== organizationId) return part;
+    const { list } = part.schedule;
+    return {
+      ...part,
+      seen: request,
+      schedule: { ...part.schedule, list: { ...list, profiles: update(list.profiles) } },
+    };
+  });
 }
 
 /** Midnight, so many days before a time, in the browser's time zone. */
 export function daysBefore(time: Date, days: number): Date {
   return new Date(time.getFullYear(), time.getMonth(), time.getDate() - days);
-}
-
-type Entry = Publication | Reminder;
-
-export function deskItems(unfinished: Entry[], finished: Publication[], now: Date) {
-  const approvals = unfinished.filter(
-    (item): item is Publication => item.state === "awaiting_approval",
-  );
-  const attention = [
-    ...approvals.filter((item) => !approvalTooLate(item, now)),
-    ...unfinished.filter((item) => item.state === "waiting" && isDue(item, now)),
-    ...unfinished.filter((item) => item.state === "outcome_unknown"),
-    ...finished.filter((item) => item.state === "failed"),
-    ...approvals.filter((item) => approvalTooLate(item, now)),
-  ];
-  const priorities = attention.slice(0, 3);
-  const upcoming = unfinished.filter(
-    (item) =>
-      item.state === "scheduled" ||
-      item.state === "preparing" ||
-      item.state === "publishing" ||
-      (item.state === "waiting" && !isDue(item, now)),
-  );
-  const recent = priorities.length
-    ? []
-    : finished.filter((item) => item.state === "published").slice(0, 3);
-  return {
-    priorities,
-    remaining: attention.length - priorities.length,
-    recent,
-    upcoming: upcoming.slice(0, 3),
-  };
-}
-
-export function dateGroups(entries: Entry[]) {
-  const groups = new Map<string, Entry[]>();
-  for (const entry of entries) {
-    const day = new Date(entry.planned_at).toDateString();
-    const items = groups.get(day);
-    if (items) items.push(entry);
-    else groups.set(day, [entry]);
-  }
-  return Array.from(groups, ([day, items]) => ({ day, items }));
 }
