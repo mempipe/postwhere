@@ -29,10 +29,11 @@ Then open <http://localhost:3000>, create an account, and create an organization
 
 - **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://postwhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/postwhere/issues/67)).
 - **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you connect Threads [with the redirect](#with-the-redirect), in `infra/standalone/.env`, then run the command above again.
-- **Secrets.** Each is generated on the first start and kept in a Docker volume. Back up three volumes together:
+- **Secrets.** Each is generated on the first start and kept in a Docker volume. Three volumes keep the database and channel access usable:
   - `postgres`, the database;
   - `postgres-secrets`, which holds the password that database was created with. Without it the app cannot sign in to a restored `postgres` volume;
   - `data`, which holds `CREDENTIALS_KEY`. Without it every channel must be connected again.
+- **Backups.** Stop the stack and save all six volumes, including Restate, RustFS and RustFS's credentials, with the app's secrets and database. Save the deployment settings and Git revision too. Recovery rebuilds that revision and needs network access. Follow [Backup and restore](docs/backup.md) for the commands and the restore test's limits.
 - **Your own PostgreSQL or Restate.** Give each installation, such as staging and production, a PostgreSQL server and a Restate of its own. Sharing either one breaks the installation that started first:
   - On a shared PostgreSQL server, it can no longer sign in, even with a database of its own. Postwhere's two roles, `pipewhere_auth` and `pipewhere_api`, belong to the whole server, and every start sets their passwords.
   - On a shared Restate, its publications go to the other installation's Worker, which does not have them.
