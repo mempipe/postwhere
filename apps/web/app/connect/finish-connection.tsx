@@ -27,7 +27,7 @@ export function FinishConnection({
   const session = client.useSession();
   const api = useApi();
   const router = useRouter();
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ message: string; channels: string | null } | null>(null);
   // A code works once, and React runs an effect twice in development.
   const started = useRef(false);
 
@@ -37,13 +37,20 @@ export function FinishConnection({
     const query = new URLSearchParams(window.location.search);
     const state = query.get("state");
     const code = query.get("code");
+    const organizationId = state && sessionStorage.getItem(pendingConnection(provider, state));
+    const channels = organizationId ? `/orgs/${organizationId}?settings#channels` : null;
     if (query.get("error")) {
-      setProblem(`Postwhere was not approved at ${where}, so nothing was connected.`);
+      setProblem({
+        message: `Postwhere was not approved at ${where}, so nothing was connected.`,
+        channels,
+      });
       return;
     }
-    const organizationId = state && sessionStorage.getItem(pendingConnection(provider, state));
-    if (!state || !code || !organizationId) {
-      setProblem("In this tab, start again from Channels in organization settings.");
+    if (!state || !code || !channels) {
+      setProblem({
+        message: "In this tab, start again from Channels in organization settings.",
+        channels,
+      });
       return;
     }
     api(`/v1/orgs/${organizationId}/channels/${provider}`, {
@@ -52,11 +59,14 @@ export function FinishConnection({
     })
       .then(() => {
         sessionStorage.removeItem(pendingConnection(provider, state));
-        router.replace(`/orgs/${organizationId}?settings#channels`);
+        router.replace(channels);
       })
       .catch((caught) => {
         const known = caught instanceof ApiError ? refused[caught.code] : undefined;
-        setProblem(known ?? (caught instanceof Error ? caught.message : String(caught)));
+        setProblem({
+          message: known ?? (caught instanceof Error ? caught.message : String(caught)),
+          channels,
+        });
       });
   }, [api, provider, refused, router, session.data, where]);
 
@@ -69,7 +79,12 @@ export function FinishConnection({
           <a href="/">Sign in</a>, then start again from Channels in organization settings.
         </p>
       ) : problem ? (
-        <p className="error">{problem}</p>
+        <>
+          <p className="error">{problem.message}</p>
+          <a href={problem.channels ?? "/?settings"}>
+            {problem.channels ? "Back to Channels" : "Open settings"}
+          </a>
+        </>
       ) : (
         <p className="muted">Connecting the account…</p>
       )}
