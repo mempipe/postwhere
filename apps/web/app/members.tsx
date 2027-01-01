@@ -30,6 +30,7 @@ interface Invitation {
 }
 
 export interface Organization {
+  metadata?: unknown;
   id: string;
   name: string;
   slug: string;
@@ -45,16 +46,16 @@ interface Props {
 
 export function OrganizationCard({ organization, me, reload }: Props) {
   return (
-    <section className="card">
+    <section className="card" id="members" tabIndex={-1}>
       {manages(me.role) ? (
         <Rename organization={organization} reload={reload} />
       ) : (
-        <h1>{organization.name}</h1>
+        <h2>{organization.name}</h2>
       )}
       <p className="muted">
         <code>{organization.id}</code> · {organization.slug}
       </p>
-      <h2>Members</h2>
+      <h3>Members</h3>
       <ul className="list">
         {organization.members.map((member) => (
           <MemberRow
@@ -94,7 +95,7 @@ function Rename({ organization, reload }: Omit<Props, "me">) {
   if (!editing) {
     return (
       <div className="heading">
-        <h1>{organization.name}</h1>
+        <h2>{organization.name}</h2>
         <button
           className="ghost"
           onClick={() => {
@@ -111,19 +112,19 @@ function Rename({ organization, reload }: Omit<Props, "me">) {
   return (
     <form onSubmit={save}>
       <div className="row">
-        <input
-          aria-label="Name"
-          value={name}
-          required
-          onChange={(event) => setName(event.target.value)}
-        />
-        <input
-          aria-label="Slug"
-          value={slug}
-          required
-          pattern="[a-z0-9-]+"
-          onChange={(event) => setSlug(event.target.value)}
-        />
+        <label className="grow">
+          Name
+          <input value={name} required onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label className="grow">
+          Slug
+          <input
+            value={slug}
+            required
+            pattern="[a-z0-9-]+"
+            onChange={(event) => setSlug(event.target.value)}
+          />
+        </label>
         <button type="submit" disabled={pending}>
           Save
         </button>
@@ -274,14 +275,15 @@ function Invitations({ organization, reload }: Omit<Props, "me">) {
         them. It expires after 48 hours. Change their role once they have joined.
       </p>
       <form onSubmit={invite} className="row">
-        <input
-          type="email"
-          aria-label="Email"
-          placeholder="Email"
-          value={email}
-          required
-          onChange={(event) => setEmail(event.target.value)}
-        />
+        <label className="grow">
+          Email
+          <input
+            type="email"
+            value={email}
+            required
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </label>
         <button type="submit" disabled={pending}>
           Invite
         </button>

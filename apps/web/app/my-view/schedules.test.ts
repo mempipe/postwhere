@@ -6,6 +6,8 @@ import type { Publication, PublicationState, Reminder } from "../publishing.ts";
 import {
   answered,
   byProgress,
+  deskItems,
+  dateGroups,
   changed,
   daysBefore,
   listed,
@@ -117,6 +119,9 @@ describe("loadSchedule", () => {
     const loaded = await loadSchedule(after.api, "org_a", from, waited);
     assert.deepEqual(loaded, { publications: [settled], reminders: [late], list, from });
     assert.equal(after.requests.length, 4);
+    const today = await loadSchedule(after.api, "org_a", from);
+    assert.deepEqual(today.publications, []);
+    assert.equal(after.requests.length, 7);
   });
 });
 
@@ -236,4 +241,76 @@ describe("narrowed", () => {
 
 test("daysBefore starts at midnight in the browser's time zone", () => {
   assert.deepEqual(daysBefore(new Date(2027, 0, 3, 15, 30), 7), new Date(2026, 11, 27));
+});
+
+describe("Publishing desk", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const early = "2027-01-01T10:00:00Z";
+  const later = "2027-01-02T10:00:00Z";
+  test("prioritizes approvals, due reminders and unknown outcomes without hiding other scheduled work", () => {
+    const review = publication("review", "awaiting_approval", later);
+    const due = reminder("due", early);
+    const next = reminder("later", later);
+    const uncertain = publication("check", "outcome_unknown", early);
+    const post = publication("post", "scheduled", later);
+    const failed = publication("error", "failed", early);
+    const { priorities, upcoming } = deskItems([uncertain, due, post, next, review], [failed], now);
+    assert.deepEqual(priorities, [review, due, uncertain]);
+    assert.deepEqual(upcoming, [post, next]);
+  });
+  test("counts overflow and puts expired approvals behind actionable work", () => {
+    const expired = publication("expired", "awaiting_approval", now.toISOString());
+    const approval = publication("now", "awaiting_approval", later);
+    const due = reminder("due", early);
+    const unknown = publication("check", "outcome_unknown", early);
+    const failed = publication("error", "failed", early);
+    const desk = deskItems([expired, due, unknown, approval], [failed], now);
+    assert.deepEqual(desk.priorities, [approval, due, unknown]);
+    assert.equal(desk.remaining, 2);
+  });
+  test("shows failed work but never treats published or cancelled as actionable", () => {
+    const failed = publication("retry", "failed", early);
+    assert.deepEqual(
+      deskItems(
+        [],
+        [publication("done", "published", later), failed, publication("gone", "cancelled", later)],
+        now,
+      ).priorities,
+      [failed],
+    );
+  });
+  test("groups by local midnight and keeps the order of the source list", () => {
+    const before = new Date(2027, 0, 1, 23, 59).toISOString();
+    const after = new Date(2027, 0, 2, 0, 0).toISOString();
+    const rows = [
+      reminder("r", before),
+      publication("p", "scheduled", before),
+      reminder("next", after),
+    ];
+    assert.deepEqual(
+      dateGroups(rows).map((group) => group.items),
+      [rows.slice(0, 2), rows.slice(2)],
+    );
+  });
+});
+
+test("on a quiet desk, show only the latest three published records in schedule order", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const live = [1, 2, 3, 4].map((i) =>
+    publication(String(i), "published", "2027-01-01T0" + i + ":00:00Z"),
+  );
+  const { finished } = byProgress(
+    [...live, publication("cancel", "cancelled", now.toISOString())],
+    [],
+  );
+  assert.deepEqual(deskItems([], finished, now).recent, [live[3], live[2], live[1]]);
+  assert.deepEqual(
+    deskItems([publication("review", "awaiting_approval", "2027-01-02T12:00:00Z")], finished, now)
+      .recent,
+    [],
+  );
+  assert.deepEqual(
+    deskItems([], [publication("failed", "failed", now.toISOString()), ...finished], now).recent,
+    [],
+  );
 });

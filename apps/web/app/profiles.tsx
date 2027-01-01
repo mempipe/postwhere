@@ -1,13 +1,16 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 
+import { AvatarEditor } from "./avatar-editor";
 import { useApi } from "./api-client";
 import { accountOf, STATUS, type Channel, type ChannelList, type Profile } from "./channels";
 import { channelsIn } from "./publishing";
-import { ErrorText, useAction } from "./ui";
+import { displayProfiles } from "./artwork";
+import { OrganizationArt, Initials, ErrorText, useAction } from "./ui";
 
 export function Profiles({
+  reloadOrganization,
   organizationId,
   canManage,
   list,
@@ -16,12 +19,14 @@ export function Profiles({
   organizationId: string;
   canManage: boolean;
   list: ChannelList;
+  reloadOrganization: () => Promise<void>;
   /** Takes a profile as API answered it, or only its id once it is deleted. */
   onChanged: (id: string, saved?: Profile) => void;
 }) {
   // The profile being edited, or "new".
   const [editing, setEditing] = useState<string | null>(null);
   const { channels, profiles } = list;
+  const files = useContext(OrganizationArt);
   if (!profiles.length && !(canManage && channels.length)) return null;
   // One form at a time, so finishing a save never closes another form.
   const canOpen =
@@ -46,16 +51,24 @@ export function Profiles({
       </p>
       {profiles.length > 0 && (
         <ul className="list">
-          {profiles.map((profile) => (
+          {displayProfiles(profiles, files).map((profile) => (
             <li key={profile.id}>
               {editing === profile.id ? (
                 form(profile)
               ) : (
                 <>
+                  <Initials name={profile.name} profileId={profile.id} />
                   <div className="grow">
                     {profile.name}
                     <ProfileChannels channels={channelsIn(channels, profile)} />
                   </div>
+                  {canOpen && (
+                    <AvatarEditor
+                      organizationId={organizationId}
+                      profile={profile}
+                      reload={reloadOrganization}
+                    />
+                  )}
                   {canOpen && (
                     <button className="ghost" onClick={() => setEditing(profile.id)}>
                       Edit

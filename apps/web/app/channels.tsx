@@ -123,7 +123,7 @@ export function Channels({
   }
 
   return (
-    <section className="card">
+    <section className="card" id="channels" tabIndex={-1}>
       <h2>Channels</h2>
       {list?.channels.length ? (
         <ul className="list">
@@ -145,12 +145,15 @@ export function Channels({
       {canConnect ? (
         <>
           <form onSubmit={connect} className="row">
-            <input
-              placeholder="Mastodon instance, such as mastodon.social"
-              value={instance}
-              required
-              onChange={(event) => setInstance(event.target.value)}
-            />
+            <label className="grow">
+              Mastodon instance
+              <input
+                placeholder="Such as mastodon.social"
+                value={instance}
+                required
+                onChange={(event) => setInstance(event.target.value)}
+              />
+            </label>
             <button type="submit" disabled={pending}>
               Connect Mastodon
             </button>
@@ -164,14 +167,16 @@ export function Channels({
             </div>
           )}
           <form onSubmit={connectThreadsWithToken} className="row">
-            <input
-              type="password"
-              autoComplete="off"
-              placeholder="Threads access token"
-              value={threadsToken}
-              required
-              onChange={(event) => setThreadsToken(event.target.value)}
-            />
+            <label className="grow">
+              Threads access token
+              <input
+                type="password"
+                autoComplete="off"
+                value={threadsToken}
+                required
+                onChange={(event) => setThreadsToken(event.target.value)}
+              />
+            </label>
             <button type="submit" disabled={pending}>
               Connect Threads with a token
             </button>

@@ -1,7 +1,10 @@
+import type { Artwork } from "../artwork.ts";
 import type { Answer, ApiRequest } from "../api.ts";
 import type { ChannelList, Profile } from "../channels.tsx";
 import {
+  approvalTooLate,
   chronological,
+  isDue,
   loadAll,
   loadThrough,
   merged,
@@ -11,6 +14,7 @@ import {
 } from "../publishing.ts";
 
 export interface Organization {
+  artwork?: Artwork;
   id: string;
   name: string;
 }
@@ -48,7 +52,7 @@ export async function loadSchedule(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,
   organizationId: string,
   from: Date,
-  waited: Map<string, string>,
+  waited?: Map<string, string>,
 ): Promise<Schedule> {
   const path = `/v1/orgs/${organizationId}`;
   const [{ publications }, list, reminders] = await Promise.all([
@@ -66,6 +70,7 @@ export async function loadSchedule(
       return { items, next_cursor };
     }),
   ]);
+  if (!waited) return { publications, reminders, list, from };
   for (const publication of publications) {
     if (!isFinished(publication)) waited.set(publication.id, organizationId);
   }
@@ -194,4 +199,47 @@ export function byProgress(
 /** Midnight, so many days before a time, in the browser's time zone. */
 export function daysBefore(time: Date, days: number): Date {
   return new Date(time.getFullYear(), time.getMonth(), time.getDate() - days);
+}
+
+type Entry = Publication | Reminder;
+
+export function deskItems(unfinished: Entry[], finished: Publication[], now: Date) {
+  const approvals = unfinished.filter(
+    (item): item is Publication => item.state === "awaiting_approval",
+  );
+  const attention = [
+    ...approvals.filter((item) => !approvalTooLate(item, now)),
+    ...unfinished.filter((item) => item.state === "waiting" && isDue(item, now)),
+    ...unfinished.filter((item) => item.state === "outcome_unknown"),
+    ...finished.filter((item) => item.state === "failed"),
+    ...approvals.filter((item) => approvalTooLate(item, now)),
+  ];
+  const priorities = attention.slice(0, 3);
+  const upcoming = unfinished.filter(
+    (item) =>
+      item.state === "scheduled" ||
+      item.state === "preparing" ||
+      item.state === "publishing" ||
+      (item.state === "waiting" && !isDue(item, now)),
+  );
+  const recent = priorities.length
+    ? []
+    : finished.filter((item) => item.state === "published").slice(0, 3);
+  return {
+    priorities,
+    remaining: attention.length - priorities.length,
+    recent,
+    upcoming: upcoming.slice(0, 3),
+  };
+}
+
+export function dateGroups(entries: Entry[]) {
+  const groups = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const day = new Date(entry.planned_at).toDateString();
+    const items = groups.get(day);
+    if (items) items.push(entry);
+    else groups.set(day, [entry]);
+  }
+  return Array.from(groups, ([day, items]) => ({ day, items }));
 }

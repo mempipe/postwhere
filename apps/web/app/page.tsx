@@ -1,13 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Desk } from "./my-view/desk";
 import { useState, type FormEvent } from "react";
 
 import { useAuth } from "./auth-client";
 import { SignIn } from "./sign-in";
-import { Claims, ErrorText, Shell, useAction, useAnsweredSession } from "./ui";
+import {
+  Dateline,
+  Initials,
+  Icon,
+  Claims,
+  ErrorText,
+  Shell,
+  useAction,
+  useAnsweredSession,
+} from "./ui";
 
 export default function Home() {
+  const settings = useSearchParams().has("settings");
   const { session, answered } = useAnsweredSession();
   if (!answered) {
     return (
@@ -16,7 +28,17 @@ export default function Home() {
       </Shell>
     );
   }
-  return <Shell>{session.data ? <Dashboard /> : <SignIn />}</Shell>;
+  return (
+    <Shell>
+      {!session.data ? (
+        <SignIn />
+      ) : settings ? (
+        <Dashboard />
+      ) : (
+        <Desk key={session.data.user.id} today />
+      )}
+    </Shell>
+  );
 }
 
 function slugify(name: string) {
@@ -49,52 +71,85 @@ function Dashboard() {
 
   return (
     <>
-      <section className="card">
-        <h2>Organizations</h2>
-        <p className="muted">
-          Each organization keeps its own records. Use one for yourself and another for a company.
-        </p>
-        {organizations.isPending ? (
-          <p className="muted">Loading…</p>
-        ) : organizations.data?.length ? (
-          <ul className="list">
-            {organizations.data.map((organization) => (
-              <li key={organization.id}>
-                <Link href={`/orgs/${organization.id}`}>{organization.name}</Link>
-                <code>{organization.id}</code>
+      <header className="page-heading">
+        <div>
+          <Dateline />
+          <h1>Settings</h1>
+        </div>
+        <a className="primary new-org" href="#new-organization">
+          <Icon name="plus" />
+          Create organization
+        </a>
+      </header>
+      {organizations.isPending ? (
+        <p className="muted">Loading…</p>
+      ) : organizations.data?.length ? (
+        <section>
+          <h2>Organizations</h2>
+          <ul className="list organizations">
+            {organizations.data.map(({ id, name, slug }) => (
+              <li key={id}>
+                <Initials name={name} />
+                <div className="grow">
+                  <strong>{name}</strong>
+                  <div className="muted">{slug}</div>
+                </div>
+                <Link href={`/orgs/${id}`}>Publications</Link>
+                <Link href={`/orgs/${id}?settings`}>
+                  Settings <Icon name="right" />
+                </Link>
               </li>
             ))}
           </ul>
-        ) : (
-          <p>You have no organizations yet.</p>
-        )}
-        <form onSubmit={create} className="row">
-          <input
-            placeholder="Name"
-            value={name}
-            required
-            onChange={(event) => {
-              setName(event.target.value);
-              if (!slugEdited) setSlug(slugify(event.target.value));
-            }}
-          />
-          <input
-            placeholder="slug"
-            value={slug}
-            required
-            pattern="[a-z0-9-]+"
-            onChange={(event) => {
-              setSlug(event.target.value);
-              setSlugEdited(true);
-            }}
-          />
-          <button type="submit" disabled={pending}>
-            Create
-          </button>
-        </form>
-        <ErrorText error={error} />
-      </section>
-      <SessionToken />
+        </section>
+      ) : (
+        <p>You have no organizations yet.</p>
+      )}
+      <div className="heading">
+        <h2>Manage access</h2>
+        <Link href="/my-view">
+          Schedule <Icon name="right" />
+        </Link>
+      </div>
+      <div className="management">
+        <section className="card">
+          <h3>Create an organization</h3>
+          <p className="muted">
+            Each organization keeps its own records. Use one for yourself and another for a company.
+          </p>
+          <form onSubmit={create} className="row">
+            <label className="grow">
+              Name
+              <input
+                id="new-organization"
+                value={name}
+                required
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (!slugEdited) setSlug(slugify(event.target.value));
+                }}
+              />
+            </label>
+            <label className="grow">
+              Slug
+              <input
+                value={slug}
+                required
+                pattern="[a-z0-9-]+"
+                onChange={(event) => {
+                  setSlug(event.target.value);
+                  setSlugEdited(true);
+                }}
+              />
+            </label>
+            <button type="submit" disabled={pending}>
+              Create
+            </button>
+          </form>
+          <ErrorText error={error} />
+        </section>
+        <SessionToken />
+      </div>
     </>
   );
 }
@@ -114,7 +169,7 @@ function SessionToken() {
 
   return (
     <section className="card">
-      <h2>Access token</h2>
+      <h3>Access token</h3>
       <p className="muted">
         Every client calls the API with the same kind of token. Yours carries only your user id and
         expires within 15 minutes.

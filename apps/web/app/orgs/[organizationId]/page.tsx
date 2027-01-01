@@ -1,7 +1,8 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useParams, useSearchParams } from "next/navigation";
+import { Activity, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "../../auth-client";
 import { useApi } from "../../api-client";
@@ -11,7 +12,8 @@ import { Profiles } from "../../profiles";
 import { Publications } from "../../publications";
 import { withProfile } from "../../publishing";
 import { isOwner, manages } from "../../roles";
-import { Claims, ErrorText, Shell, useAction } from "../../ui";
+import { artwork } from "../../artwork";
+import { OrganizationArt, Claims, ErrorText, Shell, useAction } from "../../ui";
 
 interface ApiKey {
   id: string;
@@ -23,6 +25,7 @@ interface ApiKey {
 }
 
 export default function OrganizationPage() {
+  const settings = useSearchParams().has("settings");
   const { organizationId } = useParams<{ organizationId: string }>();
   const { client } = useAuth();
   const session = client.useSession();
@@ -100,33 +103,47 @@ export default function OrganizationPage() {
 
   return (
     <Shell>
-      <OrganizationCard organization={organization} me={me} reload={load} />
-      <Publishing
-        key={`${organization.id} ${userId}`}
-        organizationId={organization.id}
-        members={organization.members}
-        canManage={manages(me.role)}
-      />
-      {isOwner(me.role) ? (
-        <ApiKeys organizationId={organization.id} />
-      ) : (
-        <section className="card">
-          <h2>API keys</h2>
-          <p className="muted">Only an owner sees and manages the organization&apos;s API keys.</p>
-        </section>
+      {settings && (
+        <header>
+          <h1>{organization.name} settings</h1>
+          <nav className="filters" aria-label="Organization sections">
+            <a href="#channels">Channels</a>
+            <a href="#members">Members</a>
+            {isOwner(me.role) && <a href="#api-keys">API keys</a>}
+          </nav>
+          <Link href={"/orgs/" + organizationId}>View publications</Link>
+        </header>
       )}
+      <OrganizationArt value={artwork(organization.metadata)}>
+        <Publishing
+          key={`${organization.id} ${userId}`}
+          organizationId={organization.id}
+          name={organization.name}
+          reloadOrganization={load}
+          settings={settings}
+          members={organization.members}
+          canManage={manages(me.role)}
+        />
+      </OrganizationArt>
+      {settings && <OrganizationCard organization={organization} me={me} reload={load} />}
+      {settings && isOwner(me.role) && <ApiKeys organizationId={organization.id} />}
     </Shell>
   );
 }
 
-// One list for the three cards, so the composer offers a channel as soon as it is
-// connected. Publications loads it with every refresh, the first included.
+// Settings and publishing use the same channel list. Publications refreshes it with the schedule.
 function Publishing({
+  reloadOrganization,
+  name,
+  settings,
   organizationId,
   members,
   canManage,
 }: {
   organizationId: string;
+  name: string;
+  settings: boolean;
+  reloadOrganization: () => Promise<void>;
   members: Member[];
   canManage: boolean;
 }) {
@@ -141,6 +158,14 @@ function Publishing({
     if (request === latest.current) setList(loaded);
   }, [api, organizationId]);
 
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (settings)
+      reload()
+        .then(() => setProblem(null))
+        .catch(() => setProblem("Channels could not be loaded. Reload the page."));
+  }, [settings, reload]);
+
   function showProfile(id: string, saved?: Profile) {
     latest.current++;
     setList((list) => list && { ...list, profiles: withProfile(list.profiles, id, saved) });
@@ -148,26 +173,35 @@ function Publishing({
 
   return (
     <>
-      <Channels
-        organizationId={organizationId}
-        canConnect={canManage}
-        list={list}
-        reload={reload}
-      />
-      {list && (
-        <Profiles
+      <Activity mode={settings ? "hidden" : "visible"}>
+        <Publications
+          name={name}
           organizationId={organizationId}
-          canManage={canManage}
+          members={members}
           list={list}
-          onChanged={showProfile}
+          reloadChannels={reload}
         />
+      </Activity>
+      {settings && (
+        <>
+          <ErrorText error={problem} />
+          <Channels
+            organizationId={organizationId}
+            canConnect={canManage}
+            list={list}
+            reload={reload}
+          />
+          {list && (
+            <Profiles
+              organizationId={organizationId}
+              canManage={canManage}
+              list={list}
+              reloadOrganization={reloadOrganization}
+              onChanged={showProfile}
+            />
+          )}
+        </>
       )}
-      <Publications
-        organizationId={organizationId}
-        members={members}
-        list={list}
-        reloadChannels={reload}
-      />
     </>
   );
 }
@@ -226,7 +260,7 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
   }
 
   return (
-    <section className="card">
+    <section className="card" id="api-keys" tabIndex={-1}>
       <h2>API keys</h2>
       <p className="muted">
         A key belongs to the organization, not to whoever created it. It keeps working after its
@@ -254,12 +288,10 @@ function ApiKeys({ organizationId }: { organizationId: string }) {
         keys && <p>No keys yet.</p>
       )}
       <form onSubmit={create} className="row">
-        <input
-          placeholder="Key name"
-          value={name}
-          required
-          onChange={(event) => setName(event.target.value)}
-        />
+        <label className="grow">
+          Key name
+          <input value={name} required onChange={(event) => setName(event.target.value)} />
+        </label>
         <button type="submit" disabled={pending}>
           Create key
         </button>

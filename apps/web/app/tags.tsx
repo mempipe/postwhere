@@ -200,9 +200,9 @@ export function TagFilter({
   if (!known.length) return null;
   return (
     <label className="filter">
-      Show only what is tagged
+      Filter by tag
       <select value={tag} onChange={(event) => onChoose(event.target.value)}>
-        <option value="">Everything, tagged or not</option>
+        <option value="">All tags</option>
         {known.map((name) => (
           <option key={name} value={name}>
             {name}

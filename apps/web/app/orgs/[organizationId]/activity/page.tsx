@@ -161,7 +161,7 @@ function ActivityLog({
   return (
     <section className="card">
       <div className="heading">
-        <h2>{publicationId ? "History of a publication" : "Activity"}</h2>
+        <h1>{publicationId ? "History of a publication" : "Activity"}</h1>
         <button className="ghost" onClick={load} disabled={loading}>
           Refresh
         </button>

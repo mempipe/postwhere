@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300">
+  <g transform="translate(478 140)" stroke="#502419" stroke-width="1.8">
+    <defs><rect id="leaf" x="-10" y="-147" width="95" height="126" rx="12"/></defs>
+    <use href="#leaf" transform="rotate(0)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(14.4)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(28.8)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(43.2)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(57.6)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(72)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(86.4)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(100.8)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(115.2)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(129.6)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(144)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(158.4)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(172.8)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(187.2)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(201.6)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(216)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(230.4)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(244.8)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(259.2)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(273.6)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(288)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(302.4)" fill="#fa7446"/>
+    <use href="#leaf" transform="rotate(316.8)" fill="#ffb580"/>
+    <use href="#leaf" transform="rotate(331.2)" fill="#ffecd4"/>
+    <use href="#leaf" transform="rotate(345.6)" fill="#fa7446"/>
+    <circle r="26" fill="#37211d"/>
+  </g>
+</svg>

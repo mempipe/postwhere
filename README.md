@@ -50,7 +50,11 @@ Then open <http://localhost:3000>, create an account, and create an organization
 
 The addresses here are standalone's. In development, use `http://localhost:4380` instead of `http://localhost:3000`.
 
-On the organization's page, connect a Mastodon account: enter its instance's address, such as `mastodon.social`, and approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app of your own first; see [Connect a Threads account](#connect-a-threads-account).
+**Today** shows up to three items that need attention and the next three scheduled items. Choose an organization or profile to narrow the list. **Post here** opens the composer. If several organizations are in view, choose which one to write for first.
+
+Open **My view → Settings** to create or manage organizations. Choose **Publications** beside an organization for its drafts, tags, activity and manual records. Choose **Settings** beside it for channels, profiles, members and, for owners, API keys.
+
+To connect a Mastodon account, enter its instance's address in the organization's settings, such as `mastodon.social`. Approve Postwhere at the instance. Postwhere registers itself with the instance, so there is no app to create first. A Threads account needs a Meta app of your own first; see [Connect a Threads account](#connect-a-threads-account).
 
 If you publish for several teams, group their channels into profiles on the same page. A channel links one account to your organization. Choosing a profile when you write shows only its channels. A channel can be in several profiles, and you can publish without any. A profile gives nobody more access, and changing one never moves a publication to another channel.
 
@@ -58,13 +62,13 @@ To publish the same news to several channels, write it once and tick each channe
 
 You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under Drafts, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text on the page. Drafts cannot be deleted yet.
 
-You can also plan a post that you will publish yourself, on a network Postwhere does not publish to. Tick **By hand** beside the channels, and give the network and the account. It takes the same text and time as the channels, or its own. Postwhere never sends it. It waits in the schedule as "Publish by hand", and as "Due" once its time has come, until someone acts, however late that is. Copy its text, publish it, then choose **Record the post** and add the link. Any member can do that, change the reminder, or cancel it. Postwhere sends no notification, so look in My view or on the organization's page.
+You can also plan a post that you will publish yourself, on a network Postwhere does not publish to. Tick **By hand** beside the channels, and give the network and the account. It takes the same text and time as the channels, or its own. Postwhere never sends it. It waits in the schedule as "Publish by hand", and as "Due" once its time has come, until someone acts, however late that is. Copy its text, publish it, then choose **Record the post** and add the link. Any member can do that, change the reminder, or cancel it. Postwhere sends no notification, so check **Schedule** or the organization's publications.
 
 If you published something yourself, on any network, use **Record a post** above the organization's list. Give the network, the account, the text, when it went live and its link. Postwhere sends nothing. The record appears in the list as "Reported by hand" with the name of whoever recorded it, so nobody posts it again. Postwhere does not check the link. Any member can remove a record. To correct one, remove it and record the post again.
 
-**History** on a publication's card shows who created, changed, approved, cancelled, sent again or settled it, when, and the text and time before and after. **See who did what**, above the list, shows the same for the whole organization. It also shows who planned, changed, cancelled, recorded or removed a post published by hand, and what it said. Actions from before your copy of Postwhere had this log are not in it. Only an owner sees an API key's name there. Other members see its id.
+**History** on a publication's card shows who created, changed, approved, cancelled, sent again or settled it, when, and the text and time before and after. **Activity**, above the organization's list, shows the same for the whole organization. It also shows who planned, changed, cancelled, recorded or removed a post published by hand, and what it said. Actions from before your copy of Postwhere had this log are not in it. Only an owner sees an API key's name there. Other members see its id.
 
-If you belong to several organizations, **My view**, at the top of every page, shows their schedules together. What is still waiting is first, including anything that needs you, such as a post due to be published by hand, then the finished posts planned since a week ago. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded. Once a post published by hand is recorded, it is only in its organization's own list.
+**Schedule** groups work from your organizations by date in your browser's time zone. What is still waiting is first, including anything that needs you, such as a post due to be published by hand, then the finished posts planned since a week ago. You can narrow it to one organization, and to one of its profiles. It shows only organizations you belong to, and it tells you when one of their schedules could not be loaded. Once a post published by hand is recorded, it is only in its organization's own list.
 
 Each publication, there and in its organization's list, can be put right from its own card:
 
@@ -72,7 +76,7 @@ Each publication, there and in its organization's list, can be put right from it
 - **Failed.** Correct the text and send it again, now or later.
 - **Outcome unknown.** Look for the post on the account, then say what you found. Give its link if it is there. If nothing was posted, you can send it again.
 
-To add someone to an organization, invite their email address on its page, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
+To add someone to an organization, invite their email address in its settings, and send them the invitation's link yourself. Postwhere sends no email. Whoever opens the link joins as a member after signing in with the invited address, so send it only to them. It expires after 48 hours. Once they have joined, confirm with them outside Postwhere that it was them, then change their role if they need more.
 
 Each member has one of three roles:
 
@@ -90,7 +94,7 @@ Worker runs each publication when its time comes:
 
 API serves its OpenAPI schema at `http://localhost:3000/v1/openapi.json`.
 
-To call API, open an organization in Web and create a key. Web shows the key once. The organization's id is the last part of the page's URL. Exchange the key at Auth for an access token, then name the organization in API's path:
+To call API, open the organization's settings in Web and create a key. Web shows the key once. The organization's id follows `/orgs/` in the URL. Leave out `?settings`. Exchange the key at Auth for an access token, then name the organization in API's path:
 
 ```sh
 KEY=... # the key Web showed
@@ -184,7 +188,7 @@ Then connect the account in one of two ways.
 This works at any address, including `http://localhost`, and needs no settings in Postwhere. The account must be public, because Meta makes these tokens only for public ones.
 
 1. In the use case's settings, under User Token Generator, choose Generate Access Token beside the account, and copy the token. Treat it like a password.
-2. On the organization's page, paste it and choose Connect Threads with a token.
+2. In the organization's settings, paste it and choose Connect Threads with a token.
 
 ### With the redirect
 
@@ -194,7 +198,7 @@ This suits a Postwhere that several people use, because each connects an account
 2. Set `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Threads app id and secret from the use case's settings, then start Postwhere again. They go in:
    - `infra/standalone/.env` for standalone;
    - `apps/api/.env.local` for development.
-3. On the organization's page, choose Connect Threads and approve Postwhere at Threads. An account that is not a tester cannot approve the app.
+3. In the organization's settings, choose Connect Threads and approve Postwhere at Threads. An account that is not a tester cannot approve the app.
 
 ### Once it is connected
 
