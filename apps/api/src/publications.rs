@@ -763,7 +763,7 @@ async fn read_batch(
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same filters with it, because the cursor does not carry them."),
         ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
         ("overdue" = Option<bool>, Query, description = "`true` lists only `scheduled` publications whose planned time has passed. A publication appears as soon as that time passes, so work about to start is listed too. `false`, or leaving this out, lists every publication. Any other value answers 422 `invalid_query`."),
-        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
+        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time, with the others made from its content for the same time. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
     ),
     security(("bearer" = [])),
     responses(
@@ -809,7 +809,10 @@ pub async fn list_publications(
         " FROM pipewhere.publication WHERE organization_id = $1 AND ($2::text IS NULL OR id < $2)
          AND (NOT $3 OR (state = 'scheduled' AND planned_at < now()))
          AND ($4::timestamptz IS NULL OR planned_at >= $4
-              OR state NOT IN ('published', 'failed', 'cancelled'))
+              OR (content_id, planned_at) IN (
+                  SELECT content_id, planned_at FROM pipewhere.publication
+                  WHERE organization_id = $1
+                  AND state NOT IN ('published', 'failed', 'cancelled')))
          AND ",
         tagged!("$5", "content_id"),
         " ORDER BY id DESC LIMIT $6"
