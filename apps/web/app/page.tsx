@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Desk } from "./my-view/desk";
 import { useState, type FormEvent } from "react";
 
 import { useAuth } from "./auth-client";
@@ -17,6 +19,7 @@ import {
 } from "./ui";
 
 export default function Home() {
+  const settings = useSearchParams().has("settings");
   const { session, answered } = useAnsweredSession();
   if (!answered) {
     return (
@@ -25,7 +28,17 @@ export default function Home() {
       </Shell>
     );
   }
-  return <Shell>{session.data ? <Dashboard /> : <SignIn />}</Shell>;
+  return (
+    <Shell>
+      {!session.data ? (
+        <SignIn />
+      ) : settings ? (
+        <Dashboard />
+      ) : (
+        <Desk key={session.data.user.id} today />
+      )}
+    </Shell>
+  );
 }
 
 function slugify(name: string) {
@@ -61,7 +74,7 @@ function Dashboard() {
       <header className="page-heading">
         <div>
           <Dateline />
-          <h1>Organizations</h1>
+          <h1>Settings</h1>
         </div>
         <a className="primary new-org" href="#new-organization">
           <Icon name="plus" />
@@ -71,36 +84,31 @@ function Dashboard() {
       {organizations.isPending ? (
         <p className="muted">Loading…</p>
       ) : organizations.data?.length ? (
-        <ul className="tiles">
-          {organizations.data.map((organization) => (
-            <li key={organization.id}>
-              <Link
-                className="tile card"
-                href={`/orgs/${organization.id}`}
-                aria-label={organization.name}
-              >
-                <div aria-hidden="true" className="cover" />
-                <div className="tile-info">
-                  <div className="identity">
-                    <Initials name={organization.name} />
-                    <h2>{organization.name}</h2>
-                  </div>
-                  <span className="muted">{organization.slug}</span>
-                  <span className="tile-action">
-                    Open organization <Icon name="right" />
-                  </span>
+        <section>
+          <h2>Organizations</h2>
+          <ul className="list organizations">
+            {organizations.data.map(({ id, name, slug }) => (
+              <li key={id}>
+                <Initials name={name} />
+                <div className="grow">
+                  <strong>{name}</strong>
+                  <div className="muted">{slug}</div>
                 </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                <Link href={`/orgs/${id}`}>Publications</Link>
+                <Link href={`/orgs/${id}?settings`}>
+                  Settings <Icon name="right" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <p>You have no organizations yet.</p>
       )}
       <div className="heading">
         <h2>Manage access</h2>
         <Link href="/my-view">
-          My view <Icon name="right" />
+          Schedule <Icon name="right" />
         </Link>
       </div>
       <div className="management">

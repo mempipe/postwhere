@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { decodeClaims } from "./api";
@@ -59,7 +59,7 @@ export function Dateline() {
     .find((part) => part.type === "timeZoneName")?.value;
   return (
     <p className="eyebrow">
-      {date} · {zone?.replace("GMT", "UTC")}
+      {date.replace(" ", ", ")} · {zone?.replace("GMT", "UTC")}
     </p>
   );
 }
@@ -69,6 +69,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const session = client.useSession();
   const user = session.data?.user;
   const pathname = usePathname();
+  const settings = useSearchParams().has("settings");
+  const orgPage = pathname.startsWith("/orgs/") && !pathname.endsWith("/activity");
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
@@ -82,24 +84,19 @@ export function Shell({ children }: { children: ReactNode }) {
           {user && (
             <>
               <nav className="main-nav" aria-label="Main navigation">
-                <Link
-                  href="/"
-                  aria-current={
-                    pathname === "/" || pathname.startsWith("/orgs/") ? "page" : undefined
-                  }
-                >
+                <Link href="/" aria-current={!settings && pathname === "/" ? "page" : undefined}>
                   <Icon name="grid" />
-                  Organizations
+                  Today
                 </Link>
                 <Link href="/my-view" aria-current={pathname === "/my-view" ? "page" : undefined}>
                   <Icon name="calendar" />
-                  My view
+                  Schedule
                 </Link>
               </nav>
               <div className="account">
                 <button popoverTarget="account-menu" aria-label="Account">
                   <Initials name={user.name || user.email} />
-                  <span>{user.name?.split(" ")[0] || user.email}</span>
+                  <span>My view</span>
                   <Icon name="down" />
                 </button>
                 <div popover="auto" id="account-menu" className="card">
@@ -107,6 +104,16 @@ export function Shell({ children }: { children: ReactNode }) {
                     <strong>{user.name}</strong>
                   </p>
                   <p className="muted">{user.email}</p>
+                  <nav
+                    aria-label="Account links"
+                    onClick={(event) =>
+                      event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover()
+                    }
+                  >
+                    {orgPage && <Link href={pathname}>Publications</Link>}
+                    {orgPage && <Link href={pathname + "?settings"}>Organization settings</Link>}
+                    <Link href="/?settings">Settings</Link>
+                  </nav>
                   <button className="ghost" onClick={() => client.signOut()}>
                     Sign out
                   </button>

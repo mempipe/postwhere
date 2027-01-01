@@ -2,6 +2,7 @@ import type { Answer, ApiRequest } from "../api.ts";
 import type { ChannelList, Profile } from "../channels.tsx";
 import {
   chronological,
+  isDue,
   loadAll,
   loadThrough,
   merged,
@@ -194,4 +195,34 @@ export function byProgress(
 /** Midnight, so many days before a time, in the browser's time zone. */
 export function daysBefore(time: Date, days: number): Date {
   return new Date(time.getFullYear(), time.getMonth(), time.getDate() - days);
+}
+
+type Entry = Publication | Reminder;
+
+export function deskItems(unfinished: Entry[], finished: Publication[], now: Date) {
+  const priorities = [
+    ...unfinished.filter((item) => item.state === "awaiting_approval"),
+    ...unfinished.filter((item) => item.state === "waiting" && isDue(item, now)),
+    ...unfinished.filter((item) => item.state === "outcome_unknown"),
+    ...finished.filter((item) => item.state === "failed"),
+  ].slice(0, 3);
+  const upcoming = unfinished.filter(
+    (item) =>
+      item.state === "scheduled" ||
+      item.state === "preparing" ||
+      item.state === "publishing" ||
+      (item.state === "waiting" && !isDue(item, now)),
+  );
+  return { priorities, upcoming: upcoming.slice(0, 3) };
+}
+
+export function dateGroups(entries: Entry[]) {
+  const groups = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const day = new Date(entry.planned_at).toDateString();
+    const items = groups.get(day);
+    if (items) items.push(entry);
+    else groups.set(day, [entry]);
+  }
+  return Array.from(groups, ([day, items]) => ({ day, items }));
 }

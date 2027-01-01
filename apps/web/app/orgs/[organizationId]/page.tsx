@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { useAuth } from "../../auth-client";
@@ -23,6 +23,7 @@ interface ApiKey {
 }
 
 export default function OrganizationPage() {
+  const settings = useSearchParams().has("settings");
   const { organizationId } = useParams<{ organizationId: string }>();
   const { client } = useAuth();
   const session = client.useSession();
@@ -100,39 +101,42 @@ export default function OrganizationPage() {
 
   return (
     <Shell>
+      {settings && (
+        <header>
+          <h1>{organization.name} settings</h1>
+          <nav className="filters" aria-label="Organization sections">
+            <a href="#channels">Channels</a>
+            <a href="#members">Members</a>
+            {isOwner(me.role) && <a href="#api-keys">API keys</a>}
+          </nav>
+          <a href={"/orgs/" + organizationId}>View publications</a>
+        </header>
+      )}
       <Publishing
         key={`${organization.id} ${userId}`}
         organizationId={organization.id}
         name={organization.name}
-        owner={isOwner(me.role)}
+        settings={settings}
         members={organization.members}
         canManage={manages(me.role)}
       />
-      <OrganizationCard organization={organization} me={me} reload={load} />
-      {isOwner(me.role) ? (
-        <ApiKeys organizationId={organization.id} />
-      ) : (
-        <section className="card" id="api-keys" tabIndex={-1}>
-          <h2>API keys</h2>
-          <p className="muted">Only an owner sees and manages the organization&apos;s API keys.</p>
-        </section>
-      )}
+      {settings && <OrganizationCard organization={organization} me={me} reload={load} />}
+      {settings && isOwner(me.role) && <ApiKeys organizationId={organization.id} />}
     </Shell>
   );
 }
 
-// One list for the three cards, so the composer offers a channel as soon as it is
-// connected. Publications loads it with every refresh, the first included.
+// Settings and publishing use the same channel list. Publications refreshes it with the schedule.
 function Publishing({
   name,
-  owner,
+  settings,
   organizationId,
   members,
   canManage,
 }: {
   organizationId: string;
   name: string;
-  owner: boolean;
+  settings: boolean;
   members: Member[];
   canManage: boolean;
 }) {
@@ -147,6 +151,14 @@ function Publishing({
     if (request === latest.current) setList(loaded);
   }, [api, organizationId]);
 
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (settings)
+      reload()
+        .then(() => setProblem(null))
+        .catch(() => setProblem("Channels could not be loaded. Reload the page."));
+  }, [settings, reload]);
+
   function showProfile(id: string, saved?: Profile) {
     latest.current++;
     setList((list) => list && { ...list, profiles: withProfile(list.profiles, id, saved) });
@@ -154,27 +166,33 @@ function Publishing({
 
   return (
     <>
-      <Publications
-        name={name}
-        owner={owner}
-        organizationId={organizationId}
-        members={members}
-        list={list}
-        reloadChannels={reload}
-      />
-      <Channels
-        organizationId={organizationId}
-        canConnect={canManage}
-        list={list}
-        reload={reload}
-      />
-      {list && (
-        <Profiles
+      {!settings && (
+        <Publications
+          name={name}
           organizationId={organizationId}
-          canManage={canManage}
+          members={members}
           list={list}
-          onChanged={showProfile}
+          reloadChannels={reload}
         />
+      )}
+      {settings && (
+        <>
+          <ErrorText error={problem} />
+          <Channels
+            organizationId={organizationId}
+            canConnect={canManage}
+            list={list}
+            reload={reload}
+          />
+          {list && (
+            <Profiles
+              organizationId={organizationId}
+              canManage={canManage}
+              list={list}
+              onChanged={showProfile}
+            />
+          )}
+        </>
       )}
     </>
   );

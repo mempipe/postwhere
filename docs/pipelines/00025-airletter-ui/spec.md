@@ -14,19 +14,11 @@ The operator selected the identity in [DESIGN.md](../../../DESIGN.md). Use the s
 
 The existing system appearance setting chooses the treatment. No new account preference or theme store is needed.
 
-### D3 — Adapt the Publishing desk demo to existing work
+### D3 — Use the December 28 publishing desk
 
-Proposed: awaiting operator approval.
+The operator chose Today and Schedule as the main navigation, profile filters, three priority cards, Up next and a dedicated composer. The account menu leads to organization settings. Use the demo's dimensions, typography and responsive layouts. Cards use real writing and typographic covers until the product supports attached media.
 
-The operator chose the Publishing desk demo as the UI reference. Use the December 28 desktop and phone layouts, including the midnight header, pale wordmark, date and time zone, compact navigation, cards and schedule rows. The header stays dark in both appearances. System appearance sets the rest of the page. Use Web's existing shell, stylesheet and system fonts.
-
-- Organizations and My view keep their own routes. The account menu holds the signed-in email and Sign out. The organization list shows slugs. Full IDs remain on organization pages.
-- An organization's page shows drafts and the schedule first. Same-page links reach channel and member settings. The API keys link is for owners.
-- Drafts and organizations use decorative covers. They repeat by position and carry no information about the content. No artwork is attached to a post.
-- “Post here” opens the existing composer in place. Profile and channel choices sit next to the text, tags and timing on desktop and above them on phones. Going back leaves the form mounted. An unanswered submission keeps the form locked and its recovery controls visible.
-- Schedule rows show time, post text, destination and status. Expand one for the full destination, time with zone, details and actions. My view keeps its waiting and finished groups. Filtering by organization and profile uses the same rules as before.
-
-The demo also shows future workflows. This unit uses the existing drafts, organizations and schedule. It adds no demo data or new publishing step.
+Today presents work that already exists. It introduces no new workflow, state or API. Follow-ups, campaigns, media and the prototype's review step remain outside this work.
 
 ### D4 — Serve the static artwork from one canonical directory
 
@@ -35,3 +27,11 @@ Proposed: awaiting operator approval.
 Move the static SVGs to Web's public brand directory and point the design reference there. The preview and motion studies stay in the documentation directory. This avoids separate editable copies of each static mark.
 
 Web's standalone image must copy the public directory so the same artwork works from source and in the deployed image.
+
+### D5 — Order the existing work on Today
+
+Proposed: awaiting operator approval.
+
+Show up to three cards. Fill them from requests for approval, due reminders, unknown outcomes, recent failures, then drafts, in that order. Up next shows up to three upcoming items. Schedule keeps the full waiting list, finished work and older history. Both screens use the existing organization requests. Drafts load independently so a failed request cannot hide the schedule.
+
+A card opens the relevant schedule row or the saved draft. It never approves, publishes or retries anything. The selected profile passes through to new writing. If several organizations are in view, ask which one owns the new writing before opening the composer. Channel and member settings stay scoped to that organization.

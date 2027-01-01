@@ -99,6 +99,7 @@ export function ReminderItem({
 
   return (
     <ScheduleRow
+      id={reminder.id}
       at={reminder.planned_at}
       body={reminder.body}
       network={reminder.network}

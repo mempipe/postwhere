@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -107,7 +108,6 @@ function cannotPublish(channel: Channel) {
 
 export function Publications({
   name,
-  owner,
   organizationId,
   members,
   list,
@@ -115,7 +115,6 @@ export function Publications({
 }: {
   organizationId: string;
   name: string;
-  owner: boolean;
   members: Member[];
   list: ChannelList | null;
   reloadChannels: () => Promise<void>;
@@ -287,12 +286,16 @@ export function Publications({
   ]).filter(({ tags }) => !tag || tags.includes(tag));
   const loading =
     ((!publications || loadedTag !== tag) && !problem) || records.loading || reminders.loading;
-  const [writing, setWriting] = useState(false);
+  const search = useSearchParams();
+  const [writing, setWriting] = useState(search.has("compose"));
   const postButton = useRef<HTMLButtonElement>(null);
   const due = reminders.loaded?.filter((reminder) => isDue(reminder, new Date())).length ?? 0;
 
   return (
     <section id="publications" tabIndex={-1}>
+      {writing &&
+        !list &&
+        (problem ? <ErrorLine problem={problem} /> : <p className="muted">Loading channels…</p>)}
       <header hidden={writing} className="page-heading">
         <div>
           <Dateline />
@@ -308,15 +311,6 @@ export function Publications({
           Post here
         </button>
       </header>
-      <nav hidden={writing} className="filters" aria-label="Organization sections">
-        <a href="#publications">
-          <Icon name="grid" />
-          Publications
-        </a>
-        <a href="#channels">Channels</a>
-        <a href="#members">Members</a>
-        {owner && <a href="#api-keys">API keys</a>}
-      </nav>
       {warning && (
         <div className="notice" role="alert">
           <p>{warning}</p>
@@ -353,92 +347,94 @@ export function Publications({
           refresh={refreshHistory}
         />
       )}
-      <div className="heading section-heading">
-        <h2>Schedule</h2>
-        <div className="tools">
-          <a href={`/orgs/${organizationId}/activity`} target="_blank" rel="noreferrer">
-            <Icon name="history" /> Activity
-          </a>
-          <button className="link" onClick={refreshAll}>
-            Refresh
-          </button>
+      <div hidden={writing}>
+        <div className="heading section-heading">
+          <h2>Schedule</h2>
+          <div className="tools">
+            <a href={`/orgs/${organizationId}/activity`} target="_blank" rel="noreferrer">
+              <Icon name="history" /> Activity
+            </a>
+            <button className="link" onClick={refreshAll}>
+              Refresh
+            </button>
+          </div>
         </div>
-      </div>
 
-      <RecordPost
-        organizationId={organizationId}
-        records={records}
-        known={known}
-        onRecorded={(record) => reveal([record])}
-      />
-      {due > 0 && (
-        <div className="notice">
-          <p>
-            {due === 1 ? "1 post is" : `${due} posts are`} due for someone to publish by hand.{" "}
-            <Link href="/my-view">My view</Link> lists what is due first.
-          </p>
-        </div>
-      )}
-      <p className="muted said" role="status">
-        {said}
-      </p>
-      <ErrorLine problem={problem} />
-      <ErrorLine problem={records.problem} />
-      <ErrorLine problem={reminders.problem} />
-      {loading && <p className="muted">Loading. This list is not complete yet.</p>}
-      {entries.length ? (
-        <ul className="timeline">
-          {entries.map((entry) =>
-            "published_at" in entry ? (
-              <RecordItem
-                key={entry.id}
-                organizationId={organizationId}
-                record={entry}
-                reporter={members.find(({ userId }) => userId === entry.reported_by)?.user.name}
-                records={withTags(records)}
-                known={known}
-                onTagged={onTagged}
-              />
-            ) : "network" in entry ? (
-              <ReminderItem
-                key={entry.id}
-                organizationId={organizationId}
-                reminder={entry}
-                change={withTags(reminders).change}
-                say={setSaid}
-                loadRecords={refreshRecords}
-                known={known}
-                onTagged={onTagged}
-              />
-            ) : (
-              <PublicationItem
-                key={entry.id}
-                organizationId={organizationId}
-                publication={entry}
-                channel={handles.get(entry.channel_id)}
-                known={known}
-                onTagged={onTagged}
-                onChanged={(changed) => {
-                  if (changed) show([changed]);
-                  refresh();
-                }}
-              />
-            ),
-          )}
-        </ul>
-      ) : (
-        !loading &&
-        publications &&
-        records.loaded &&
-        reminders.loaded && (
-          <p>{tag ? `Nothing in this list is tagged “${tag}”.` : "No publications yet."}</p>
-        )
-      )}
-      {older && (
-        <button className="ghost older" onClick={loadOlder}>
-          Show older
-        </button>
-      )}
+        <RecordPost
+          organizationId={organizationId}
+          records={records}
+          known={known}
+          onRecorded={(record) => reveal([record])}
+        />
+        {due > 0 && (
+          <div className="notice">
+            <p>
+              {due === 1 ? "1 post is" : `${due} posts are`} due for someone to publish by hand.{" "}
+              <Link href="/my-view">Schedule</Link> lists what is due first.
+            </p>
+          </div>
+        )}
+        <p className="muted said" role="status">
+          {said}
+        </p>
+        <ErrorLine problem={problem} />
+        <ErrorLine problem={records.problem} />
+        <ErrorLine problem={reminders.problem} />
+        {loading && <p className="muted">Loading. This list is not complete yet.</p>}
+        {entries.length ? (
+          <ul className="timeline">
+            {entries.map((entry) =>
+              "published_at" in entry ? (
+                <RecordItem
+                  key={entry.id}
+                  organizationId={organizationId}
+                  record={entry}
+                  reporter={members.find(({ userId }) => userId === entry.reported_by)?.user.name}
+                  records={withTags(records)}
+                  known={known}
+                  onTagged={onTagged}
+                />
+              ) : "network" in entry ? (
+                <ReminderItem
+                  key={entry.id}
+                  organizationId={organizationId}
+                  reminder={entry}
+                  change={withTags(reminders).change}
+                  say={setSaid}
+                  loadRecords={refreshRecords}
+                  known={known}
+                  onTagged={onTagged}
+                />
+              ) : (
+                <PublicationItem
+                  key={entry.id}
+                  organizationId={organizationId}
+                  publication={entry}
+                  channel={handles.get(entry.channel_id)}
+                  known={known}
+                  onTagged={onTagged}
+                  onChanged={(changed) => {
+                    if (changed) show([changed]);
+                    refresh();
+                  }}
+                />
+              ),
+            )}
+          </ul>
+        ) : (
+          !loading &&
+          publications &&
+          records.loaded &&
+          reminders.loaded && (
+            <p>{tag ? `Nothing in this list is tagged “${tag}”.` : "No publications yet."}</p>
+          )
+        )}
+        {older && (
+          <button className="ghost older" onClick={loadOlder}>
+            Show older
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -491,7 +487,8 @@ function Compose({
   // it: "Send again" repeats that request, so the form must go on showing it.
   const [submitted, setSubmitted] = useState<{ list: ChannelList; now: Date } | null>(null);
   const { list, now } = submitted ?? { list: latest, now: new Date() };
-  const [profileId, setProfileId] = useState("");
+  const search = useSearchParams();
+  const [profileId, setProfileId] = useState(search.get("profile") ?? "");
   const profile = list.profiles.find(({ id }) => id === profileId);
   const [draft, setDraft] = useState<Draft>(BLANK);
   const text = useRef<HTMLTextAreaElement>(null);
@@ -547,6 +544,16 @@ function Compose({
     if (saved) show();
     text.current?.focus();
   }
+
+  const requested = useRef(search.get("draft"));
+  const [missingDraft, setMissingDraft] = useState(false);
+  useEffect(() => {
+    if (!requested.current || !drafts.loaded) return;
+    const saved = drafts.loaded.find((d) => d.content_id === requested.current);
+    requested.current = null;
+    if (!saved) setMissingDraft(true);
+    else if (!writing && !unsaved && !opened) open(saved);
+  }, [drafts.loaded]);
 
   /** After a refusal, loads what changed, and stops the form if its draft did. */
   async function checkDraft(code: string) {
@@ -680,7 +687,7 @@ function Compose({
         <div className="editor-heading">
           <button type="button" className="link" onClick={back} disabled={busy}>
             <Icon name="back" />
-            Back to schedule
+            Back to publications
           </button>
           <h1>Post here</h1>
         </div>
@@ -718,7 +725,7 @@ function Compose({
         )}
         <div className="split">
           <div className="card stack">
-            <fieldset className="stack tight profiles" disabled={submitted !== null}>
+            <fieldset className="stack profiles" disabled={submitted !== null}>
               <legend>Publishing profile</legend>
               {[{ id: "", name }, ...list.profiles].map(({ id, name: label }) => (
                 <label className="option" key={id}>
@@ -748,12 +755,22 @@ function Compose({
               <p className="muted">
                 {profile
                   ? `No channel in ${profile.name} can publish.`
-                  : "Connect a Mastodon or Threads account in Channels to publish. You can already write, save a draft, and plan a post to publish by hand."}
+                  : "Connect a Mastodon or Threads account in organization settings to publish. You can already write, save a draft, and plan a post to publish by hand."}
               </p>
             )}
+            <p className="muted team-note">Shared with {name}.</p>
             <fieldset disabled={submitted !== null} className="stack">
-              <fieldset className="stack tight">
+              <fieldset className="stack destinations">
                 <legend>Channels</legend>
+                {targets.length < shown.length && shown.length > 1 && (
+                  <button
+                    type="button"
+                    className="link choose-all"
+                    onClick={() => change({ picked: shown.map(({ id }) => id) })}
+                  >
+                    Select all
+                  </button>
+                )}
                 {!shown.length ? (
                   <span className="value">None can publish</span>
                 ) : (
@@ -786,17 +803,6 @@ function Compose({
                     </label>
                   ))
                 )}
-                {targets.length < shown.length && shown.length > 1 && (
-                  <div>
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() => change({ picked: shown.map(({ id }) => id) })}
-                    >
-                      Choose all {shown.length}
-                    </button>
-                  </div>
-                )}
                 {blocked.map((channel) => (
                   <p key={channel.id} className="channel error">
                     {accountOf(channel)}: {STATUS[channel.status]}
@@ -806,80 +812,82 @@ function Compose({
               </fieldset>
             </fieldset>
           </div>
-          <fieldset className="card stack" disabled={submitted !== null}>
-            <label>
-              Post text
-              <textarea
-                ref={text}
-                value={draft.body}
-                required
-                rows={7}
-                placeholder="What would you like to share?"
-                onChange={(event) =>
-                  change({
-                    body: event.target.value,
-                    // The text now belongs to the channel shown, even if nobody picked it.
-                    picked,
-                  })
-                }
+          <div className="stack writing-panel">
+            <fieldset className="card stack" disabled={submitted !== null}>
+              <label>
+                Post text
+                <textarea
+                  ref={text}
+                  value={draft.body}
+                  required
+                  rows={7}
+                  placeholder="What would you like to share?"
+                  onChange={(event) =>
+                    change({
+                      body: event.target.value,
+                      // The text now belongs to the channel shown, even if nobody picked it.
+                      picked,
+                    })
+                  }
+                />
+              </label>
+              <TagFields value={draft.tags} known={known} onChange={(tags) => change({ tags })} />
+              <TimingFields
+                timing={draft.timing}
+                now={now}
+                byHand={!targets.length && places.length > 0}
+                onChange={(timing) => change({ timing })}
               />
-            </label>
-            <TagFields value={draft.tags} known={known} onChange={(tags) => change({ tags })} />
-            <TimingFields
-              timing={draft.timing}
-              now={now}
-              byHand={!targets.length && places.length > 0}
-              onChange={(timing) => change({ timing })}
-            />
-          </fieldset>
-        </div>
-        <fieldset className="stack" disabled={submitted !== null}>
-          {(targets.length + places.length > 1 ||
-            [...targets, ...places].some(
-              ({ id }) => id in draft.bodies || id in draft.timings,
-            )) && (
-            <fieldset className="stack tight">
-              <legend>What goes where</legend>
-              <ul className="list">
-                {named.map(({ id, name }) => (
-                  <OwnDraft
-                    key={id}
-                    id={id}
-                    name={name}
-                    draft={draft}
-                    now={now}
-                    onChange={change}
-                  />
-                ))}
-                {places.map((place) => (
-                  <OwnDraft
-                    key={place.id}
-                    id={place.id}
-                    name={placeName(place)}
-                    byHand
-                    draft={draft}
-                    now={now}
-                    onChange={change}
-                  />
-                ))}
-              </ul>
             </fieldset>
-          )}
-          <div className="row tight composer-actions">
-            <button type="button" className="ghost" onClick={save} disabled={stopped}>
-              Save draft
-            </button>
-            <button
-              type="submit"
-              disabled={stuck || saving || stopped || !(usable.length || places.length)}
-            >
-              {submitLabel(draft, targets, places)}
-            </button>
+            <fieldset className="stack" disabled={submitted !== null}>
+              {(targets.length + places.length > 1 ||
+                [...targets, ...places].some(
+                  ({ id }) => id in draft.bodies || id in draft.timings,
+                )) && (
+                <fieldset className="stack tight">
+                  <legend>What goes where</legend>
+                  <ul className="list">
+                    {named.map(({ id, name }) => (
+                      <OwnDraft
+                        key={id}
+                        id={id}
+                        name={name}
+                        draft={draft}
+                        now={now}
+                        onChange={change}
+                      />
+                    ))}
+                    {places.map((place) => (
+                      <OwnDraft
+                        key={place.id}
+                        id={place.id}
+                        name={placeName(place)}
+                        byHand
+                        draft={draft}
+                        now={now}
+                        onChange={change}
+                      />
+                    ))}
+                  </ul>
+                </fieldset>
+              )}
+              <div className="row tight composer-actions">
+                <button type="button" className="ghost" onClick={save} disabled={stopped}>
+                  Save draft
+                </button>
+                <button
+                  type="submit"
+                  disabled={stuck || saving || stopped || !(usable.length || places.length)}
+                >
+                  {submitLabel(draft, targets, places)} <Icon name="right" />
+                </button>
+              </div>
+              {stuck && (usable.length > 0 || places.length > 0) && (
+                <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
+              )}
+            </fieldset>
           </div>
-          {stuck && (usable.length > 0 || places.length > 0) && (
-            <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
-          )}
-        </fieldset>
+        </div>
         {unconfirmed !== null && (
           <div className="notice" role="alert">
             <p>
@@ -909,7 +917,7 @@ function Compose({
             <p>
               {newest
                 ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
-                : "This draft was already published, or planned for someone to publish by hand. Check the list below before you use this text again."}
+                : "This draft was already published, or planned for someone to publish by hand. Check the schedule before you use this text again."}
             </p>
             <div className="row">
               {newest && (
@@ -939,24 +947,28 @@ function Compose({
           </p>
         )}
       </form>
-      <div className="heading section-heading">
-        <h2 id="drafts">Drafts</h2>
-        {!writing && (opened || unsaved) && (
-          <button className="link" type="button" onClick={show}>
-            Continue writing <Icon name="right" />
-          </button>
-        )}
-        {filter}
+      <div hidden={writing}>
+        <div className="heading section-heading">
+          <h2 id="drafts">Drafts</h2>
+          {missingDraft && <p role="alert">The requested draft is no longer available.</p>}
+          {!writing && (opened || unsaved) && (
+            <button className="link" type="button" onClick={show}>
+              Continue writing <Icon name="right" />
+            </button>
+          )}
+          {filter}
+        </div>
+        <DraftList
+          name={name}
+          drafts={drafts}
+          tag={tag}
+          list={latest}
+          openId={opened?.content_id}
+          unsaved={unsaved}
+          busy={busy}
+          onOpen={open}
+        />
       </div>
-      <DraftList
-        drafts={drafts}
-        tag={tag}
-        list={latest}
-        openId={opened?.content_id}
-        unsaved={unsaved}
-        busy={busy}
-        onOpen={open}
-      />
     </>
   );
 }
@@ -1286,6 +1298,7 @@ export function PublicationItem({
 
   return (
     <ScheduleRow
+      id={publication.id}
       at={publication.planned_at}
       body={publication.body}
       network={channel && PROVIDER[channel.provider]}

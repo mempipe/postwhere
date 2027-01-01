@@ -6,6 +6,8 @@ import type { Publication, PublicationState, Reminder } from "../publishing.ts";
 import {
   answered,
   byProgress,
+  deskItems,
+  dateGroups,
   changed,
   daysBefore,
   listed,
@@ -236,4 +238,45 @@ describe("narrowed", () => {
 
 test("daysBefore starts at midnight in the browser's time zone", () => {
   assert.deepEqual(daysBefore(new Date(2027, 0, 3, 15, 30), 7), new Date(2026, 11, 27));
+});
+
+describe("Publishing desk", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const early = "2027-01-01T10:00:00Z";
+  const later = "2027-01-02T10:00:00Z";
+  test("prioritizes approvals, due reminders and unknown outcomes without hiding other scheduled work", () => {
+    const review = publication("review", "awaiting_approval", later);
+    const due = reminder("due", early);
+    const next = reminder("later", later);
+    const uncertain = publication("check", "outcome_unknown", early);
+    const post = publication("post", "scheduled", later);
+    const failed = publication("error", "failed", early);
+    const { priorities, upcoming } = deskItems([uncertain, due, post, next, review], [failed], now);
+    assert.deepEqual(priorities, [review, due, uncertain]);
+    assert.deepEqual(upcoming, [post, next]);
+  });
+  test("shows failed work but never treats published or cancelled as actionable", () => {
+    const failed = publication("retry", "failed", early);
+    assert.deepEqual(
+      deskItems(
+        [],
+        [publication("done", "published", later), failed, publication("gone", "cancelled", later)],
+        now,
+      ).priorities,
+      [failed],
+    );
+  });
+  test("groups by local midnight and keeps the order of the source list", () => {
+    const before = new Date(2027, 0, 1, 23, 59).toISOString();
+    const after = new Date(2027, 0, 2, 0, 0).toISOString();
+    const rows = [
+      reminder("r", before),
+      publication("p", "scheduled", before),
+      reminder("next", after),
+    ];
+    assert.deepEqual(
+      dateGroups(rows).map((group) => group.items),
+      [rows.slice(0, 2), rows.slice(2)],
+    );
+  });
 });

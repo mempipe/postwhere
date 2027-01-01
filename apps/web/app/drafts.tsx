@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { accountOf, type ChannelList } from "./channels";
 import { describeDraft, type SavedDraft } from "./publishing";
+import { Cover } from "./work-card";
 import { Icon } from "./ui";
 import { TagNames } from "./tags";
 import type { WholeList } from "./whole-list";
@@ -11,6 +12,7 @@ const SHOWN = 5;
 export function DraftList({
   drafts: { loaded: all, problem },
   tag,
+  name,
   list,
   openId,
   unsaved,
@@ -20,6 +22,7 @@ export function DraftList({
   drafts: WholeList<SavedDraft>;
   /** The tag the page is narrowed to. */
   tag: string;
+  name: string;
   list: ChannelList;
   /** The draft in the composer, if any. */
   openId: string | undefined;
@@ -48,7 +51,7 @@ export function DraftList({
         <ul className="tiles">
           {(every ? loaded : loaded.slice(0, SHOWN)).map((draft) => (
             <li key={draft.content_id} className="tile card publication">
-              <div className="cover" aria-hidden="true" />
+              <Cover name={name} body={draft.body} />
               <div className="tile-info">
                 <TagNames tags={draft.tags} />
                 <p className="body clamped">{draft.body}</p>
@@ -83,7 +86,7 @@ export function DraftList({
                       onClick={() => (unsaved ? setAsking(draft.content_id) : open(draft))}
                       disabled={busy}
                     >
-                      Open <Icon name="right" />
+                      Edit draft <Icon name="right" />
                     </button>
                   </div>
                 )}

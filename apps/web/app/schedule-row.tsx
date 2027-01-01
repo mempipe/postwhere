@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { formatTime } from "./publishing";
 import { Icon, Initials } from "./ui";
 
@@ -18,10 +19,16 @@ export function Network({ name }: { name: string }) {
   );
 }
 
-const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
+const fullDay = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 export function ScheduleRow({
+  id,
   at,
   body,
   network,
@@ -32,6 +39,7 @@ export function ScheduleRow({
   tone,
   children,
 }: {
+  id?: string;
   at: string;
   body: string;
   network?: string;
@@ -42,20 +50,32 @@ export function ScheduleRow({
   tone: string;
   children: ReactNode;
 }) {
+  const selected = useSearchParams().get("item") === id;
+  const detail = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!selected || !detail.current) return;
+    detail.current.open = true;
+    detail.current.querySelector("summary")?.focus({ preventScroll: true });
+    detail.current.scrollIntoView({ block: "center" });
+  }, [selected]);
   const date = new Date(at);
   const today = date.toDateString() === new Date().toDateString();
   return (
     <li className="publication">
-      <details>
+      <details ref={detail}>
         <summary>
           <time dateTime={at} title={formatTime(at)}>
-            {today ? "Today" : day.format(date)}
+            {today ? "Today" : (organizationName ? day : fullDay).format(date)}
             <strong>{time.format(date)}</strong>
           </time>
           {organizationName && <Initials name={organizationName} />}
           <span className="entry-copy">
-            <strong>{body}</strong>
-            <span className="muted">{[organizationName, account].filter(Boolean).join(" · ")}</span>
+            <strong>{body.trim().split("\n")[0]}</strong>
+            <span className="muted">
+              {[organizationName, organizationName ? (network ?? account) : account]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
           </span>
           {network && <Network name={network} />}
           <span className={`state ${tone}`}>{status}</span>
