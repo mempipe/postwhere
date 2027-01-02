@@ -17,6 +17,8 @@
 Checked in a browser against `pnpm dev`, on a database of its own. Its invented channels hold no access tokens, so Worker fails each post before it reaches a network.
 
 - The composer opens over Today, Schedule, Activity, Settings and the person's own settings, and closing it returns there.
+- The cursor is in the text when the composer opens, and after the text when there is some.
+- An organization with nothing in it, with and without a connected account, as an owner and as a member.
 - Text, tags, channels, a channel's own text and a time survive moving, closing and a reload. Another organization and another person in the same browser do not see them.
 - A draft asks before it replaces unsent writing. Signing out warns, and then removes it.
 - The same writing sent from two windows at once makes one post. A window that missed the send cannot post it again.

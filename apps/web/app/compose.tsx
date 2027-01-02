@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import { answer } from "./api";
 import { useApi } from "./api-client";
@@ -50,7 +50,8 @@ export function Composer() {
   const { schedule, failed } = useWork();
   const writing = search.has("compose") || search.has("draft") || search.has("reuse");
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Before the form's own effect, which cannot focus the text until the dialog is open.
+  useLayoutEffect(() => {
     if (writing && !dialog.current?.open) dialog.current?.showModal();
     if (!writing && dialog.current?.open) dialog.current.close();
   }, [writing]);
