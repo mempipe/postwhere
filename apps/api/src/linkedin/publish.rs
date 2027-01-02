@@ -63,7 +63,7 @@ impl Adapter for LinkedInAdapter {
                 ));
             }
         };
-        // A page's access ends before LinkedIn's token does, per 00030 D9, so
+        // A page's access ends before LinkedIn's token does, per 00030 D10, so
         // LinkedIn would still accept a post that people were told will fail.
         if access.ended && commit.provider == Provider::LinkedinPage {
             return refused(

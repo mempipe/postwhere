@@ -131,10 +131,22 @@ If the operator decides that planned posts are too great a risk, LinkedIn channe
 
 [LinkedIn's storage rules](https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements) let an app keep a page's name for eight weeks after reading it. The page's id has no limit.
 
-LinkedIn's access lasts 60 days. Postwhere treats a page's access as ending after eight weeks, so the warnings in D7 ask for a renewal in time. A post due after that fails without being sent, although LinkedIn would take it for four more days. Otherwise a post that people were told would fail, and published by hand, could go out twice. Connecting the page again renews the access and the name together.
+LinkedIn's access lasts 60 days. Postwhere treats a page's access as ending after eight weeks, so the warnings in D7 ask for a renewal in time. Connecting the page again renews the access and the name together.
 
 If nobody does, Worker replaces the name with "Page" and the page's id, in the day before the access ends. The channel, its posts and its history stay, and the name returns when somebody connects the page again. Reasons stored with a failed or unknown post do not name the page, because they are kept for longer.
 
 The name can outlast its limit only if Worker does not run, or cannot reach the database, for that whole day.
 
 Rejected: reading the name again while access lasts. It needs more requests to LinkedIn, and the name would still have to go once access ends.
+
+### D10 — Nothing is sent to a page after the date its access ends
+
+Proposed: awaiting operator approval.
+
+Overturns: 00004 D2, its rule that only a channel's status records whether it can publish, for LinkedIn pages.
+
+LinkedIn would take a post for four days after D9 ends a page's access. A post that people were told would fail, and published by hand, could then go out twice. So a post due after the date fails without being sent, and its reason says to connect the page again.
+
+The channel's status stays `active`, as it does for a profile until LinkedIn refuses it. Web and agents already read the date beside the status. A client that reads the status alone can plan a post that fails.
+
+Rejected: a job that changes the status at the date. It would run late, so the date would still have to be checked, and the notice in D7 would disappear when access ends.
