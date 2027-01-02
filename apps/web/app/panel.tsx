@@ -46,14 +46,24 @@ export function Panel() {
     return () => clearInterval(timer);
   }, [going, refresh]);
 
+  const [first] = opened;
+  const row = useRef("");
+  row.current = `entry-${first?.id}`;
+  useEffect(
+    () => () => {
+      // On a phone the list can take the focus only once the panel no longer covers it.
+      if (document.activeElement !== document.body) return;
+      const back = document.getElementById(row.current) ?? document.getElementById("main-content");
+      back?.focus({ preventScroll: true });
+    },
+    [],
+  );
+
   function close() {
     say(null);
-    const row = document.getElementById(`entry-${opened[0]?.id}`);
     swapNow({ item: null, sent: null });
-    (row ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
   }
 
-  const [first] = opened;
   const whole = first && { ...first, items: opened.flatMap(({ items }) => items) };
   return (
     <aside
@@ -61,7 +71,8 @@ export function Panel() {
       className="panel"
       aria-labelledby="panel-heading"
       onKeyDown={(event) => {
-        if (event.key === "Escape") close();
+        // In a form it would lose what was typed.
+        if (event.key === "Escape" && !(event.target as Element).closest("form")) close();
       }}
     >
       <header>

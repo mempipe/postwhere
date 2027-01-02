@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import type { PublicationRequest, SavedDraft, Sent } from "./publishing.ts";
+import type { Publication, PublicationRequest, SavedDraft, Sent } from "./publishing.ts";
 import {
   BLANK,
   UnsentStore,
   again,
   afterAnswer,
   alreadyWent,
+  forProfile,
   isUnsaved,
   needsKeeping,
   startWriting,
@@ -115,22 +116,60 @@ describe("isUnsaved", () => {
   });
 });
 
+describe("forProfile", () => {
+  const ticked = (body: string): Unsent => {
+    const draft = { ...BLANK, body, picked: ["chn_1", "chn_2"] };
+    return { ...startWriting(draft), base: body ? BLANK : draft };
+  };
+
+  test("leaves out the ticked channels that are not in it", () => {
+    const moved = forProfile(ticked("Hello"), "prof_2", ["chn_2", "chn_3"]);
+    assert.equal(moved.profileId, "prof_2");
+    assert.deepEqual(moved.draft.picked, ["chn_2"]);
+    assert.deepEqual(forProfile(ticked("Hello"), "prof_2", ["chn_3"]).draft.picked, []);
+  });
+
+  test("offers its only channel again where nothing is written, and that is nothing to keep", () => {
+    const moved = forProfile(ticked(""), "prof_2", ["chn_3"]);
+    assert.equal(moved.draft.picked, null);
+    assert.equal(needsKeeping(moved), false);
+  });
+});
+
 describe("UnsentStore", () => {
+  /** Puts writing in the store, as typing does. */
+  function put(store: UnsentStore, organizationId: string, writing: Unsent, userId = "usr_1") {
+    const { key } = store.read(userId, organizationId).unsent;
+    store.update(userId, organizationId, key, () => writing);
+    return store.read(userId, organizationId);
+  }
+
   test("keeps writing for its author and organization alone", () => {
     const storage = shelf();
     const writing = written();
-    assert.equal(new UnsentStore(() => storage).write("usr_1", "org_1", writing), true);
+    assert.equal(put(new UnsentStore(() => storage), "org_1", writing).kept, true);
     const reloaded = new UnsentStore(() => storage);
-    assert.deepEqual(reloaded.read("usr_1", "org_1"), writing);
-    assert.equal(reloaded.read("usr_1", "org_2"), null);
-    assert.equal(reloaded.read("usr_2", "org_1"), null);
+    assert.deepEqual(reloaded.read("usr_1", "org_1").unsent, writing);
+    for (const [user, organization] of [
+      ["usr_1", "org_2"],
+      ["usr_2", "org_1"],
+    ]) {
+      assert.equal(needsKeeping(reloaded.read(user, organization).unsent), false);
+    }
+  });
+
+  test("answers the same object until something changes", () => {
+    const store = new UnsentStore(() => shelf());
+    assert.equal(store.read("usr_1", "org_1"), store.read("usr_1", "org_1"));
+    const now = put(store, "org_1", written());
+    assert.equal(store.read("usr_1", "org_1"), now);
   });
 
   test("keeps nothing once there is nothing to keep", () => {
     const storage = shelf();
     const store = new UnsentStore(() => storage);
-    store.write("usr_1", "org_1", written());
-    store.write("usr_1", "org_1", startWriting());
+    put(store, "org_1", written());
+    put(store, "org_1", startWriting());
     assert.equal(storage.items.size, 0);
   });
 
@@ -143,9 +182,47 @@ describe("UnsentStore", () => {
     ]) {
       const store = new UnsentStore(open);
       const writing = written();
-      assert.equal(store.write("usr_1", "org_1", writing), false);
-      assert.deepEqual(store.read("usr_1", "org_1"), writing);
+      put(store, "org_1", writing);
+      store.read("usr_1", "org_2");
+      const now = store.read("usr_1", "org_1");
+      assert.equal(now.unsent, writing);
+      assert.equal(now.kept, false);
+      assert.deepEqual(store.unsaved("usr_1"), ["org_1"]);
     }
+  });
+
+  test("shows what another window did", () => {
+    const storage = shelf();
+    const here = new UnsentStore(() => storage);
+    const there = new UnsentStore(() => storage);
+    const writing = written();
+    put(here, "org_1", writing);
+    assert.deepEqual(there.read("usr_1", "org_1").unsent, writing);
+    put(there, "org_1", startWriting());
+    const ended = here.read("usr_1", "org_1");
+    assert.equal(ended.endedElsewhere, true);
+    assert.equal(needsKeeping(ended.unsent), false);
+    assert.equal(put(here, "org_1", written("Next")).endedElsewhere, false);
+  });
+
+  test("lets a late answer change only the writing it was for", () => {
+    const storage = shelf();
+    const store = new UnsentStore(() => storage);
+    const { unsent } = put(store, "org_1", submitting(written(), request, "now"));
+    const next = written("Newer");
+    put(new UnsentStore(() => storage), "org_1", next);
+    store.update("usr_1", "org_1", unsent.key, (unsent) => afterAnswer(unsent, created, false));
+    assert.deepEqual(store.read("usr_1", "org_1").unsent, next);
+  });
+
+  test("brings nothing back after signing out", () => {
+    const storage = shelf();
+    const store = new UnsentStore(() => storage);
+    const { unsent } = put(store, "org_1", submitting(written(), request, "now"));
+    store.clear("usr_1");
+    store.update("usr_1", "org_1", unsent.key, (unsent) => afterAnswer(unsent, refused, false));
+    assert.equal(storage.items.size, 0);
+    assert.equal(needsKeeping(store.read("usr_1", "org_1").unsent), false);
   });
 
   test("ignores what it cannot read", () => {
@@ -153,16 +230,17 @@ describe("UnsentStore", () => {
     const store = new UnsentStore(() => storage);
     for (const text of ["", "{", "null", "[]", '{"version":0}', '{"version":1,"draft":{}}']) {
       storage.items.set(store.key("usr_1", "org_1"), text);
-      assert.equal(store.read("usr_1", "org_1"), null, text);
+      assert.equal(needsKeeping(store.read("usr_1", "org_1").unsent), false, text);
     }
   });
 
   test("names where a person has unsaved writing, and removes only theirs", () => {
     const storage = shelf();
     const store = new UnsentStore(() => storage);
-    store.write("usr_1", "org_1", written());
-    store.write("usr_1", "org_2", { ...written(), base: written().draft });
-    store.write("usr_10", "org_1", written());
+    put(store, "org_1", written());
+    const { draft } = written();
+    put(store, "org_2", { ...written(), draft, base: draft, opened: {} as SavedDraft });
+    put(store, "org_1", written(), "usr_10");
     storage.items.set("other", "x");
     assert.deepEqual(store.unsaved("usr_1"), ["org_1"]);
     store.clear("usr_1");
@@ -171,32 +249,30 @@ describe("UnsentStore", () => {
 });
 
 describe("using a text again", () => {
-  const source = [
-    { channel_id: "chn_1", state: "published" as const, planned_at: "2027-01-01T00:00:00Z" },
-    { channel_id: "chn_2", state: "failed" as const, planned_at: "2027-01-01T00:00:00Z" },
-    { channel_id: "chn_3", state: "scheduled" as const, planned_at: "2027-01-09T00:00:00Z" },
-    { channel_id: "chn_4", state: "cancelled" as const, planned_at: "2027-01-01T00:00:00Z" },
-    { channel_id: "chn_5", state: "outcome_unknown" as const, planned_at: "2027-01-01T00:00:00Z" },
-  ];
+  const entry = { content_id: "cnt_1", body: "Hello", tags: ["Launch"] };
 
   test("takes the text and tags, and chooses no channel, even the only one", () => {
-    const { draft, key } = again({ body: "Hello", tags: ["Launch"] }, source);
+    const { draft, key, source } = again(entry);
     assert.deepEqual(draft, {
       ...BLANK,
       body: "Hello",
       tags: { names: ["Launch"], typed: "" },
       picked: [],
     });
-    assert.notEqual(key, again({ body: "Hello", tags: [] }, source).key);
+    assert.equal(source, "cnt_1");
+    assert.notEqual(key, again(entry).key);
   });
 
   test("warns of the chosen channels its post went to, or may have, or will", () => {
-    const writing = again({ body: "Hello", tags: [] }, source);
+    const states = ["published", "failed", "scheduled", "cancelled", "outcome_unknown"] as const;
+    const made = states.map(
+      (state, index) => ({ channel_id: `chn_${index + 1}`, state }) as Publication,
+    );
     const chosen = ["chn_1", "chn_2", "chn_3", "chn_4", "chn_5", "chn_6"];
     assert.deepEqual(
-      alreadyWent(writing, chosen).map(({ channel_id }) => channel_id),
+      alreadyWent(made, chosen).map(({ channel_id }) => channel_id),
       ["chn_1", "chn_3", "chn_5"],
     );
-    assert.deepEqual(alreadyWent(writing, ["chn_2"]), []);
+    assert.deepEqual(alreadyWent(made, ["chn_2"]), []);
   });
 });

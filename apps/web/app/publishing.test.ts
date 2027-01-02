@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 
 import {
   approvalTooLate,
-  chronological,
   describeDraft,
   describeState,
   channelsIn,
@@ -13,7 +12,6 @@ import {
   fixFor,
   formatTime,
   loadAll,
-  loadThrough,
   localTime,
   merged,
   nextApprovalDeadline,
@@ -34,11 +32,8 @@ import {
   withPlace,
   withProfile,
   type Draft,
-  type ManualRecord,
-  type Page,
   type Place,
   type Publication,
-  type Reminder,
   type SavedDraft,
 } from "./publishing.ts";
 
@@ -101,117 +96,6 @@ describe("plannedAt", () => {
     for (const local of ["", "soon", "2026-11-18T07:00", "2026-11-18T06:59", "10000-01-01T00:00"]) {
       assert.ok("problem" in plannedAt(local, now), local);
     }
-  });
-});
-
-describe("chronological", () => {
-  test("puts the latest planned time first, and the newer of two at one time", () => {
-    const list = chronological([
-      publication({ id: "pub_01", planned_at: "2026-11-18T10:00:00Z" }),
-      publication({ id: "pub_03", planned_at: "2026-11-20T10:00:00Z" }),
-      publication({ id: "pub_02", planned_at: "2026-11-18T10:00:00Z" }),
-      publication({ id: "pub_04", planned_at: "2026-11-17T10:00:00Z" }),
-    ]);
-    assert.deepEqual(
-      list.map((item) => item.id),
-      ["pub_03", "pub_02", "pub_01", "pub_04"],
-    );
-  });
-
-  test("places a recorded post by when it went live", () => {
-    const record: ManualRecord = {
-      id: "rec_01",
-      network: "Reddit",
-      account: "u/acme",
-      body: "Hello",
-      published_at: "2026-11-19T10:00:00Z",
-      remote_url: "https://www.reddit.com/r/acme/comments/1",
-      reported_by: "usr_01",
-      content_id: "cnt_01",
-      tags: [],
-    };
-    const list = chronological([
-      record,
-      publication({ id: "pub_01", planned_at: "2026-11-18T10:00:00Z" }),
-      publication({ id: "pub_02", planned_at: "2026-11-20T10:00:00Z" }),
-    ]);
-    assert.deepEqual(
-      list.map((item) => item.id),
-      ["pub_02", "rec_01", "pub_01"],
-    );
-  });
-
-  test("places a reminder by its planned time", () => {
-    const reminder: Reminder = {
-      id: "rem_01",
-      organization_id: "org_01",
-      network: "Reddit",
-      account: "u/acme",
-      body: "Hello",
-      planned_at: "2026-11-19T10:00:00Z",
-      state: "waiting",
-      content_id: "cnt_01",
-      tags: [],
-      revision: 1,
-    };
-    const list = chronological([
-      reminder,
-      publication({ id: "pub_01", planned_at: "2026-11-18T10:00:00Z" }),
-      publication({ id: "pub_02", planned_at: "2026-11-20T10:00:00Z" }),
-    ]);
-    assert.deepEqual(
-      list.map((item) => item.id),
-      ["pub_02", "rem_01", "pub_01"],
-    );
-  });
-});
-
-describe("loadThrough", () => {
-  // API's list: newest id first, `id < cursor`, here two to a page.
-  function api(ids: string[]) {
-    const requests: (string | null)[] = [];
-    const fetchPage = async (cursor: string | null): Promise<Page> => {
-      requests.push(cursor);
-      const rest = ids.filter((id) => cursor === null || id < cursor);
-      const page = rest.slice(0, 2);
-      return {
-        publications: page.map((id) => publication({ id })),
-        next_cursor: rest.length > 2 ? page[page.length - 1] : null,
-      };
-    };
-    return { requests, fetchPage };
-  }
-  const ids = ["pub_06", "pub_05", "pub_04", "pub_03", "pub_02", "pub_01"];
-
-  test("loads only the first page before anything older is shown", async () => {
-    const { requests, fetchPage } = api(ids);
-    const loaded = await loadThrough(fetchPage, undefined);
-    assert.deepEqual(requests, [null]);
-    assert.deepEqual(
-      loaded.publications.map((item) => item.id),
-      ["pub_06", "pub_05"],
-    );
-    assert.equal(loaded.older, "pub_05");
-  });
-
-  test("reloads every page already shown, even after newer publications push them down", async () => {
-    const { requests, fetchPage } = api(["pub_08", "pub_07", ...ids]);
-    const loaded = await loadThrough(fetchPage, "pub_03");
-    assert.deepEqual(requests, [null, "pub_07", "pub_05"]);
-    assert.deepEqual(
-      loaded.publications.map((item) => item.id),
-      ["pub_08", "pub_07", "pub_06", "pub_05", "pub_04", "pub_03"],
-    );
-    assert.equal(loaded.older, "pub_03");
-  });
-
-  test("stops at the oldest page shown, and reloads to the end once every page was shown", async () => {
-    const shown = api(ids);
-    assert.equal((await loadThrough(shown.fetchPage, "pub_03")).older, "pub_03");
-    assert.deepEqual(shown.requests, [null, "pub_05"]);
-    const everything = api(ids);
-    assert.equal((await loadThrough(everything.fetchPage, null)).publications.length, 6);
-    assert.deepEqual(everything.requests, [null, "pub_05", "pub_03"]);
   });
 });
 

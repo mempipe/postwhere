@@ -368,6 +368,21 @@ export async function loadAll<T>(
   return loaded;
 }
 
+/** Every publication of an organization that a query asks for. */
+export function loadPublications(
+  api: <T>(path: string, request?: ApiRequest) => Promise<T>,
+  organizationId: string,
+  query: Record<string, string>,
+): Promise<Publication[]> {
+  return loadAll(async (cursor) => {
+    const search = new URLSearchParams({ ...query, ...(cursor && { cursor }) });
+    const { publications, next_cursor } = await api<Page>(
+      `/v1/orgs/${organizationId}/publications?${search}`,
+    );
+    return { items: publications, next_cursor };
+  });
+}
+
 /** A post a person plans to publish outside Postwhere, per 00020 D1. */
 export interface Reminder {
   id: string;
@@ -710,36 +725,6 @@ export function schedulerWarning(scheduler: Scheduler): string | null {
  */
 export function canStillGoOut({ state }: Publication): boolean {
   return ["awaiting_approval", "scheduled", "preparing", "publishing"].includes(state);
-}
-
-/**
- * Latest time first, per 00011 D3: the planned one, or when a recorded post
- * went live. Of two at one time, the newer.
- */
-export function chronological<T extends Publication | ManualRecord | Reminder>(entries: T[]): T[] {
-  const time = (entry: T) =>
-    Date.parse("published_at" in entry ? entry.published_at : entry.planned_at);
-  return entries.toSorted((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-}
-
-/**
- * Loads the list from its newest page down to the page that ended at `older`,
- * the cursor after the oldest page shown, per 00011 D4. Undefined loads only
- * the first page, and null loads every page. Answers the cursor after the
- * last page loaded.
- */
-export async function loadThrough(
-  fetchPage: (cursor: string | null) => Promise<Page>,
-  older: string | null | undefined,
-): Promise<{ publications: Publication[]; older: string | null }> {
-  let page = await fetchPage(null);
-  const publications = [...page.publications];
-  // Ids sort in creation order, as API's cursor compares them.
-  while (page.next_cursor && older !== undefined && (older === null || page.next_cursor > older)) {
-    page = await fetchPage(page.next_cursor);
-    publications.push(...page.publications);
-  }
-  return { publications, older: page.next_cursor };
 }
 
 /** A fresh page replaces what was loaded under the same ids. */

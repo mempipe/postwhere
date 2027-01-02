@@ -10,7 +10,7 @@
 
 | What | How |
 | --- | --- |
-| API keeps the other channels of an old unsettled post | `cargo test -p postwhere-api --test publications history_filter` |
+| API keeps the other channels of an old unsettled post | `cargo test -p postwhere-api --test publications` |
 | Grouping, order, numbers, the week limit, the switcher's line | `pnpm --filter @postwhere/web test` |
 | Types | `pnpm --filter @postwhere/web typecheck` |
 

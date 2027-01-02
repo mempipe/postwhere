@@ -18,9 +18,6 @@ export const BLANK: Draft = {
   tags: { names: [], typed: "" },
 };
 
-/** A publication of the post that a text was taken from. */
-export type Went = Pick<Publication, "channel_id" | "state" | "planned_at">;
-
 /** One piece of writing that Postwhere has not confirmed, as its browser keeps it. */
 export interface Unsent {
   version: 1;
@@ -36,8 +33,8 @@ export interface Unsent {
   profileId: string;
   /** The saved draft being written, as it was opened or last saved. */
   opened: SavedDraft | null;
-  /** Where the post its text came from went. */
-  source: Went[];
+  /** The content of the post its text came from. */
+  source: string | null;
   /** What was sent, and when, until API says whether it took effect. */
   sent: { request: PublicationRequest; at: string } | null;
 }
@@ -50,27 +47,35 @@ export function startWriting(draft: Draft = BLANK, profileId = ""): Unsent {
     base: draft,
     profileId,
     opened: null,
-    source: [],
+    source: null,
     sent: null,
   };
 }
 
 /** An earlier text as new writing. It chooses no channel, not even the only one. */
-export function again({ body, tags }: { body: string; tags: string[] }, source: Went[]): Unsent {
+export function again(entry: { content_id: string; body: string; tags: string[] }): Unsent {
+  const { content_id, body, tags } = entry;
   const draft = { ...BLANK, body, picked: [], tags: { names: tags, typed: "" } };
-  return {
-    ...startWriting(draft),
-    base: BLANK,
-    source: source.map(({ channel_id, state, planned_at }) => ({ channel_id, state, planned_at })),
-  };
+  return { ...startWriting(draft), base: BLANK, source: content_id };
 }
 
-/** Where sending it would repeat the post its text came from. */
-export function alreadyWent({ source }: Unsent, channels: string[]): Went[] {
-  return source.filter(
+/** Where sending to these channels would repeat what was made from the earlier text. */
+export function alreadyWent(made: Publication[], channels: string[]): Publication[] {
+  return made.filter(
     ({ channel_id, state }) =>
       channels.includes(channel_id) && state !== "failed" && state !== "cancelled",
   );
+}
+
+/**
+ * The writing for another profile, without the ticked channels outside it. With
+ * nothing written, a profile's only channel stands picked again.
+ */
+export function forProfile(unsent: Unsent, profileId: string, inside: string[]): Unsent {
+  const { body, picked } = unsent.draft;
+  const left = picked?.filter((id) => inside.includes(id)) ?? null;
+  const draft = { ...unsent.draft, picked: left?.length || body ? left : null };
+  return { ...unsent, profileId, draft, base: needsKeeping(unsent) ? unsent.base : draft };
 }
 
 /** The writing as it is kept while API has not answered. A repeat keeps the first request. */
@@ -114,13 +119,25 @@ export function needsKeeping(unsent: Unsent): boolean {
 
 const PREFIX = "postwhere:unsent:";
 
+/** One person's writing in one organization, as it is now. */
+export interface Kept {
+  unsent: Unsent;
+  /** False once the browser refused to keep it. It then lasts as long as the page. */
+  kept: boolean;
+  /** Another window sent or cleared what this one showed. */
+  endedElsewhere: boolean;
+}
+
 /**
  * Unsent writing, in the browser's storage under its author and organization.
- * Where storage is refused or full, it lives as long as the page.
+ * The storage is asked each time, so a page or window that missed a change
+ * never writes over it.
  */
 export class UnsentStore {
   #storage: () => Storage;
-  #held = new Map<string, Unsent>();
+  #listeners = new Set<() => void>();
+  // The last answer for each key, and the stored text it was read from.
+  #last = new Map<string, Kept & { text: string | null }>();
 
   constructor(
     storage: () => Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">,
@@ -132,30 +149,50 @@ export class UnsentStore {
     return `${PREFIX}${userId}:${organizationId}`;
   }
 
-  read(userId: string, organizationId: string): Unsent | null {
-    const key = this.key(userId, organizationId);
-    const held = this.#held.get(key);
-    if (held) return held;
-    try {
-      return parse(this.#storage().getItem(key));
-    } catch {
-      return null;
-    }
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
   }
 
-  /** Answers whether it will outlive the page. */
-  write(userId: string, organizationId: string, unsent: Unsent): boolean {
+  /** The same object until the writing changes. */
+  read(userId: string, organizationId: string): Kept {
     const key = this.key(userId, organizationId);
-    this.#held.delete(key);
-    try {
-      if (needsKeeping(unsent)) this.#storage().setItem(key, JSON.stringify(unsent));
-      else this.#storage().removeItem(key);
-      return true;
-    } catch {
-      if (!needsKeeping(unsent)) return true;
-      this.#held.set(key, unsent);
-      return false;
+    const text = this.#text(key);
+    const last = this.#last.get(key);
+    if (last && last.text === text) return last;
+    const unsent = parse(text);
+    const now = {
+      text,
+      unsent: unsent ?? startWriting(),
+      kept: true,
+      endedElsewhere: !unsent && !!last && needsKeeping(last.unsent),
+    };
+    this.#last.set(key, now);
+    return now;
+  }
+
+  /** Changes the writing that has this key. Other writing that took its place is left alone. */
+  update(
+    userId: string,
+    organizationId: string,
+    writing: string,
+    change: (unsent: Unsent) => Unsent,
+  ): Unsent {
+    const { unsent } = this.read(userId, organizationId);
+    const next = unsent.key === writing ? change(unsent) : unsent;
+    if (next !== unsent) {
+      const key = this.key(userId, organizationId);
+      let kept = true;
+      try {
+        if (needsKeeping(next)) this.#storage().setItem(key, JSON.stringify(next));
+        else this.#storage().removeItem(key);
+      } catch {
+        kept = !needsKeeping(next);
+      }
+      this.#last.set(key, { text: this.#text(key), unsent: next, kept, endedElsewhere: false });
     }
+    for (const listener of this.#listeners) listener();
+    return next;
   }
 
   /** The organizations where a person has writing that only this browser holds. */
@@ -163,23 +200,29 @@ export class UnsentStore {
     const prefix = this.key(userId, "");
     return this.#keys(prefix)
       .map((key) => key.slice(prefix.length))
-      .filter((id) => {
-        const unsent = this.read(userId, id);
-        return unsent && isUnsaved(unsent);
-      });
+      .filter((id) => isUnsaved(this.read(userId, id).unsent));
   }
 
   clear(userId: string): void {
     for (const key of this.#keys(this.key(userId, ""))) {
-      this.#held.delete(key);
+      this.#last.delete(key);
       try {
         this.#storage().removeItem(key);
       } catch {}
     }
+    for (const listener of this.#listeners) listener();
+  }
+
+  #text(key: string): string | null {
+    try {
+      return this.#storage().getItem(key);
+    } catch {
+      return null;
+    }
   }
 
   #keys(prefix: string): string[] {
-    const keys = new Set(this.#held.keys());
+    const keys = new Set(this.#last.keys());
     try {
       const storage = this.#storage();
       for (let index = 0; index < storage.length; index++) keys.add(storage.key(index) ?? "");

@@ -13,7 +13,6 @@ import { AccountMenu } from "./account-menu";
 import { Shell } from "./shell";
 import { ErrorText, useAnsweredSession } from "./ui";
 import { WorkProvider } from "./work";
-import { WritingProvider } from "./writing";
 
 export function Workspace({ children }: { children: ReactNode }) {
   const { session, answered } = useAnsweredSession();
@@ -61,22 +60,20 @@ function Frame({ children }: { children: ReactNode }) {
   const { search } = useHere();
   const opened = search.has("item") || search.has("sent");
   return (
-    <WritingProvider>
-      <div className={`app-shell${opened ? " with-panel" : ""}`}>
-        <a className="skip-link" href="#main-content">
-          Skip to content
-        </a>
-        <PhoneTop />
-        <SideBar />
-        <main id="main-content" tabIndex={-1}>
-          {children}
-        </main>
-        {opened && <Panel />}
-        <PhoneBottom />
-        <OrganizationsMenu />
-        <AccountMenu />
-        <Composer />
-      </div>
-    </WritingProvider>
+    <div className={`app-shell${opened ? " with-panel" : ""}`}>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <PhoneTop />
+      <SideBar />
+      <main id="main-content" tabIndex={-1}>
+        {children}
+      </main>
+      {opened && <Panel />}
+      <PhoneBottom />
+      <OrganizationsMenu />
+      <AccountMenu />
+      <Composer />
+    </div>
   );
 }

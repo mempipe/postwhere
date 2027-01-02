@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
-import { answer } from "./api";
+import { answer, type Answer } from "./api";
 import { useApi } from "./api-client";
 import { displayProfiles } from "./artwork";
 import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
-import { entryOf, isPublication } from "./entries";
+import { entryOf } from "./entries";
 import { ErrorLine, TimingFields } from "./forms";
 import { swapNow, useHere } from "./here";
 import { useOrganizations } from "./organizations";
@@ -14,6 +14,7 @@ import {
   draftChannels,
   draftRequest,
   formatTime,
+  loadPublications,
   openDraft,
   placeName,
   placesOf,
@@ -24,6 +25,7 @@ import {
   submitLabel,
   withPlace,
   type Draft,
+  type Publication,
   type PublicationRequest,
   type SavedDraft,
 } from "./publishing";
@@ -34,12 +36,12 @@ import {
   afterAnswer,
   again,
   alreadyWent,
+  forProfile,
   isUnsaved,
   needsKeeping,
   startWriting,
   submitting,
   type Unsent,
-  type Went,
 } from "./unsent";
 import { useWork } from "./work";
 import { useWriting } from "./writing";
@@ -117,9 +119,8 @@ function Compose({
   const [sending, setSending] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = sent !== null || saving;
-  // API refused the open draft, which somebody saved, published or planned since, or
-  // refused the writing's key, which another window already made a post with.
-  const [stopped, setStopped] = useState<"draft" | "key" | null>(null);
+  // API refused the open draft, because somebody saved, published or planned it since.
+  const [stopped, setStopped] = useState(false);
   // Not among the drafts, it was published or planned.
   const newest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
   const [clearing, setClearing] = useState(false);
@@ -134,7 +135,7 @@ function Compose({
   const blocked = profile
     ? channelsIn(list.channels, profile).filter((channel) => !shown.includes(channel))
     : [];
-  const repeats = alreadyWent(unsent, picked);
+  const made = useMadeFrom(unsent.source, writing);
 
   function change(changed: Partial<Draft>) {
     update((unsent) => ({ ...unsent, draft: { ...unsent.draft, ...changed } }));
@@ -143,10 +144,16 @@ function Compose({
     setDone(null);
   }
 
+  function chooseProfile(id: string) {
+    const chosen = list.profiles.find((item) => item.id === id);
+    const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
+    update((unsent) => forProfile(unsent, id, inside));
+  }
+
   /** Puts a saved draft, an earlier text or nothing in the form. */
   function start(next: Unsent) {
     update(() => next);
-    setStopped(null);
+    setStopped(false);
     setClearing(false);
     setWaiting(null);
     setProblem(null);
@@ -167,9 +174,7 @@ function Compose({
     if (!writing) return setWaiting(null);
     // New writing starts for the profile the page was narrowed to.
     const narrowed = search.get("profile") ?? "";
-    if (!needsKeeping(unsent) && narrowed !== profileId) {
-      update((unsent) => ({ ...unsent, profileId: narrowed }));
-    }
+    if (!needsKeeping(unsent) && narrowed !== profileId) chooseProfile(narrowed);
     const end = unsent.draft.body.length;
     text.current?.focus({ preventScroll: true });
     text.current?.setSelectionRange(end, end);
@@ -189,17 +194,14 @@ function Compose({
     const entry = reuseId && entryOf(entries, reuseId);
     if (!entry) return;
     swapNow({ reuse: null, compose: "" });
-    const went = entries
-      .filter(({ content_id }) => content_id === entry.content_id)
-      .flatMap(({ items }) => items.filter(isPublication));
-    offer({ what: "the earlier text", next: again(entry, went) });
+    offer({ what: "the earlier text", next: again(entry) });
   }, [reuseId, entries]);
 
   /** After a refusal, loads what changed, and stops the form if its draft did. */
   async function checkDraft(code: string) {
     const loaded = await drafts.refresh();
     if (!loaded || !opened || code !== "state_conflict") return;
-    setStopped("draft");
+    setStopped(true);
     reloadAll();
   }
 
@@ -265,17 +267,14 @@ function Compose({
     setDone(null);
     // Kept before it is sent, so a reload can still repeat it.
     const pending = update((unsent) => submitting(unsent, request, new Date().toISOString()));
-    const answered = await sendCreate(api, organizationId)(pending.key, pending.sent!.request);
+    if (!pending.sent) return setSending(false);
+    const answered = await sendCreate(api, organizationId)(pending.key, pending.sent.request);
     setSending(false);
-    // Another window may have finished this writing meanwhile, and started other.
-    update((unsent) =>
-      unsent.key === pending.key ? afterAnswer(unsent, answered, repeated) : unsent,
-    );
+    update((unsent) => afterAnswer(unsent, answered, repeated));
     if (answered.kind === "created") {
-      setStopped(null);
+      setStopped(false);
       if (opened) drafts.refresh();
       for (const publication of answered.publications) showPublication(publication);
-      reveal([...answered.publications, ...answered.reminders]);
       // A repeated request can answer reminders that are listed already, or have ended.
       if (answered.reminders.length) {
         const { reminders } = answered;
@@ -285,16 +284,17 @@ function Compose({
           ...reminders.filter(({ state }) => state === "waiting"),
         ]);
       }
+      // Gone once the person switched to another organization.
+      if (!text.current) return;
+      const made = [...answered.publications, ...answered.reminders];
+      reveal(made);
       // Someone who closed this meanwhile is doing something else.
       if (new URLSearchParams(window.location.search).has("compose")) {
-        const [made] = [...answered.publications, ...answered.reminders];
-        swapNow({ compose: null, item: null, sent: made.content_id });
+        swapNow({ compose: null, item: null, sent: made[0].content_id });
       }
     } else if (answered.kind === "refused") {
       setProblem(problemOf(answered));
-      if (repeated) return;
-      if (answered.code === "idempotency_key_reused") setStopped("key");
-      else if (opened) await checkDraft(answered.code);
+      if (!repeated && opened) await checkDraft(answered.code);
     }
   }
 
@@ -336,15 +336,7 @@ function Compose({
             <select
               value={profile?.id ?? ""}
               disabled={sent !== null}
-              onChange={(event) => {
-                const id = event.target.value;
-                const chosen = list.profiles.find((item) => item.id === id);
-                const inside = channelsIn(list.channels, chosen).map(({ id }) => id);
-                const picked = draft.picked?.filter((id) => inside.includes(id));
-                update((unsent) => ({ ...unsent, profileId: id }));
-                // With nothing written, a profile's only channel stands picked again.
-                change({ picked: picked?.length || draft.body ? picked : null });
-              }}
+              onChange={(event) => chooseProfile(event.target.value)}
             >
               <option value="">All of {name}</option>
               {displayProfiles(list.profiles, files).map(({ id, name }) => (
@@ -414,14 +406,12 @@ function Compose({
         {stopped && (
           <div className="notice" role="alert">
             <p>
-              {stopped === "key"
-                ? "This writing was already sent, perhaps from another window. Nothing was sent now. Check Schedule before you use this text again."
-                : newest
-                  ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
-                  : "This draft was already published, or planned for someone to publish by hand. Check Schedule before you use this text again."}
+              {newest
+                ? "This draft has changed since you opened it, so your text cannot be saved over it or published from it."
+                : "This draft was already published, or planned for someone to publish by hand. Check Schedule before you use this text again."}
             </p>
             <div className="row tight">
-              {stopped === "draft" && newest && (
+              {newest && (
                 <button type="button" onClick={() => start(fromDraft(newest))}>
                   Replace my text with the latest
                 </button>
@@ -430,11 +420,12 @@ function Compose({
                 type="button"
                 className="ghost"
                 onClick={() => {
-                  update(({ draft, profileId }) => ({
+                  update(({ draft, profileId, source }) => ({
                     ...startWriting(undefined, profileId),
                     draft,
+                    source,
                   }));
-                  setStopped(null);
+                  setStopped(false);
                   setProblem(null);
                 }}
               >
@@ -551,7 +542,7 @@ function Compose({
         </div>
       </div>
       <footer>
-        {repeats.length > 0 && !sent && <Repeats went={repeats} channels={targets} />}
+        {!sent && unsent.source && <Repeats made={made} channels={targets} />}
         {stuck && (
           <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
         )}
@@ -576,7 +567,7 @@ function Compose({
         ) : (
           <fieldset className="composer-actions" disabled={busy}>
             <div className="row tight">
-              <button type="button" className="ghost" onClick={save} disabled={stopped !== null}>
+              <button type="button" className="ghost" onClick={save} disabled={stopped}>
                 {opened ? "Save changes" : "Save draft"}
               </button>
               {(opened || unsaved) && (
@@ -595,10 +586,7 @@ function Compose({
               byHand={!targets.length && places.length > 0}
               onChange={(timing) => change({ timing })}
             />
-            <button
-              type="submit"
-              disabled={stuck || stopped !== null || !(usable.length || places.length)}
-            >
+            <button type="submit" disabled={stuck || stopped || !(usable.length || places.length)}>
               {sending ? "Sending…" : submitLabel(draft, targets, places)}
             </button>
           </fieldset>
@@ -608,14 +596,51 @@ function Compose({
   );
 }
 
-function Repeats({ went, channels }: { went: Went[]; channels: Channel[] }) {
+/** Everything made from an earlier text, as API has it now. Null until it answers. */
+function useMadeFrom(contentId: string | null, writing: boolean) {
+  const api = useApi();
+  const { id } = useWork().organization;
+  const [made, setMade] = useState<Answer<Publication[]> | null>(null);
+  useEffect(() => {
+    if (!contentId || !writing) return;
+    let current = true;
+    setMade(null);
+    answer(() => loadPublications(api, id, { content_id: contentId })).then((made) => {
+      if (current) setMade(made);
+    });
+    return () => {
+      current = false;
+    };
+  }, [api, id, contentId, writing]);
+  return made;
+}
+
+/** Warns where sending this would repeat the post its text came from. */
+function Repeats({ made, channels }: { made: Answer<Publication[]> | null; channels: Channel[] }) {
+  if (!channels.length) return null;
+  if (!made) return <p className="muted">Checking where this text already went…</p>;
+  if (made.kind !== "answered") {
+    return (
+      <div className="notice" role="alert">
+        <p>
+          Postwhere could not check where this text already went. Look in Schedule before you send
+          it.
+        </p>
+      </div>
+    );
+  }
+  const went = alreadyWent(
+    made.value,
+    channels.map(({ id }) => id),
+  );
+  if (!went.length) return null;
   return (
     <div className="notice" role="status">
-      {went.map(({ channel_id, state, planned_at }) => {
+      {went.map(({ id, channel_id, state, planned_at }) => {
         const channel = channels.find(({ id }) => id === channel_id)!;
         const when = formatTime(planned_at);
         return (
-          <p key={channel_id + planned_at}>
+          <p key={id}>
             The post this text came from{" "}
             {state === "published"
               ? `went to ${accountOf(channel)} on ${when}.`

@@ -2116,6 +2116,10 @@ button.icon:hover:not(:disabled) {
   #account-menu {
     inset: 62px 12px auto auto;
   }
+  /* The panel covers them, so the keyboard must not reach them. */
+  .with-panel > :not(.panel, dialog, [popover]) {
+    visibility: hidden;
+  }
   .panel {
     width: 100%;
     border: 0;

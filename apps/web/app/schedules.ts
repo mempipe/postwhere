@@ -3,9 +3,8 @@ import type { Answer, ApiRequest } from "./api.ts";
 import type { ChannelList, Profile } from "./channels.tsx";
 import {
   loadAll,
-  loadThrough,
+  loadPublications,
   merged,
-  type Page,
   type Publication,
   type Reminder,
 } from "./publishing.ts";
@@ -40,8 +39,8 @@ function isFinished({ state }: Publication): boolean {
 }
 
 /**
- * One organization's schedule. `waited` holds the id and organization of every
- * publication this page has shown unfinished, and of those in one entry with it.
+ * One organization's schedule. `waited` holds every publication this page has
+ * shown unfinished, and those in one entry with it, by id.
  * One that finished since then stays in view, however old it is, so a person sees
  * what became of it and an open form does not vanish.
  */
@@ -49,15 +48,11 @@ export async function loadSchedule(
   api: <T>(path: string, request?: ApiRequest) => Promise<T>,
   organizationId: string,
   from: Date,
-  waited: Map<string, string>,
+  waited: Map<string, Publication>,
 ): Promise<Schedule> {
   const path = `/v1/orgs/${organizationId}`;
-  const [{ publications }, list, reminders] = await Promise.all([
-    loadThrough((cursor) => {
-      const query = new URLSearchParams({ history_from: from.toISOString() });
-      if (cursor) query.set("cursor", cursor);
-      return api<Page>(`${path}/publications?${query}`);
-    }, null),
+  const [publications, list, reminders] = await Promise.all([
+    loadPublications(api, organizationId, { history_from: from.toISOString() }),
     api<ChannelList>(`${path}/channels`),
     loadAll(async (cursor) => {
       const { reminders: items, next_cursor } = await api<{
@@ -70,16 +65,18 @@ export async function loadSchedule(
   for (const publication of publications) {
     // API lists an older finished one only beside unfinished work, per 00028 D3.
     if (!isFinished(publication) || Date.parse(publication.planned_at) < from.getTime()) {
-      waited.set(publication.id, organizationId);
+      waited.set(publication.id, publication);
     }
   }
   const ids = new Set(publications.map(({ id }) => id));
-  const settled = await Promise.all(
-    [...waited]
-      .filter(([id, owner]) => owner === organizationId && !ids.has(id))
-      .map(([id]) => api<Publication>(`${path}/publications/${id}`)),
+  const missing = [...waited.values()].filter(
+    ({ id, organization_id }) => organization_id === organizationId && !ids.has(id),
   );
-  return { publications: [...publications, ...settled], reminders, list, from };
+  const contents = new Set(missing.map(({ content_id }) => content_id));
+  const settled = await Promise.all(
+    [...contents].map((content_id) => loadPublications(api, organizationId, { content_id })),
+  );
+  return { publications: merged(settled.flat(), publications), reminders, list, from };
 }
 
 /**

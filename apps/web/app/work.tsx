@@ -30,11 +30,10 @@ import { swapNow, useHere } from "./here";
 import type { Organization as Details } from "./members";
 import { useOrganizations } from "./organizations";
 import {
-  loadThrough,
+  loadPublications,
   merged,
   retagged,
   type ManualRecord,
-  type Page,
   type Publication,
   type SavedDraft,
 } from "./publishing";
@@ -147,17 +146,14 @@ export function WorkProvider({ part, children }: { part: Part; children: ReactNo
     setSearchProblem(null);
     if (!tag) return setFound(null);
     try {
-      const { publications } = await loadThrough((cursor) => {
-        const query = new URLSearchParams({ tag, ...(cursor && { cursor }) });
-        return api<Page>(`${path}/publications?${query}`);
-      }, null);
+      const publications = await loadPublications(api, id, { tag });
       if (number === searches.current) setFound({ tag, publications });
     } catch (caught) {
       if (number !== searches.current) return;
       const reason = caught instanceof Error ? caught.message : String(caught);
       setSearchProblem(`Older posts tagged “${tag}” could not be loaded: ${reason}`);
     }
-  }, [api, path, tag]);
+  }, [api, id, tag]);
   useEffect(() => {
     find();
   }, [find]);

@@ -109,7 +109,7 @@ Researched on 2026-12-26. Links are official. Recheck before building.
 | Choose who speaks and check the destination accounts. | [Publishing profiles](pipelines/00016-publishing-profiles/intent.md) |
 | Save an idea before choosing a channel and find it again. | [Find draft content](pipelines/00017-find-drafts/intent.md) |
 | Write once, tailor each channel's copy and recover from a delivery problem. | [Web publishing](pipelines/00009-web-publishing/intent.md), building on [one-account publishing](pipelines/00011-web-publishing-one-account/intent.md) |
-| Check all authorized schedules together. | [Schedule](pipelines/00018-combined-schedule/intent.md) |
+| Check one organization's schedule, and see when another needs you. | [One organization](pipelines/00028-one-organization/intent.md) |
 | Account for work published outside Postwhere, then plan the next manual task. | [Manual records](pipelines/00019-manual-records/intent.md) followed by [manual reminders](pipelines/00020-manual-reminders/intent.md) |
 | Find related work across dates and channels. | [Tags](pipelines/00021-tags/intent.md) |
 

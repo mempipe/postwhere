@@ -24,7 +24,7 @@ Overturns: 00017 D5, its rule that leaving the page loses what was not saved.
 
 Overturns: 00023 D3 and D4, where a reload loses the ticks and each channel's own text and time.
 
-Every change is written to the browser's local storage, under the person's id and the organization's id. Postwhere's server does not get it. Saving a draft stays a deliberate step, and is still the way to share writing or move it to another device.
+Every change is written to the browser's local storage, under the person's id and the organization's id. That storage is the only copy. Every page and window reads it, and a change applies only while the writing it was made for is still there. Postwhere's server does not get it. Saving a draft stays a deliberate step, and is still the way to share writing or move it to another device.
 
 - **What is kept.** The text, tags, channels, places published by hand and times, and which saved draft is open.
 - **Who sees it.** Web reads only the signed-in person's. It is not encrypted, so someone who can inspect the browser's storage can read it. Signing out removes it from that browser, for every organization, after a warning. A session that merely expires leaves it for the same person's return.
@@ -45,8 +45,8 @@ Changes reach the other windows as they happen. When one window sends or clears 
 
 - **No answer.** The request is stored before it is sent. After a reload the composer still says that Postwhere did not answer, and "Send again" repeats the same request with the same key.
 - **Refused.** API stores nothing for a refused request, so the writing keeps its key. A refusal of "Send again" still says nothing about the first request, as in 00011 D1.
-- **Already sent.** A window that missed a send, and then changes the text, is refused. It says so, and offers to keep the text as new writing.
-- **A new key.** Only "Change it instead" and "Keep my text as new writing" give the same text another key. Both say first that it may already have been posted.
+- **A late answer.** It changes only the writing it was for. By then the person may have started other writing, switched organization or signed out.
+- **A new key.** Only "Change it instead" and "Keep my text as new writing" give the same text another key. The first says that the text may already have been posted. The second follows a refusal, which posted nothing.
 
 ### D4 — What was sent opens beside the page, and follows itself
 
@@ -64,12 +64,14 @@ Proposed: awaiting operator approval.
 
 "Use this text again" is in the panel, for every entry. It takes the text and the tags. It takes no channel and no time, and it ticks nothing even when only one channel can publish.
 
-The composer keeps where the earlier post went. When the person ticks one of those channels, it says whether that post went there, may have gone there, or is planned for there. They can still send it. A failed or cancelled publication gives no warning.
+When the person ticks a channel, the composer says whether the earlier post went there, may have gone there, or is planned for there. They can still send it. A failed or cancelled publication gives no warning. Web asks API for everything made from that text, whatever its time, with the new `content_id` filter on `GET …/publications`. If API does not answer, the composer says that it could not check.
 
-The warning knows only the post the text was taken from. It does not search for the same words elsewhere. An earlier post that was itself written by hand, or recorded, gives no warning, because it names no channel.
+The warning knows only the post the text was taken from. It does not search for the same words elsewhere. Posts published by hand give no warning, because they name no channel.
+
+Saving the text as a draft does not keep the warning for whoever opens the draft later. It stays while the draft is open in the composer it was saved from. Keeping it would take a new column and a new field in API for each draft. Bring this back if a team repeats a post by mistake through a draft.
 
 ## Tolerated
 
-- While one window waits for an answer, another window that shows the same writing says that Postwhere did not answer. It corrects itself when the answer arrives. Sending again from there is safe.
+- While a send waits for an answer, another window that shows the same writing says that Postwhere did not answer. So does the same window after switching organization and back. It corrects itself when the answer arrives. Sending again from there is safe.
 - Two people who share one account in one browser share its unsent writing.
 - A later version of Web that changes what is kept has to read the older form or drop it. The stored writing holds a version number for that.
