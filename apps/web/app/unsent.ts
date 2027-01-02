@@ -1,5 +1,6 @@
 import {
   newIdempotencyKey,
+  problemOf,
   type Draft,
   type Publication,
   type PublicationRequest,
@@ -37,6 +38,8 @@ export interface Unsent {
   source: string | null;
   /** What was sent, and when, until API says whether it took effect. */
   sent: { request: PublicationRequest; at: string } | null;
+  /** Why API refused it last, until it is changed or sent again. */
+  refusal: string | null;
 }
 
 export function startWriting(draft: Draft = BLANK, profileId = ""): Unsent {
@@ -49,6 +52,7 @@ export function startWriting(draft: Draft = BLANK, profileId = ""): Unsent {
     opened: null,
     source: null,
     sent: null,
+    refusal: null,
   };
 }
 
@@ -80,7 +84,7 @@ export function forProfile(unsent: Unsent, profileId: string, inside: string[]):
 
 /** The writing as it is kept while API has not answered. A repeat keeps the first request. */
 export function submitting(unsent: Unsent, request: PublicationRequest, at: string): Unsent {
-  return { ...unsent, sent: unsent.sent ?? { request, at } };
+  return { ...unsent, sent: unsent.sent ?? { request, at }, refusal: null };
 }
 
 /**
@@ -96,7 +100,8 @@ export function afterAnswer(unsent: Unsent, sent: Sent, repeated: boolean): Unse
       unsent.profileId,
     );
   }
-  return sent.kind === "refused" && !repeated ? { ...unsent, sent: null } : unsent;
+  if (sent.kind === "unconfirmed") return unsent;
+  return { ...unsent, sent: repeated ? unsent.sent : null, refusal: problemOf(sent) };
 }
 
 // Reading it back makes new objects, so identity says nothing.

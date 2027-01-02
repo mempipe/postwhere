@@ -764,7 +764,7 @@ async fn read_batch(
         ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
         ("content_id" = Option<String>, Query, description = "Lists only what was made from this content. Empty for content the organization does not have."),
         ("overdue" = Option<bool>, Query, description = "`true` lists only `scheduled` publications whose planned time has passed. A publication appears as soon as that time passes, so work about to start is listed too. `false`, or leaving this out, lists every publication. Any other value answers 422 `invalid_query`."),
-        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time, with the others made from its content for the same time. So is one made with a reminder that still waits. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
+        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time, with the others made from its content for the same time. So are those made for the same time as a reminder that still waits. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
     ),
     security(("bearer" = [])),
     responses(

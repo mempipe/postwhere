@@ -66,7 +66,7 @@ Your browser keeps what you have not sent, for each organization, while you move
 
 If Postwhere does not answer when you send, choose **Send again**, even after a reload. It repeats the same request, and nothing is posted twice. The same is true when you have the same writing open in two windows.
 
-To write from an earlier text, open its post and choose **Use this text again**. Postwhere ticks no channel for you, and warns you when that post already went to a channel you choose. A draft you save from it does not keep that warning for the next person who opens it.
+To write from an earlier text, open its post and choose **Use this text again**. Postwhere ticks no channel for you, and warns you when that post already went to a channel you choose. A draft you save from it no longer warns once it is closed and opened again.
 
 You can save writing as a draft before it is ready, even before you connect a channel. A draft keeps its text, the channels you ticked, and each one's own text and time. Every member finds it under **Schedule → Drafts**, and can finish and publish it. Saving is never automatic, and a saved draft never goes out by itself. If someone else changes or publishes a draft while you have it open, Postwhere tells you when you save or publish, and keeps your text. Drafts cannot be deleted yet.
 

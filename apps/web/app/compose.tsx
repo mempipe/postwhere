@@ -136,9 +136,11 @@ function Compose({
     ? channelsIn(list.channels, profile).filter((channel) => !shown.includes(channel))
     : [];
   const made = useMadeFrom(unsent.source, writing);
+  // Its warning has to come before the person can send.
+  const checking = !!unsent.source && !made && targets.length > 0;
 
   function change(changed: Partial<Draft>) {
-    update((unsent) => ({ ...unsent, draft: { ...unsent.draft, ...changed } }));
+    update((unsent) => ({ ...unsent, draft: { ...unsent.draft, ...changed }, refusal: null }));
     setClearing(false);
     setProblem(null);
     setDone(null);
@@ -229,6 +231,7 @@ function Compose({
       update((unsent) => ({
         ...unsent,
         opened: sent.value,
+        refusal: null,
         base: saved,
         draft:
           unsent.draft === draft
@@ -270,6 +273,8 @@ function Compose({
     if (!pending.sent) return setSending(false);
     const answered = await sendCreate(api, organizationId)(pending.key, pending.sent.request);
     setSending(false);
+    // By now it can show in another composer than the one that sent it, or in none.
+    const showing = document.querySelector(`.composer[open] [data-writing="${pending.key}"]`);
     update((unsent) => afterAnswer(unsent, answered, repeated));
     if (answered.kind === "created") {
       setStopped(false);
@@ -284,17 +289,12 @@ function Compose({
           ...reminders.filter(({ state }) => state === "waiting"),
         ]);
       }
-      // Gone once the person switched to another organization.
-      if (!text.current) return;
+      if (!showing) return;
       const made = [...answered.publications, ...answered.reminders];
       reveal(made);
-      // Someone who closed this meanwhile is doing something else.
-      if (new URLSearchParams(window.location.search).has("compose")) {
-        swapNow({ compose: null, item: null, sent: made[0].content_id });
-      }
-    } else if (answered.kind === "refused") {
-      setProblem(problemOf(answered));
-      if (!repeated && opened) await checkDraft(answered.code);
+      swapNow({ compose: null, item: null, sent: made[0].content_id });
+    } else if (answered.kind === "refused" && !repeated && opened) {
+      await checkDraft(answered.code);
     }
   }
 
@@ -327,7 +327,7 @@ function Compose({
   );
 
   return (
-    <form onSubmit={submit} className="compose">
+    <form onSubmit={submit} className="compose" data-writing={unsent.key}>
       <header>
         <h1 id="composer-heading">Post here</h1>
         {list.profiles.length ? (
@@ -546,7 +546,7 @@ function Compose({
         {stuck && (
           <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
         )}
-        <ErrorLine problem={stopped ? null : problem} />
+        <ErrorLine problem={stopped ? null : (problem ?? unsent.refusal)} />
         {done && (
           <p className="muted" role="status">
             {unsaved ? "Draft saved, without what you have typed since." : done}
@@ -586,7 +586,10 @@ function Compose({
               byHand={!targets.length && places.length > 0}
               onChange={(timing) => change({ timing })}
             />
-            <button type="submit" disabled={stuck || stopped || !(usable.length || places.length)}>
+            <button
+              type="submit"
+              disabled={stuck || stopped || checking || !(usable.length || places.length)}
+            >
               {sending ? "Sending…" : submitLabel(draft, targets, places)}
             </button>
           </fieldset>

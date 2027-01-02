@@ -45,7 +45,7 @@ Changes reach the other windows as they happen. When one window sends or clears 
 
 - **No answer.** The request is stored before it is sent. After a reload the composer still says that Postwhere did not answer, and "Send again" repeats the same request with the same key.
 - **Refused.** API stores nothing for a refused request, so the writing keeps its key. A refusal of "Send again" still says nothing about the first request, as in 00011 D1.
-- **A late answer.** It changes only the writing it was for. By then the person may have started other writing, switched organization or signed out.
+- **A late answer.** It changes only the writing it was for, and shows only in a composer that shows that writing. By then the person may have started other writing, switched organization or signed out.
 - **A new key.** Only "Change it instead" and "Keep my text as new writing" give the same text another key. The first says that the text may already have been posted. The second follows a refusal, which posted nothing.
 
 ### D4 — What was sent opens beside the page, and follows itself
@@ -64,11 +64,11 @@ Proposed: awaiting operator approval.
 
 "Use this text again" is in the panel, for every entry. It takes the text and the tags. It takes no channel and no time, and it ticks nothing even when only one channel can publish.
 
-When the person ticks a channel, the composer says whether the earlier post went there, may have gone there, or is planned for there. They can still send it. A failed or cancelled publication gives no warning. Web asks API for everything made from that text, whatever its time, with the new `content_id` filter on `GET …/publications`. If API does not answer, the composer says that it could not check.
+When the person ticks a channel, the composer says whether the earlier post went there, may have gone there, or is planned for there. They can still send it. A failed or cancelled publication gives no warning. Web asks API for everything made from that text, whatever its time, with the new `content_id` filter on `GET …/publications`. Sending waits for the answer. If API does not answer, the composer says that it could not check, and the person can send.
 
 The warning knows only the post the text was taken from. It does not search for the same words elsewhere. Posts published by hand give no warning, because they name no channel.
 
-Saving the text as a draft does not keep the warning for whoever opens the draft later. It stays while the draft is open in the composer it was saved from. Keeping it would take a new column and a new field in API for each draft. Bring this back if a team repeats a post by mistake through a draft.
+Saving the text as a draft does not keep the warning once the draft is opened again, by the same person or another. It stays while the draft is open in the composer it was saved from. Keeping it would take a new column and a new field in API for each draft. Bring this back if a team repeats a post by mistake through a draft.
 
 ## Tolerated
 

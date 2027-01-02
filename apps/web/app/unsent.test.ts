@@ -64,11 +64,14 @@ describe("sending", () => {
     const answer = afterAnswer(submitting(written(), request, "now"), refused, false);
     assert.equal(answer.sent, null);
     assert.equal(answer.draft.body, "Hello");
+    assert.match(answer.refusal!, /refused/);
+    assert.equal(submitting(answer, request, "now").refusal, null);
   });
 
   test("stays unconfirmed after a refused repeat, because the first may have taken effect", () => {
     const answer = afterAnswer(submitting(written(), request, "now"), refused, true);
     assert.deepEqual(answer.sent?.request, request);
+    assert.match(answer.refusal!, /refused/);
   });
 
   test("starts over once created, on the same channels, with a new key", () => {
