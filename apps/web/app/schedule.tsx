@@ -208,7 +208,7 @@ function DraftRow({ draft }: { draft: SavedDraft }) {
       id={draft.content_id}
       who={identity(channels)}
       body={draft.body}
-      href={at({ draft: draft.content_id, item: null })}
+      href={at({ draft: draft.content_id })}
       action={
         <>
           Continue <Icon name="right" />

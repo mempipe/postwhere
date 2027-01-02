@@ -762,8 +762,9 @@ async fn read_batch(
         ("organization_id" = String, Path),
         ("cursor" = Option<String>, Query, description = "The previous page's `next_cursor`. Send the same filters with it, because the cursor does not carry them."),
         ("tag" = Option<String>, Query, description = "Lists only what was made from content with this tag, spelled as `GET …/tags` lists it."),
+        ("content_id" = Option<String>, Query, description = "Lists only what was made from this content. Empty for content the organization does not have."),
         ("overdue" = Option<bool>, Query, description = "`true` lists only `scheduled` publications whose planned time has passed. A publication appears as soon as that time passes, so work about to start is listed too. `false`, or leaving this out, lists every publication. Any other value answers 422 `invalid_query`."),
-        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time, with the others made from its content for the same time. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
+        ("history_from" = Option<DateTime<Utc>>, Query, description = "Leaves out `published`, `failed` and `cancelled` publications planned before this RFC 3339 time. One in any other state is listed whatever its time, with the others made from its content for the same time. So are those made for the same time as a reminder that still waits. In a query, write a `+` offset as `%2B`. A value API cannot read answers 422 `invalid_query`."),
     ),
     security(("bearer" = [])),
     responses(
@@ -783,6 +784,7 @@ pub async fn list_publications(
     Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<Publications>, ApiError> {
     let (cursor, tag) = (query.get("cursor"), query.get("tag"));
+    let content_id = query.get("content_id");
     let overdue = match query.get("overdue").map(String::as_str) {
         None | Some("false") => false,
         Some("true") => true,
@@ -793,7 +795,7 @@ pub async fn list_publications(
         .map(|time| DateTime::parse_from_rfc3339(time))
         .transpose()
         .map_err(|_| ApiError::InvalidQuery)?;
-    if [cursor, tag]
+    if [cursor, tag, content_id]
         .into_iter()
         .flatten()
         .any(|text| holds_nul(text))
@@ -812,15 +814,20 @@ pub async fn list_publications(
               OR (content_id, planned_at) IN (
                   SELECT content_id, planned_at FROM pipewhere.publication
                   WHERE organization_id = $1
-                  AND state NOT IN ('published', 'failed', 'cancelled')))
+                  AND state NOT IN ('published', 'failed', 'cancelled')
+                  UNION ALL
+                  SELECT content_id, planned_at FROM pipewhere.reminder
+                  WHERE organization_id = $1 AND state = 'waiting'))
+         AND ($5::text IS NULL OR content_id = $5)
          AND ",
-        tagged!("$5", "content_id"),
-        " ORDER BY id DESC LIMIT $6"
+        tagged!("$6", "content_id"),
+        " ORDER BY id DESC LIMIT $7"
     ))
     .bind(&caller.organization_id)
     .bind(cursor)
     .bind(overdue)
     .bind(history_from)
+    .bind(content_id)
     .bind(tag)
     .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&state.db)

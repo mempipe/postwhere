@@ -103,7 +103,7 @@ export function OrganizationsProvider({
   // Numbers the requests and changes, so an older answer never replaces a newer one.
   const latest = useRef(0);
   const seen = useRef(0);
-  const waited = useRef(new Map<string, string>());
+  const waited = useRef(new Map<string, Publication>());
   // Where each organization's finished work starts, once someone asked for more than a week.
   const earlier = useRef(new Map<string, Date>());
 

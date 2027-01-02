@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 
 import { answer } from "./api";
 import { useApi } from "./api-client";
-import { swap, useHere } from "./here";
+import { swapNow } from "./here";
 import { Leg } from "./leg";
 import {
   formatTime,
@@ -61,7 +61,6 @@ export function NetworkInput({
 /** Records a post somebody made outside Postwhere, then opens it. */
 export function RecordPost({ close }: { close: () => void }) {
   const { organization, records, tags, reveal, say } = useWork();
-  const { at } = useHere();
   return (
     <RecordForm
       organizationId={organization.id}
@@ -71,7 +70,7 @@ export function RecordPost({ close }: { close: () => void }) {
         close();
         say(recorded(record));
         records.change((items) => [record, ...items.filter(({ id }) => id !== record.id)]);
-        swap(at({ item: record.id }));
+        swapNow({ item: record.id, sent: null });
         reveal([record]);
       }}
       onUnconfirmed={records.refresh}

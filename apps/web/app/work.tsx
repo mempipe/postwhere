@@ -26,15 +26,14 @@ import {
   type Arranged,
   type Entry,
 } from "./entries";
-import { swap, useHere } from "./here";
+import { swapNow, useHere } from "./here";
 import type { Organization as Details } from "./members";
 import { useOrganizations } from "./organizations";
 import {
-  loadThrough,
+  loadPublications,
   merged,
   retagged,
   type ManualRecord,
-  type Page,
   type Publication,
   type SavedDraft,
 } from "./publishing";
@@ -63,8 +62,10 @@ interface Work extends Part {
   searching: boolean;
   /** Why they could not be loaded. */
   searchProblem: string | null;
-  /** The entry open beside the list. */
-  open: Entry | undefined;
+  /** Everything loaded, whatever the page is narrowed to. */
+  entries: Entry[];
+  /** What is open beside the list: an entry, or all that was made from what was just sent. */
+  opened: Entry[];
   /** It is still loading. */
   opening: boolean;
   /** Where the finished work shown starts. */
@@ -94,7 +95,7 @@ export function WorkProvider({ part, children }: { part: Part; children: ReactNo
   const { client } = useAuth();
   const session = client.useSession();
   const { reload, changeReminders, showPublication, showEarlier } = useOrganizations();
-  const { search, at } = useHere();
+  const { search } = useHere();
   const path = `/v1/orgs/${id}`;
   const drafts = useWholeList<SavedDraft>(`${path}/drafts`, "drafts", "Drafts");
   const tags = useWholeList<string>(`${path}/tags`, "tags", "Tags");
@@ -145,17 +146,14 @@ export function WorkProvider({ part, children }: { part: Part; children: ReactNo
     setSearchProblem(null);
     if (!tag) return setFound(null);
     try {
-      const { publications } = await loadThrough((cursor) => {
-        const query = new URLSearchParams({ tag, ...(cursor && { cursor }) });
-        return api<Page>(`${path}/publications?${query}`);
-      }, null);
+      const publications = await loadPublications(api, id, { tag });
       if (number === searches.current) setFound({ tag, publications });
     } catch (caught) {
       if (number !== searches.current) return;
       const reason = caught instanceof Error ? caught.message : String(caught);
       setSearchProblem(`Older posts tagged “${tag}” could not be loaded: ${reason}`);
     }
-  }, [api, path, tag]);
+  }, [api, id, tag]);
   useEffect(() => {
     find();
   }, [find]);
@@ -173,7 +171,13 @@ export function WorkProvider({ part, children }: { part: Part; children: ReactNo
     ),
   ]);
 
+  const sent = search.get("sent");
   const open = itemId ? entryOf(entries, itemId) : undefined;
+  const opened = sent
+    ? entries.filter(({ content_id }) => content_id === sent)
+    : open
+      ? [open]
+      : [];
 
   // A link can name a post from before the finished work shown. Go back to it,
   // so it has its other channels beside it.
@@ -232,17 +236,18 @@ export function WorkProvider({ part, children }: { part: Part; children: ReactNo
           tag,
           searching: !!tag && found?.tag !== tag && !searchProblem,
           searchProblem,
-          open,
+          entries,
+          opened,
           opening:
-            !!itemId &&
-            !open &&
+            !!(itemId || sent) &&
+            !opened.length &&
             (!part.schedule || records.loading || (!!missing && lost !== missing)),
           from,
           said,
           say,
           onTagged,
           reveal: (made) => {
-            if (tag && made.some((item) => !tagged(item, tag))) swap(at({ tag: null }), true);
+            if (tag && made.some((item) => !tagged(item, tag))) swapNow({ tag: null });
             refreshTags();
           },
           reloadAll: () => {

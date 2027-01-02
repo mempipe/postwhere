@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
 import { answer, callApi, tokenSource } from "./api.ts";
-import { Submitter, sendCreate, type Publication } from "./publishing.ts";
+import { sendCreate, type Publication } from "./publishing.ts";
+import { afterAnswer, parse, startWriting, submitting } from "./unsent.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -108,15 +109,18 @@ describe("sendCreate", () => {
         ? truncated(201)
         : Response.json({ publications: [stored.get(key)] }, { status: 201 });
     });
-    const submitter = new Submitter(sendCreate(api, "org_01"));
+    const send = sendCreate(api, "org_01");
     const request = { body: "Hello", publications: [{ channel_id: "chn_01" }] };
 
-    const first = await submitter.submit(request);
-    assert.equal(first?.kind, "unconfirmed");
-    assert.deepEqual(submitter.unconfirmed, request);
+    const pending = submitting(startWriting(), request, "2027-01-02T00:00:00Z");
+    const first = await send(pending.key, pending.sent!.request);
+    assert.equal(first.kind, "unconfirmed");
 
-    const second = await submitter.submit(request);
-    assert.equal(second?.kind, "created");
+    // A reload, or another window, reads the writing back from storage.
+    const unsent = parse(JSON.stringify(afterAnswer(pending, first, false)))!;
+    const again = submitting(unsent, { ...request, body: "Edited" }, "2027-01-02T00:01:00Z");
+    const second = await send(again.key, again.sent!.request);
+    assert.equal(second.kind, "created");
     assert.equal(
       requests[1].headers.get("idempotency-key"),
       requests[0].headers.get("idempotency-key"),

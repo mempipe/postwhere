@@ -1,15 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import type { Art, Artwork } from "./artwork";
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useState, type MouseEvent } from "react";
 
 import { decodeClaims } from "./api";
 import { useAuth } from "./auth-client";
@@ -137,55 +129,6 @@ export function Wordmark() {
 /** Closes a popover once a link in it is followed, because the page stays mounted. */
 export function closeOnLink(event: MouseEvent<HTMLElement>) {
   if ((event.target as Element).closest("a")) event.currentTarget.hidePopover();
-}
-
-/** The person's own menu, opened by any button that names it in `popoverTarget`. */
-export function AccountMenu() {
-  const { client } = useAuth();
-  const user = client.useSession().data?.user;
-  if (!user) return null;
-  return (
-    <div popover="auto" id="account-menu" className="card menu" onClick={closeOnLink}>
-      <p>
-        <strong>{user.name}</strong>
-      </p>
-      <p className="muted">{user.email}</p>
-      <nav aria-label="Account">
-        <Link href="/?settings">Your settings</Link>
-      </nav>
-      <button className="ghost" onClick={() => client.signOut()}>
-        Sign out
-      </button>
-    </div>
-  );
-}
-
-/** A page that belongs to no organization. */
-export function Shell({ children }: { children: ReactNode }) {
-  const { client } = useAuth();
-  const user = client.useSession().data?.user;
-  return (
-    <div className="plain">
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <header className="plain-bar">
-        <Link href="/" className="brand" aria-label="Postwhere home">
-          <Wordmark />
-        </Link>
-        {user && (
-          <button className="link account" popoverTarget="account-menu" aria-label="Your account">
-            <Initials name={user.name || user.email} />
-            <Icon name="down" />
-          </button>
-        )}
-      </header>
-      <AccountMenu />
-      <main id="main-content" tabIndex={-1}>
-        {children}
-      </main>
-    </div>
-  );
 }
 
 export function Claims({ token }: { token: string }) {

@@ -1429,6 +1429,78 @@ async fn the_history_filter_keeps_what_finished_beside_unfinished_work() {
     let path = format!("/v1/orgs/{organization_id}/publications?history_from={yesterday}");
     let page = ok_json(instance.get(&path, Some(&token)).await).await;
     assert_eq!(page_ids(&page), ids[..2]);
+
+    // A post that a person still has to publish by hand is unfinished too.
+    sqlx::query(
+        "INSERT INTO pipewhere.reminder
+             (id, organization_id, content_id, network, account, body, planned_at, state)
+         VALUES ($1, $2, $3, 'LinkedIn', 'Acme', 'Hello', $4, 'waiting')",
+    )
+    .bind(new_id("reminder"))
+    .bind(&organization_id)
+    .bind(&other_content_id)
+    .bind(at)
+    .execute(&instance.api_db)
+    .await
+    .unwrap();
+    let page = ok_json(instance.get(&path, Some(&token)).await).await;
+    assert_eq!(
+        page_ids(&page),
+        [ids[0].clone(), ids[1].clone(), ids[3].clone()]
+    );
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_list_can_hold_only_what_one_content_made() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let organization_id = instance.create_organization(&owner, "personal").await;
+    let token = instance.session_token(&owner).await;
+    let channel_id = insert_channel(&instance.api_db, &organization_id).await;
+    let content_id = insert_content(&instance.api_db, &organization_id).await;
+    let other_content_id = insert_content(&instance.api_db, &organization_id).await;
+    let ids = newest_first_ids(3);
+    for (id, content_id, state, planned) in [
+        (&ids[0], &content_id, "scheduled", "1 day"),
+        (&ids[1], &other_content_id, "scheduled", "1 day"),
+        (&ids[2], &content_id, "published", "-40 days"),
+    ] {
+        insert_publications(
+            &instance.api_db,
+            &organization_id,
+            &channel_id,
+            content_id,
+            std::slice::from_ref(id),
+            state,
+            planned,
+        )
+        .await;
+    }
+
+    let path = format!("/v1/orgs/{organization_id}/publications?content_id=");
+    let page = ok_json(
+        instance
+            .get(&format!("{path}{content_id}"), Some(&token))
+            .await,
+    )
+    .await;
+    assert_eq!(page_ids(&page), [ids[0].clone(), ids[2].clone()]);
+    for unknown in ["cnt_nothing", "%00"] {
+        let page = ok_json(
+            instance
+                .get(&format!("{path}{unknown}"), Some(&token))
+                .await,
+        )
+        .await;
+        assert!(page_ids(&page).is_empty(), "{unknown}");
+    }
+
+    // Another organization's content gives away nothing.
+    let other = instance.create_organization(&owner, "other").await;
+    let path = format!("/v1/orgs/{other}/publications?content_id={content_id}");
+    let page = ok_json(instance.get(&path, Some(&token)).await).await;
+    assert!(page_ids(&page).is_empty());
     instance.close().await;
 }
 

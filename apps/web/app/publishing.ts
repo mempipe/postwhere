@@ -75,52 +75,6 @@ export function newIdempotencyKey(): string {
 }
 
 /**
- * Sends new publications, keeping each one's `Idempotency-Key` until API says
- * whether it took effect. A submission whose outcome is unconfirmed is sent
- * again with its key and its first request, so API answers with the
- * publication it may already have created, per 00011 D1.
- */
-export class Submitter {
-  #send: (key: string, request: PublicationRequest) => Promise<Sent>;
-  #pending: { key: string; request: PublicationRequest; sent: boolean } | null = null;
-  #sending = false;
-
-  constructor(send: (key: string, request: PublicationRequest) => Promise<Sent>) {
-    this.#send = send;
-  }
-
-  /** The request whose outcome API has not confirmed, if any. */
-  get unconfirmed(): PublicationRequest | null {
-    return this.#sending ? null : (this.#pending?.request ?? null);
-  }
-
-  /** Answers null, and sends nothing, while an earlier submission is unanswered. */
-  async submit(request: PublicationRequest): Promise<Sent | null> {
-    if (this.#sending) return null;
-    this.#pending ??= { key: newIdempotencyKey(), request, sent: false };
-    const pending = this.#pending;
-    this.#sending = true;
-    try {
-      const sent = await this.#send(pending.key, pending.request);
-      // A refusal says only that this request did nothing. After an earlier
-      // send went unanswered, that one may still have created the publication.
-      if (sent.kind === "created" || (sent.kind === "refused" && !pending.sent)) {
-        this.#pending = null;
-      }
-      return sent;
-    } finally {
-      pending.sent = true;
-      this.#sending = false;
-    }
-  }
-
-  /** Forgets an unconfirmed submission, so the next one is a new request. */
-  discard() {
-    if (!this.#sending) this.#pending = null;
-  }
-}
-
-/**
  * The channels a draft can use, those to show, and those it goes to, per 00023
  * D3. Until the operator picks, the only channel there is stands picked. A
  * picked channel stays, even once it cannot be used, so none is added or
@@ -412,6 +366,21 @@ export async function loadAll<T>(
     cursor = page.next_cursor;
   } while (cursor);
   return loaded;
+}
+
+/** Every publication of an organization that a query asks for. */
+export function loadPublications(
+  api: <T>(path: string, request?: ApiRequest) => Promise<T>,
+  organizationId: string,
+  query: Record<string, string>,
+): Promise<Publication[]> {
+  return loadAll(async (cursor) => {
+    const search = new URLSearchParams({ ...query, ...(cursor && { cursor }) });
+    const { publications, next_cursor } = await api<Page>(
+      `/v1/orgs/${organizationId}/publications?${search}`,
+    );
+    return { items: publications, next_cursor };
+  });
 }
 
 /** A post a person plans to publish outside Postwhere, per 00020 D1. */
@@ -758,36 +727,6 @@ export function canStillGoOut({ state }: Publication): boolean {
   return ["awaiting_approval", "scheduled", "preparing", "publishing"].includes(state);
 }
 
-/**
- * Latest time first, per 00011 D3: the planned one, or when a recorded post
- * went live. Of two at one time, the newer.
- */
-export function chronological<T extends Publication | ManualRecord | Reminder>(entries: T[]): T[] {
-  const time = (entry: T) =>
-    Date.parse("published_at" in entry ? entry.published_at : entry.planned_at);
-  return entries.toSorted((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
-}
-
-/**
- * Loads the list from its newest page down to the page that ended at `older`,
- * the cursor after the oldest page shown, per 00011 D4. Undefined loads only
- * the first page, and null loads every page. Answers the cursor after the
- * last page loaded.
- */
-export async function loadThrough(
-  fetchPage: (cursor: string | null) => Promise<Page>,
-  older: string | null | undefined,
-): Promise<{ publications: Publication[]; older: string | null }> {
-  let page = await fetchPage(null);
-  const publications = [...page.publications];
-  // Ids sort in creation order, as API's cursor compares them.
-  while (page.next_cursor && older !== undefined && (older === null || page.next_cursor > older)) {
-    page = await fetchPage(page.next_cursor);
-    publications.push(...page.publications);
-  }
-  return { publications, older: page.next_cursor };
-}
-
 /** A fresh page replaces what was loaded under the same ids. */
 export function merged(loaded: Publication[], fresh: Publication[]): Publication[] {
   const ids = new Set(fresh.map((publication) => publication.id));
@@ -906,7 +845,9 @@ const REFUSED: Record<string, string> = {
   invalid_body:
     "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
   channel_not_found:
-    "A chosen channel is no longer in this organization, so nothing was created. Reload the page.",
+    "A chosen channel is no longer in this organization, so nothing was created. If you still see it, reload the page.",
+  idempotency_key_reused:
+    "This writing was already sent, perhaps from another window. Check Schedule before you send it again.",
   state_conflict: "It changed before that could be done. The list shows it as it is now.",
 };
 

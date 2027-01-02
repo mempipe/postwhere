@@ -9,7 +9,9 @@ import { OrganizationsProvider, useOrganizations } from "./organizations";
 import { Panel } from "./panel";
 import { OrganizationsMenu, PhoneBottom, PhoneTop, SideBar } from "./side-bar";
 import { SignIn } from "./sign-in";
-import { AccountMenu, ErrorText, Shell, useAnsweredSession } from "./ui";
+import { AccountMenu } from "./account-menu";
+import { Shell } from "./shell";
+import { ErrorText, useAnsweredSession } from "./ui";
 import { WorkProvider } from "./work";
 
 export function Workspace({ children }: { children: ReactNode }) {
@@ -56,8 +58,7 @@ function Organization({ children }: { children: ReactNode }) {
 
 function Frame({ children }: { children: ReactNode }) {
   const { search } = useHere();
-  const writing = search.has("compose") || search.has("draft");
-  const opened = search.has("item") && !writing;
+  const opened = search.has("item") || search.has("sent");
   return (
     <div className={`app-shell${opened ? " with-panel" : ""}`}>
       <a className="skip-link" href="#main-content">
@@ -66,13 +67,13 @@ function Frame({ children }: { children: ReactNode }) {
       <PhoneTop />
       <SideBar />
       <main id="main-content" tabIndex={-1}>
-        <Composer writing={writing} />
-        <div hidden={writing}>{children}</div>
+        {children}
       </main>
       {opened && <Panel />}
       <PhoneBottom />
       <OrganizationsMenu />
       <AccountMenu />
+      <Composer />
     </div>
   );
 }

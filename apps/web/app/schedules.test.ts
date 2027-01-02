@@ -73,12 +73,12 @@ const b = part("org_b", [publication("pub_2", "scheduled", "2026-12-29T11:00:00Z
 
 describe("loadSchedule", () => {
   const ORG_A = "/v1/orgs/org_a";
-  /** API's answers by path, without the query, and the requests made. */
+  /** API's answers by path, or by path and query where a test tells them apart. */
   function serve(answers: Record<string, unknown>) {
     const requests: string[] = [];
     const api = async <T>(path: string) => {
       requests.push(path);
-      const answer = answers[path.split("?")[0]];
+      const answer = answers[path] ?? answers[path.split("?")[0]];
       if (!answer) throw new Error(`No answer for ${path}`);
       return answer as T;
     };
@@ -93,7 +93,7 @@ describe("loadSchedule", () => {
   const late = reminder("rem_1", old);
 
   test("keeps what it has shown unfinished once that leaves API's list", async () => {
-    const waited = new Map([["pub_9", "org_b"]]);
+    const waited = new Map([["pub_9", publication("pub_9", "scheduled", old, "org_b")]]);
     const before = serve({
       [`${ORG_A}/publications`]: page(
         unknown,
@@ -110,17 +110,16 @@ describe("loadSchedule", () => {
       `${ORG_A}/reminders`,
     ]);
 
-    // Nothing is asked about one that had finished alone, or another organization's.
+    // One request for what one content made, and none for another organization's.
     const after = serve({
       [`${ORG_A}/publications`]: page(),
+      [`${ORG_A}/publications?content_id=cnt_1`]: page(settled, beside),
       [`${ORG_A}/channels`]: list,
       [`${ORG_A}/reminders`]: { reminders: [late], next_cursor: null },
-      [`${ORG_A}/publications/pub_1`]: settled,
-      [`${ORG_A}/publications/pub_3`]: beside,
     });
     const loaded = await loadSchedule(after.api, "org_a", from, waited);
     assert.deepEqual(loaded, { publications: [settled, beside], reminders: [late], list, from });
-    assert.equal(after.requests.length, 5);
+    assert.equal(after.requests.length, 4);
   });
 });
 
