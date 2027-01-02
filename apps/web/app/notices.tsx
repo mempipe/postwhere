@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { accessEndsSoon, accountOf } from "./channels";
+import { accessEndsSoon, accountOf, reconnects } from "./channels";
 import { useOrganizations } from "./organizations";
 import { formatTime, schedulerWarning } from "./publishing";
 import { ErrorText } from "./ui";
@@ -41,7 +41,7 @@ export function Notices() {
                 {Date.parse(ends) <= now.getTime() ? "ended" : "ends"} {formatTime(ends)}. Posts
                 after that fail until an owner or admin{" "}
                 <Link href={`/orgs/${organization.id}?settings#channels`}>
-                  connects the account again
+                  {reconnects(channel)}
                 </Link>
                 .
               </p>

@@ -48,6 +48,12 @@ export function accountOf(channel: Channel) {
   return `${channel.handle ?? "the account"} on ${PROVIDER[channel.provider]}`;
 }
 
+/** Who can renew access to a channel. Another person's approval connects their own profile. */
+export function reconnects({ provider, handle }: Channel) {
+  const person = provider === "linkedin_profile" ? handle : null;
+  return `connects the account again${person ? `, signed in to LinkedIn as ${person}` : ""}`;
+}
+
 /** Access that ends within two weeks of `now`, per 00030 D7. */
 export function accessEndsSoon(channel: Channel, now: Date) {
   return accessEnds(channel, daysBefore(now, -14));
@@ -59,8 +65,8 @@ export function AccessEnds({ channel, at }: { channel: Channel | undefined; at: 
   return ends ? (
     <p className="error">
       Postwhere’s access to {accountOf(channel)} {Date.parse(ends) <= Date.now() ? "ended" : "ends"}{" "}
-      {formatTime(ends)}, before this goes out. It fails unless an owner or admin connects the
-      account again first.
+      {formatTime(ends)}, before this goes out. It fails unless an owner or admin first{" "}
+      {reconnects(channel)}.
     </p>
   ) : null;
 }

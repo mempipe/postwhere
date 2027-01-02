@@ -29,11 +29,15 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-dig
 export function usePlaceOf() {
   const channels = useWork().schedule?.list.channels;
   return (item: Item) => {
-    if (!isPublication(item)) return { network: item.network, account: item.account };
+    if (!isPublication(item)) {
+      return { network: item.network, account: item.account, sharesIcon: false };
+    }
     const channel = channels?.find(({ id }) => id === item.channel_id);
     return {
       network: channel && PROVIDER[channel.provider],
       account: channel?.handle ?? "the account",
+      /** Both kinds of LinkedIn channel have one icon. */
+      sharesIcon: channel?.provider === "linkedin_profile" || channel?.provider === "linkedin_page",
     };
   };
 }
@@ -61,17 +65,14 @@ export function EntryRow({ entry }: { entry: Entry }) {
       action={asked && ASK_LABEL[asked.ask]}
     >
       <ul className="legs">
-        {places.map(({ item, network, account }) => {
+        {places.map(({ item, network, account, sharesIcon }) => {
           const { label, tone } = statusOf(item, now);
           const link = postLink(item);
           const shared = places.filter((other) => other.network === network).length > 1;
           return (
             <li key={item.id}>
               {network && <Network name={network} />}
-              {/* Both kinds of LinkedIn channel have one icon. */}
-              <span className={network?.startsWith("LinkedIn (") ? "muted" : "unseen"}>
-                {network}
-              </span>
+              <span className={sharesIcon ? "muted" : "unseen"}>{network}</span>
               {(shared || isRecord(item)) && <span className="muted">{account}</span>}
               <span className={`standing ${tone}`}>{label}</span>
               {link && (

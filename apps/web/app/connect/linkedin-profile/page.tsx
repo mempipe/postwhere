@@ -10,7 +10,7 @@ const REFUSED: Record<string, string> = {
   authorization_refused:
     "LinkedIn refused the approval. Start again from Channels in organization settings.",
   instance_unavailable:
-    "LinkedIn did not answer as expected. Try again from Channels in organization settings.",
+    "LinkedIn did not answer as expected. Try again later from Channels in organization settings.",
   linkedin_not_configured: "This Postwhere has no LinkedIn app for profiles.",
 };
 

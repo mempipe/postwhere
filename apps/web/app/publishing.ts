@@ -544,22 +544,26 @@ export function publicationRequest(
   };
 }
 
+/** When a channel or place is sent to, or why it cannot be. Null is now. */
+export function timeOf({ timings, timing }: Draft, id: string, now: Date) {
+  const { when, local, exact } = timings[id] ?? timing;
+  return when === "later" ? plannedAt(local, now, exact) : null;
+}
+
 /** The text and time a channel or place is sent with, or why it cannot be. */
 function sentTo(
-  { bodies, timings, timing }: Draft,
+  draft: Draft,
   id: string,
   name: string,
   now: Date,
 ): { body?: string; planned_at?: string } | { problem: string } {
-  const body = bodies[id];
+  const body = draft.bodies[id];
   if (body !== undefined && !body.trim()) {
     return { problem: `${name}: Write some text to publish.` };
   }
-  const own = timings[id];
-  const { when, local, exact } = own ?? timing;
-  const time = when === "later" ? plannedAt(local, now, exact) : null;
+  const time = timeOf(draft, id, now);
   if (time && "problem" in time) {
-    return { problem: own ? `${name}: ${time.problem}` : time.problem };
+    return { problem: draft.timings[id] ? `${name}: ${time.problem}` : time.problem };
   }
   return { ...(body !== undefined && { body }), ...(time && { planned_at: time.plannedAt }) };
 }

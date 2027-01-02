@@ -25,11 +25,11 @@ import {
   openDraft,
   placeName,
   placesOf,
-  plannedAt,
   problemOf,
   publicationRequest,
   sendCreate,
   submitLabel,
+  timeOf,
   withPlace,
   type Draft,
   type Publication,
@@ -553,6 +553,16 @@ function Compose({
       </div>
       <footer>
         {!sent && unsent.source && <Repeats made={made} channels={targets} />}
+        <div className="ending">
+          {targets.map((channel) => {
+            const time = timeOf(draft, channel.id, now);
+            return (
+              (!time || "plannedAt" in time) && (
+                <AccessEnds key={channel.id} channel={channel} at={time?.plannedAt ?? now} />
+              )
+            );
+          })}
+        </div>
         {stuck && (
           <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
         )}
@@ -785,8 +795,7 @@ function OwnDraft({
 }) {
   const { [id]: body, ...otherBodies } = draft.bodies;
   const { [id]: timing, ...otherTimings } = draft.timings;
-  const { when, local, exact } = timing ?? draft.timing;
-  const time = when === "later" ? plannedAt(local, now, exact) : null;
+  const time = timeOf(draft, id, now);
   return (
     <li>
       <div className="identity">
@@ -813,9 +822,6 @@ function OwnDraft({
           byHand={byHand}
           onChange={(timing) => onChange({ timings: { ...otherTimings, [id]: timing } })}
         />
-      )}
-      {(!time || "plannedAt" in time) && (
-        <AccessEnds channel={channel} at={time ? time.plannedAt : now} />
       )}
       <div className="preview-foot">
         <span className="muted grow">

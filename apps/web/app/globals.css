@@ -1969,6 +1969,19 @@ button.icon:hover:not(:disabled) {
 .compose footer > :is(p, .notice) {
   margin: 0;
 }
+/* Many of these must not leave a phone without room to write. */
+.ending {
+  display: grid;
+  gap: 10px;
+  max-height: 7.5rem;
+  overflow-y: auto;
+}
+.ending p {
+  margin: 0;
+}
+.ending:empty {
+  display: none;
+}
 .composer-actions {
   display: flex;
   flex-wrap: wrap;
