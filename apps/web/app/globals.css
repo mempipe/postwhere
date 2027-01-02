@@ -1046,6 +1046,31 @@ details > summary {
 .next-heading {
   margin-bottom: 12px;
 }
+.page-heading + .next-heading,
+.page-heading + .start {
+  margin-top: 28px;
+}
+.start {
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+}
+.start h2 {
+  margin: 0;
+}
+.start p {
+  max-width: 520px;
+  margin: 8px 0 18px;
+  color: var(--muted);
+}
+.start .row {
+  align-items: center;
+  gap: 18px;
+}
+.start .primary {
+  width: fit-content;
+}
 .desk-footer {
   margin-top: 20px;
 }

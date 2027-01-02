@@ -12,9 +12,11 @@ import {
   type Entry,
 } from "./entries";
 import { ASK_LABEL, EntryRow, usePlaceOf } from "./entry-row";
-import { useHere } from "./here";
+import { Swap, useHere } from "./here";
 import { Notices } from "./notices";
+import { useOrganizations } from "./organizations";
 import { formatTime, type SavedDraft } from "./publishing";
+import { manages } from "./roles";
 import { dayName } from "./schedule";
 import { Dateline, Icon } from "./ui";
 import { channelsOf, useWork } from "./work";
@@ -29,11 +31,27 @@ const BADGE: Record<Ask, [label: string, tone: string]> = {
 };
 
 export function Today() {
-  const { organization, shown, shownDrafts, profile, schedule, failed, now, drafts, reloadAll } =
-    useWork();
+  const {
+    organization,
+    all: work,
+    shown,
+    shownDrafts,
+    profile,
+    schedule,
+    failed,
+    now,
+    drafts,
+    reloadAll,
+  } = useWork();
   const { at } = useHere();
   const { priorities, remaining, recent, upcoming } = forToday(shown, now);
   const complete = !!schedule && !failed;
+  const blank =
+    complete &&
+    !drafts.loaded?.length &&
+    !work.needs.length &&
+    !work.waiting.length &&
+    !work.finished.length;
   const kept = profile ? `?profile=${encodeURIComponent(profile.id)}` : "";
   const all = `/orgs/${organization.id}/schedule${kept}`;
   const more = (show: string) => `${all}${kept ? "&" : "?"}show=${show}`;
@@ -83,12 +101,16 @@ export function Today() {
           {remaining} more {remaining === 1 ? "post needs" : "posts need"} you in Schedule
         </Link>
       )}
-      <div className="heading next-heading">
-        <h2>Up next</h2>
-        <Link className="identity" href={all}>
-          Full schedule <Icon name="right" />
-        </Link>
-      </div>
+      {blank ? (
+        <Start connected={schedule.list.channels.length > 0} />
+      ) : (
+        <div className="heading next-heading">
+          <h2>Up next</h2>
+          <Link className="identity" href={all}>
+            Full schedule <Icon name="right" />
+          </Link>
+        </div>
+      )}
       {byDay(upcoming).map(({ day, entries }) => (
         <section key={day} className="day">
           <h3>{dayName(entries[0].at, now)}</h3>
@@ -99,7 +121,7 @@ export function Today() {
           </ul>
         </section>
       ))}
-      {complete && !upcoming.length && (
+      {complete && !blank && !upcoming.length && (
         <p className="muted">
           Nothing scheduled yet.{" "}
           {!schedule.list.channels.length && (
@@ -117,6 +139,46 @@ export function Today() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** What to do first, where there is no work to show. */
+function Start({ connected }: { connected: boolean }) {
+  const { organization, details } = useWork();
+  const { userId } = useOrganizations();
+  const { at } = useHere();
+  const me = details?.members.find((member) => member.userId === userId);
+  const write = at({ compose: "" });
+  if (connected) {
+    return (
+      <div className="start">
+        <h2>Nothing is planned</h2>
+        <p>Write once, choose where it goes, and publish it now or at a time you set.</p>
+        <Swap className="primary" href={write}>
+          Write a post
+        </Swap>
+      </div>
+    );
+  }
+  const connects = !!me && manages(me.role);
+  return (
+    <div className="start">
+      <h2>Connect an account to publish from</h2>
+      <p>
+        {me && !connects && "An owner or admin can connect one in Settings. "}
+        Until then, you can write drafts, and plan posts that you publish by hand.
+      </p>
+      <div className="row">
+        {connects && (
+          <Link className="primary" href={`/orgs/${organization.id}?settings#channels`}>
+            Connect an account
+          </Link>
+        )}
+        <Swap className={connects ? "identity" : "primary"} href={write}>
+          Write a draft
+        </Swap>
+      </div>
+    </div>
   );
 }
 

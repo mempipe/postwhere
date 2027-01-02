@@ -14,6 +14,7 @@ The operator chose a side bar over a tidied top bar, and one organization at a t
 
 - **Addresses.** Today is `/orgs/{id}`, and Schedule is `/orgs/{id}/schedule`. Settings and Activity keep the addresses they had. The query holds the profile, the tag, the part of Schedule and the open post, so a link leads to the same view.
 - **Opening Postwhere.** `/` opens the organization used last. The browser remembers it for each person who signs in there. Without one, it opens the first organization.
+- **An organization with nothing in it.** Today says what to do first: connect an account, or write a post once one is connected. A member who cannot connect accounts is told who can.
 - **Older links.** `/my-view` opens the Schedule of the organization its query names, or else of the one that holds the post it names. An invitation opens Today. A connected account returns to Channels, as [#117](https://github.com/mempipe/postwhere/issues/117) asked.
 - **Your own settings.** They are at `/?settings`, as before, from the menu with your name. They are the one page that is not about an organization.
 - **Phone.** Below 816 px the side bar becomes a bar above and a bar below. Activity and Settings move into the organization menu, because the bars have no room for them.
