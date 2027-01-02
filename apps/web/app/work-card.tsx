@@ -1,9 +1,8 @@
 import { useContext, useState } from "react";
 import type { Art } from "./artwork";
-import Link from "next/link";
 
-import { OrganizationArt, Icon, Initials } from "./ui";
-import { Network } from "./schedule-row";
+import { Swap } from "./here";
+import { Icon, Initials, Network, OrganizationArt } from "./ui";
 
 export function Cover({
   name,
@@ -50,6 +49,7 @@ export function Cover({
 }
 
 export function WorkCard({
+  id,
   contentId,
   name,
   logo,
@@ -62,6 +62,7 @@ export function WorkCard({
   action,
   href,
 }: {
+  id?: string;
   name: string;
   logo?: Art;
   art?: Art;
@@ -77,7 +78,7 @@ export function WorkCard({
   const title = body.trim().split("\n")[0];
   return (
     <li>
-      <Link className="tile card" href={href}>
+      <Swap className="tile card" href={href} id={id}>
         <Cover name={name} body={title} art={art} logo={logo} contentId={contentId} />
         <div className="tile-info">
           <div className="identity">
@@ -104,7 +105,7 @@ export function WorkCard({
             </span>
           </div>
         </div>
-      </Link>
+      </Swap>
     </li>
   );
 }

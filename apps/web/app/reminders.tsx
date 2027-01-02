@@ -1,9 +1,11 @@
 import { useState } from "react";
 
-import { ScheduleRow } from "./schedule-row";
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
 import { ErrorLine, FixForm, TimeField } from "./forms";
+import { follow } from "./here";
+import { Leg } from "./leg";
+import { useOrganizations } from "./organizations";
 import {
   isDue,
   localTime,
@@ -14,43 +16,19 @@ import {
   type ReminderEdit,
 } from "./publishing";
 import { NetworkInput, RecordForm, recorded } from "./records";
-import { ContentTags, type OnTagged } from "./tags";
-
-interface Props {
-  organizationId: string;
-  reminder: Reminder;
-  /** Shows a change API confirmed, then loads the reminders again. */
-  change: (update: (reminders: Reminder[]) => Reminder[]) => void;
-  /** Says what happened where it stays, because an ended reminder's card goes. */
-  say: (said: string | null) => void;
-}
+import { useWork } from "./work";
 
 /** A post that a person still has to publish by hand, per 00020 D6. */
-export function ReminderItem({
-  organizationId,
-  organizationName,
-  reminder,
-  change,
-  say,
-  loadRecords,
-  known,
-  onTagged,
-}: Props & {
-  /** Given where a list holds several organizations. */
-  organizationName?: string;
-  /** Given where the organization's records are listed too. */
-  loadRecords?: () => Promise<unknown>;
-  known?: string[];
-  /** Given where its tags can be changed. */
-  onTagged?: OnTagged;
-}) {
+export function ReminderLeg({ reminder, beside }: { reminder: Reminder; beside: string[] }) {
+  const { organization, records, now, say } = useWork();
+  const { changeReminders: change } = useOrganizations();
+  const organizationId = organization.id;
   const api = useApi();
   const [open, setOpen] = useState<"record" | "change" | "cancel" | null>(null);
   const [acting, setActing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const due = isDue(reminder, new Date());
-  const list = organizationName ? `${organizationName}'s own list` : "the list below";
+  const due = isDue(reminder, now);
   const without = (reminders: Reminder[]) => reminders.filter(({ id }) => id !== reminder.id);
 
   function show(next: typeof open) {
@@ -84,11 +62,12 @@ export function ReminderItem({
           ? reminders.map((other) => (other.id === value.id ? value : other))
           : without(reminders),
       );
+      if (value.state === "waiting") follow(beside, value.id);
       if (value.state === "cancelled") say(`Cancelled the reminder for ${placeName(value)}.`);
     } else {
       if (sent.kind === "refused" && sent.code === "state_conflict") {
         say(
-          `The reminder for ${placeName(reminder)} was already changed, finished or cancelled, so nothing was saved. The organization's activity page says who did it.`,
+          `The reminder for ${placeName(reminder)} was already changed, finished or cancelled, so nothing was saved. Activity says who did it.`,
         );
       } else {
         setProblem(problemOf(sent));
@@ -98,18 +77,12 @@ export function ReminderItem({
   }
 
   return (
-    <ScheduleRow
-      id={reminder.id}
-      at={reminder.planned_at}
-      body={reminder.body}
+    <Leg
       network={reminder.network}
-      account={placeName(reminder)}
-      organizationName={organizationName}
-      organizationId={organizationId}
+      account={reminder.account}
       status={due ? "Due: publish by hand" : "Publish by hand"}
       tone={due ? "unknown" : "reported"}
     >
-      <ContentTags {...{ organizationId, known, onTagged }} item={reminder} />
       {open !== "record" && (
         <p className="muted">
           Postwhere does not send this. Publish it yourself, then record the post here.
@@ -125,21 +98,22 @@ export function ReminderItem({
           }}
           reminderId={reminder.id}
           onRecorded={(record) => {
-            change(without);
             say(recorded(record));
-            loadRecords?.();
+            records.change((items) => [record, ...items.filter(({ id }) => id !== record.id)]);
+            change(without);
+            follow(beside, record.id);
           }}
           onUnconfirmed={async () => {
-            await loadRecords?.();
+            await records.refresh();
             say(
-              `Postwhere did not confirm that the post was recorded. If its reminder is gone, look for the post in ${list}, and use “Record a post” there if it is missing.`,
+              `Postwhere did not confirm that the post was recorded. If its reminder is gone, look for the post under Finished in Schedule, and use “Record a post” there if it is missing.`,
             );
             change((reminders) => reminders);
           }}
           onEnded={async () => {
-            await loadRecords?.();
+            await records.refresh();
             say(
-              `That reminder was already finished or cancelled, so nothing was recorded. If your post is not in ${list}, use “Record a post” there.`,
+              `That reminder was already finished or cancelled, so nothing was recorded. If your post is not under Finished in Schedule, use “Record a post” there.`,
             );
             change(without);
           }}
@@ -190,7 +164,7 @@ export function ReminderItem({
         {copied}
       </p>
       <ErrorLine problem={problem} />
-    </ScheduleRow>
+    </Leg>
   );
 }
 

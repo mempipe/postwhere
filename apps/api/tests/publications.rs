@@ -1385,6 +1385,54 @@ async fn the_history_filter_leaves_out_only_what_finished_before_it() {
 }
 
 #[tokio::test]
+async fn the_history_filter_keeps_what_finished_beside_unfinished_work() {
+    let instance = Instance::start().await;
+    let owner = instance.sign_up("owner@example.com").await;
+    let organization_id = instance.create_organization(&owner, "personal").await;
+    let token = instance.session_token(&owner).await;
+    let channel_id = insert_channel(&instance.api_db, &organization_id).await;
+    let content_id = insert_content(&instance.api_db, &organization_id).await;
+    let other_content_id = insert_content(&instance.api_db, &organization_id).await;
+    let ids = newest_first_ids(4);
+    let at = Utc::now() - chrono::Duration::days(9);
+    for (id, content_id, state, planned_at) in [
+        (&ids[0], &content_id, "outcome_unknown", at),
+        (&ids[1], &content_id, "published", at),
+        (
+            &ids[2],
+            &content_id,
+            "published",
+            at - chrono::Duration::hours(1),
+        ),
+        (&ids[3], &other_content_id, "published", at),
+    ] {
+        insert_publications(
+            &instance.api_db,
+            &organization_id,
+            &channel_id,
+            content_id,
+            std::slice::from_ref(id),
+            state,
+            "-9 days",
+        )
+        .await;
+        sqlx::query("UPDATE pipewhere.publication SET planned_at = $2 WHERE id = $1")
+            .bind(id)
+            .bind(planned_at)
+            .execute(&instance.api_db)
+            .await
+            .unwrap();
+    }
+
+    let yesterday = (Utc::now() - chrono::Duration::days(1))
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let path = format!("/v1/orgs/{organization_id}/publications?history_from={yesterday}");
+    let page = ok_json(instance.get(&path, Some(&token)).await).await;
+    assert_eq!(page_ids(&page), ids[..2]);
+    instance.close().await;
+}
+
+#[tokio::test]
 async fn the_overdue_list_pages_by_cursor() {
     let instance = Instance::start().await;
     let owner = instance.sign_up("owner@example.com").await;

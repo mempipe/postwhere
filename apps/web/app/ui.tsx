@@ -1,14 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
 import type { Art, Artwork } from "./artwork";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { decodeClaims } from "./api";
 import { useAuth } from "./auth-client";
 
 const paths = {
+  close: "M5 5l14 14 M19 5L5 19",
+  settings:
+    "M3 7h9 M18 7h3 M3 17h3 M12 17h9 M12 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M6 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+  profiles:
+    "M3 12a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0 M10 12a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   calendar: "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4",
   plus: "M5 12h14 M12 5v14",
@@ -88,65 +99,88 @@ export function Dateline() {
   );
 }
 
+export function Network({ name }: { name: string }) {
+  const network = name.toLowerCase();
+  return (
+    <span aria-hidden="true" className="network" data-network={network}>
+      {network === "mastodon" ? (
+        "m"
+      ) : network === "threads" ? (
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="white"
+          strokeWidth="2.1"
+        >
+          <path d="M20 8Q18 2 12 2Q3 2 3 12Q3 22 12 22C22 22 23 11 13 11C6 11 8 17 12 17C17 17 17 7 12 7Q9 7 8 9" />
+        </svg>
+      ) : network === "linkedin" ? (
+        "in"
+      ) : (
+        Array.from(name)[0]?.toUpperCase()
+      )}
+    </span>
+  );
+}
+
+export function Wordmark() {
+  return (
+    <picture className="wordmark">
+      <source media="(prefers-color-scheme: dark)" srcSet="/brand/wordmark-dark.svg" />
+      <img src="/brand/wordmark.svg" width={405} height={100} alt="" />
+    </picture>
+  );
+}
+
+/** Closes a popover once a link in it is followed, because the page stays mounted. */
+export function closeOnLink(event: MouseEvent<HTMLElement>) {
+  if ((event.target as Element).closest("a")) event.currentTarget.hidePopover();
+}
+
+/** The person's own menu, opened by any button that names it in `popoverTarget`. */
+export function AccountMenu() {
+  const { client } = useAuth();
+  const user = client.useSession().data?.user;
+  if (!user) return null;
+  return (
+    <div popover="auto" id="account-menu" className="card menu" onClick={closeOnLink}>
+      <p>
+        <strong>{user.name}</strong>
+      </p>
+      <p className="muted">{user.email}</p>
+      <nav aria-label="Account">
+        <Link href="/?settings">Your settings</Link>
+      </nav>
+      <button className="ghost" onClick={() => client.signOut()}>
+        Sign out
+      </button>
+    </div>
+  );
+}
+
+/** A page that belongs to no organization. */
 export function Shell({ children }: { children: ReactNode }) {
   const { client } = useAuth();
-  const session = client.useSession();
-  const user = session.data?.user;
-  const pathname = usePathname();
-  const settings = useSearchParams().has("settings");
-  const orgPage = pathname.startsWith("/orgs/") && !pathname.endsWith("/activity");
+  const user = client.useSession().data?.user;
   return (
-    <div className="app-shell">
+    <div className="plain">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link href="/" className="brand" aria-label="Postwhere home">
-            <img src="/brand/wordmark-dark.svg" width={405} height={100} alt="" />
-          </Link>
-          {user && (
-            <>
-              <nav className="main-nav" aria-label="Main navigation">
-                <Link href="/" aria-current={!settings && pathname === "/" ? "page" : undefined}>
-                  <Icon name="grid" />
-                  Today
-                </Link>
-                <Link href="/my-view" aria-current={pathname === "/my-view" ? "page" : undefined}>
-                  <Icon name="calendar" />
-                  Schedule
-                </Link>
-              </nav>
-              <div className="account">
-                <button popoverTarget="account-menu" aria-label="My view, Account">
-                  <Initials name={user.name || user.email} />
-                  <span>My view</span>
-                  <Icon name="down" />
-                </button>
-                <div popover="auto" id="account-menu" className="card">
-                  <p>
-                    <strong>{user.name}</strong>
-                  </p>
-                  <p className="muted">{user.email}</p>
-                  <nav
-                    aria-label="Account links"
-                    onClick={(event) =>
-                      event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover()
-                    }
-                  >
-                    {orgPage && <Link href={pathname}>Publications</Link>}
-                    {orgPage && <Link href={pathname + "?settings"}>Organization settings</Link>}
-                    <Link href="/?settings">Settings</Link>
-                  </nav>
-                  <button className="ghost" onClick={() => client.signOut()}>
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+      <header className="plain-bar">
+        <Link href="/" className="brand" aria-label="Postwhere home">
+          <Wordmark />
+        </Link>
+        {user && (
+          <button className="link account" popoverTarget="account-menu" aria-label="Your account">
+            <Initials name={user.name || user.email} />
+            <Icon name="down" />
+          </button>
+        )}
       </header>
+      <AccountMenu />
       <main id="main-content" tabIndex={-1}>
         {children}
       </main>

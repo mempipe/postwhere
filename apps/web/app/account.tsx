@@ -1,45 +1,10 @@
-"use client";
-
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Desk } from "./my-view/desk";
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { useAuth } from "./auth-client";
-import { SignIn } from "./sign-in";
-import {
-  Dateline,
-  Initials,
-  Icon,
-  Claims,
-  ErrorText,
-  Shell,
-  useAction,
-  useAnsweredSession,
-} from "./ui";
-
-export default function Home() {
-  const settings = useSearchParams().has("settings");
-  const { session, answered } = useAnsweredSession();
-  if (!answered) {
-    return (
-      <Shell>
-        <p className="muted">Loading…</p>
-      </Shell>
-    );
-  }
-  return (
-    <Shell>
-      {!session.data ? (
-        <SignIn />
-      ) : settings ? (
-        <Dashboard />
-      ) : (
-        <Desk key={session.data.user.id} today />
-      )}
-    </Shell>
-  );
-}
+import { useOrganizations } from "./organizations";
+import { Claims, ErrorText, Icon, Initials, useAction } from "./ui";
 
 function slugify(name: string) {
   return name
@@ -48,9 +13,11 @@ function slugify(name: string) {
     .replace(/^-|-$/g, "");
 }
 
-function Dashboard() {
+/** The person's own settings, which no organization holds. */
+export function Account() {
   const { client } = useAuth();
-  const organizations = client.useListOrganizations();
+  const { parts, problem, reload } = useOrganizations();
+  const router = useRouter();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -60,41 +27,27 @@ function Dashboard() {
     event.preventDefault();
     run(async () => {
       const result = await client.organization.create({ name, slug });
-      if (!result.error) {
-        setName("");
-        setSlug("");
-        setSlugEdited(false);
-      }
-      return result;
+      if (result.error) return result;
+      await reload();
+      router.push(`/orgs/${result.data.id}`);
     });
   }
 
   return (
     <>
       <header className="page-heading">
-        <div>
-          <Dateline />
-          <h1>Settings</h1>
-        </div>
-        <a className="primary new-org" href="#new-organization">
-          <Icon name="plus" />
-          Create organization
-        </a>
+        <h1>{parts && !parts.length ? "Create your first organization" : "Your settings"}</h1>
       </header>
-      {organizations.isPending ? (
-        <p className="muted">Loading…</p>
-      ) : organizations.data?.length ? (
+      <ErrorText error={problem} />
+      {!!parts?.length && (
         <section>
-          <h2>Organizations</h2>
+          <h2>Your organizations</h2>
           <ul className="list organizations">
-            {organizations.data.map(({ id, name, slug }) => (
+            {parts.map(({ organization: { id, name } }) => (
               <li key={id}>
                 <Initials name={name} />
-                <div className="grow">
-                  <strong>{name}</strong>
-                  <div className="muted">{slug}</div>
-                </div>
-                <Link href={`/orgs/${id}`}>Publications</Link>
+                <strong className="grow">{name}</strong>
+                <Link href={`/orgs/${id}`}>Open</Link>
                 <Link href={`/orgs/${id}?settings`}>
                   Settings <Icon name="right" />
                 </Link>
@@ -102,15 +55,7 @@ function Dashboard() {
             ))}
           </ul>
         </section>
-      ) : (
-        <p>You have no organizations yet.</p>
       )}
-      <div className="heading">
-        <h2>Manage access</h2>
-        <Link href="/my-view">
-          Schedule <Icon name="right" />
-        </Link>
-      </div>
       <div className="management">
         <section className="card">
           <h3>Create an organization</h3>

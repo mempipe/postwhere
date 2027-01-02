@@ -1,8 +1,9 @@
 import { useId, useState } from "react";
 
-import { ScheduleRow } from "./schedule-row";
 import { answer } from "./api";
 import { useApi } from "./api-client";
+import { swap, useHere } from "./here";
+import { Leg } from "./leg";
 import {
   formatTime,
   localTime,
@@ -11,8 +12,8 @@ import {
   type ManualRecord,
   type RecordDraft,
 } from "./publishing";
-import { ContentTags, TagFields, type OnTagged } from "./tags";
-import type { WholeList } from "./whole-list";
+import { TagFields } from "./tags";
+import { useWork } from "./work";
 
 // The platforms in docs/product.md. Any other name can be typed.
 const NETWORKS = [
@@ -25,12 +26,6 @@ const NETWORKS = [
   "X",
   "YouTube",
 ];
-
-interface Props {
-  organizationId: string;
-  records: WholeList<ManualRecord>;
-  known: string[];
-}
 
 export function NetworkInput({
   value,
@@ -63,48 +58,24 @@ export function NetworkInput({
   );
 }
 
-/** Records a post somebody made outside Postwhere. */
-export function RecordPost({
-  organizationId,
-  records,
-  known,
-  onRecorded,
-}: Props & { onRecorded: (record: ManualRecord) => void }) {
-  const [open, setOpen] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-
-  if (!open) {
-    return (
-      <div className="row spread tight record">
-        <button
-          className="ghost"
-          onClick={() => {
-            setOpen(true);
-            setDone(null);
-          }}
-        >
-          Record a post
-        </button>
-        <span className="muted" role="status">
-          {done ??
-            `Latest first · ${Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}`}
-        </span>
-      </div>
-    );
-  }
+/** Records a post somebody made outside Postwhere, then opens it. */
+export function RecordPost({ close }: { close: () => void }) {
+  const { organization, records, tags, reveal, say } = useWork();
+  const { at } = useHere();
   return (
     <RecordForm
-      organizationId={organizationId}
+      organizationId={organization.id}
       initial={{ network: "", account: "", body: "", tags: { names: [], typed: "" } }}
-      known={known}
+      known={tags.loaded ?? []}
       onRecorded={(record) => {
-        setOpen(false);
-        setDone(recorded(record));
+        close();
+        say(recorded(record));
         records.change((items) => [record, ...items.filter(({ id }) => id !== record.id)]);
-        onRecorded(record);
+        swap(at({ item: record.id }));
+        reveal([record]);
       }}
       onUnconfirmed={records.refresh}
-      close={() => setOpen(false)}
+      close={close}
     />
   );
 }
@@ -252,19 +223,10 @@ export function RecordForm({
   );
 }
 
-export function RecordItem({
-  organizationId,
-  record,
-  reporter,
-  records,
-  known,
-  onTagged,
-}: Props & {
-  record: ManualRecord;
-  /** Undefined for someone who is not in the member list. */
-  reporter: string | undefined;
-  onTagged: OnTagged;
-}) {
+export function RecordLeg({ record }: { record: ManualRecord }) {
+  const { organization, records, tags, details, say } = useWork();
+  const organizationId = organization.id;
+  const reporter = details?.members.find(({ userId }) => userId === record.reported_by)?.user.name;
   const api = useApi();
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -281,7 +243,10 @@ export function RecordItem({
     setRemoving(false);
     setConfirming(false);
     if (sent.kind === "answered") {
+      say("Removed the record. The post itself stays where it is.");
       records.change((items) => items.filter(({ id }) => id !== record.id));
+      // The last use of a tag can go with it.
+      tags.refresh();
     } else {
       setProblem(problemOf(sent));
       records.refresh();
@@ -289,18 +254,15 @@ export function RecordItem({
   }
 
   return (
-    <ScheduleRow
-      at={record.published_at}
-      body={record.body}
+    <Leg
       network={record.network}
-      account={`${record.account} on ${record.network}`}
+      account={record.account}
       status="Reported by hand"
       tone="reported"
     >
-      <ContentTags {...{ organizationId, known, onTagged }} item={record} />
       <p className="muted">
-        {reporter ?? "Someone not listed under Members"} reported this post. Postwhere did not
-        publish it, and has not checked it.
+        {reporter ?? (details ? "Someone not listed under Members" : "Somebody")} reported this
+        post. Postwhere did not publish it, and has not checked it.
       </p>
       {/^https?:\/\//i.test(record.remote_url) && (
         <a href={record.remote_url} target="_blank" rel="noreferrer">
@@ -329,6 +291,6 @@ export function RecordItem({
           {problem}
         </p>
       )}
-    </ScheduleRow>
+    </Leg>
   );
 }

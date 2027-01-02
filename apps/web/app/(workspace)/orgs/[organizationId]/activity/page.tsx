@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -13,12 +13,12 @@ import {
   type ActivityEntry,
   type ActivityPage,
   type Names,
-} from "../../../activity";
-import { answer } from "../../../api";
-import { useApi } from "../../../api-client";
-import { useAuth } from "../../../auth-client";
-import { accountOf, type ChannelList } from "../../../channels";
-import type { Organization } from "../../../members";
+} from "../../../../activity";
+import { answer } from "../../../../api";
+import { useApi } from "../../../../api-client";
+import { useAuth } from "../../../../auth-client";
+import { accountOf, type ChannelList } from "../../../../channels";
+import type { Organization } from "../../../../members";
 import {
   describeState,
   formatTime,
@@ -26,40 +26,25 @@ import {
   problemOf,
   type Publication,
   type Reminder,
-} from "../../../publishing";
-import { SignIn } from "../../../sign-in";
-import { ErrorText, Shell, useAnsweredSession } from "../../../ui";
-import { useApprovalTime } from "../../../use-approval-time";
+} from "../../../../publishing";
+import { ErrorText } from "../../../../ui";
+import { useApprovalTime } from "../../../../use-approval-time";
+import { useWork } from "../../../../work";
 
 export default function ActivityPageRoute() {
-  const { organizationId } = useParams<{ organizationId: string }>();
   const publicationId = useSearchParams().get("publication");
-  const { session, answered } = useAnsweredSession();
-  if (!answered) {
-    return (
-      <Shell>
-        <p className="muted">Loading…</p>
-      </Shell>
-    );
-  }
+  const { organization } = useWork();
   return (
-    <Shell>
-      {session.data ? (
-        <ActivityLog
-          key={`${session.data.user.id} ${organizationId} ${publicationId}`}
-          organizationId={organizationId}
-          publicationId={publicationId}
-        />
-      ) : (
-        <SignIn />
-      )}
-    </Shell>
+    <ActivityLog
+      key={publicationId}
+      organizationId={organization.id}
+      publicationId={publicationId}
+    />
   );
 }
 
 /** What the log's ids stand for, which Auth and the channel list know. */
 interface Labels {
-  organization: string;
   names: Names;
   accounts: Map<string, string>;
 }
@@ -110,7 +95,7 @@ function ActivityLog({
       if (name) names.set(id, keyName(name, start));
     }
     const accounts = new Map(list.channels.map((channel) => [channel.id, accountOf(channel)]));
-    return { organization: organization.name, names, accounts };
+    return { names, accounts };
   }, [api, client, organizationId]);
 
   const fail = useCallback((sent: Unanswered) => {
@@ -160,25 +145,23 @@ function ActivityLog({
   const reminders = new Map(page?.reminders.map((item) => [item.id, item]));
   const subject = publicationId ? publications.get(publicationId) : undefined;
   return (
-    <section className="card">
-      <div className="heading">
+    <section className="page">
+      <div className="page-heading">
         <h1>{publicationId ? "History of a publication" : "Activity"}</h1>
         <button className="ghost" onClick={load} disabled={loading}>
           Refresh
         </button>
       </div>
-      <p>
-        <Link href={`/orgs/${organizationId}`}>{labels?.organization ?? "The organization"}</Link>
-        {publicationId && (
-          <>
-            {" · "}
-            <Link href={`/orgs/${organizationId}/activity`}>All activity</Link>
-          </>
-        )}
-      </p>
+      {publicationId && (
+        <p className="row tight">
+          <Link href={`/orgs/${organizationId}/schedule?item=${publicationId}`}>
+            Back to the post
+          </Link>
+          <Link href={`/orgs/${organizationId}/activity`}>All activity</Link>
+        </p>
+      )}
       <p className="muted">
-        What people and API keys did, latest first. Whether a post went out is on its card in the
-        list of publications.
+        What people and API keys did, latest first. Whether a post went out is in Schedule.
       </p>
       <ErrorText error={problem} />
       <ErrorText
