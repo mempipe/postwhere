@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 
 import { answer, type ApiRequest } from "./api";
 import { useApi } from "./api-client";
-import { accountOf, PROVIDER, type Channel } from "./channels";
+import { AccessEnds, accountOf, PROVIDER, type Channel } from "./channels";
 import { ErrorLine, FixForm, TimeField, TimingFields } from "./forms";
 import { follow } from "./here";
 import { Leg } from "./leg";
@@ -17,6 +17,7 @@ import {
   formatTime,
   localTime,
   newIdempotencyKey,
+  plannedAt,
   postAddress,
   problemOf,
   retryRequest,
@@ -121,6 +122,7 @@ export function PublicationLeg({
       : null;
   const form = {
     publication,
+    channel,
     stopped,
     acting,
     send,
@@ -137,6 +139,11 @@ export function PublicationLeg({
     >
       {view.detail && <p className="muted">{view.detail}</p>}
       {blocked && <p className="error">{blocked}</p>}
+      {open !== "change" &&
+        open !== "retry" &&
+        (publication.state === "scheduled" || view.approvable) && (
+          <AccessEnds channel={channel} at={publication.planned_at} />
+        )}
       {(publication.state === "failed" || publication.state === "outcome_unknown") && (
         <Reason organizationId={organizationId} publication={publication} />
       )}
@@ -200,6 +207,7 @@ const FIX_LABEL: Record<Fix, string> = {
 
 interface FixFormProps {
   publication: Publication;
+  channel: Channel | undefined;
   /** The publication changed since the form was opened. */
   stopped: boolean;
   acting: boolean;
@@ -208,8 +216,18 @@ interface FixFormProps {
   close: () => void;
 }
 
-function ChangeForm({ publication, stopped, acting, send, setProblem, close }: FixFormProps) {
+function ChangeForm({
+  publication,
+  channel,
+  stopped,
+  acting,
+  send,
+  setProblem,
+  close,
+}: FixFormProps) {
   const [touched, setTouched] = useState<{ body?: string; local?: string }>({});
+  const chosen = touched.local ? plannedAt(touched.local, new Date()) : null;
+  const planned = chosen && "plannedAt" in chosen ? chosen.plannedAt : publication.planned_at;
 
   async function save() {
     const read = editRequest(touched, new Date());
@@ -244,13 +262,23 @@ function ChangeForm({ publication, stopped, acting, send, setProblem, close }: F
         now={touched.local === undefined || stopped ? undefined : new Date()}
         onChange={(local) => setTouched({ ...touched, local })}
       />
+      <AccessEnds channel={channel} at={planned} />
     </FixForm>
   );
 }
 
-function RetryForm({ publication, stopped, acting, send, setProblem, close }: FixFormProps) {
+function RetryForm({
+  publication,
+  channel,
+  stopped,
+  acting,
+  send,
+  setProblem,
+  close,
+}: FixFormProps) {
   const [body, setBody] = useState(publication.body);
   const [timing, setTiming] = useState<Timing>({ when: "now", local: "" });
+  const chosen = timing.when === "later" ? plannedAt(timing.local, new Date(), timing.exact) : null;
 
   async function sendAgain() {
     const now = new Date();
@@ -293,6 +321,10 @@ function RetryForm({ publication, stopped, acting, send, setProblem, close }: Fi
         />
       </label>
       <TimingFields timing={timing} now={stopped ? undefined : new Date()} onChange={setTiming} />
+      <AccessEnds
+        channel={channel}
+        at={chosen && "plannedAt" in chosen ? chosen.plannedAt : new Date()}
+      />
     </FixForm>
   );
 }

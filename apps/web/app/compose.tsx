@@ -4,7 +4,14 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEven
 import { answer, type Answer } from "./api";
 import { useApi } from "./api-client";
 import { displayProfiles } from "./artwork";
-import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
+import {
+  AccessEnds,
+  accountOf,
+  PROVIDER,
+  STATUS,
+  type Channel,
+  type ChannelList,
+} from "./channels";
 import { entryOf } from "./entries";
 import { ErrorLine, TimingFields } from "./forms";
 import { swapNow, useHere } from "./here";
@@ -18,11 +25,11 @@ import {
   openDraft,
   placeName,
   placesOf,
-  plannedAt,
   problemOf,
   publicationRequest,
   sendCreate,
   submitLabel,
+  timeOf,
   withPlace,
   type Draft,
   type Publication,
@@ -546,6 +553,16 @@ function Compose({
       </div>
       <footer>
         {!sent && unsent.source && <Repeats made={made} channels={targets} />}
+        <div className="ending">
+          {targets.map((channel) => {
+            const time = timeOf(draft, channel.id, now);
+            return (
+              (!time || "plannedAt" in time) && (
+                <AccessEnds key={channel.id} channel={channel} at={time?.plannedAt ?? now} />
+              )
+            );
+          })}
+        </div>
         {stuck && (
           <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
         )}
@@ -778,8 +795,7 @@ function OwnDraft({
 }) {
   const { [id]: body, ...otherBodies } = draft.bodies;
   const { [id]: timing, ...otherTimings } = draft.timings;
-  const { when, local, exact } = draft.timing;
-  const time = when === "later" ? plannedAt(local, now, exact) : null;
+  const time = timeOf(draft, id, now);
   return (
     <li>
       <div className="identity">

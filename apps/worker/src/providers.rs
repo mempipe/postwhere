@@ -1,4 +1,5 @@
 use postwhere_api::channels::Provider;
+use postwhere_api::linkedin::LinkedInAdapter;
 use postwhere_api::mastodon::MastodonAdapter;
 use postwhere_api::runs::{Adapter, Commit, CommitResult, Preparation};
 use postwhere_api::threads::ThreadsAdapter;
@@ -7,6 +8,7 @@ use postwhere_api::threads::ThreadsAdapter;
 pub struct Providers {
     pub mastodon: MastodonAdapter,
     pub threads: ThreadsAdapter,
+    pub linkedin: LinkedInAdapter,
 }
 
 impl Adapter for Providers {
@@ -14,6 +16,9 @@ impl Adapter for Providers {
         match commit.provider {
             Provider::Mastodon => self.mastodon.prepare(commit).await,
             Provider::Threads => self.threads.prepare(commit).await,
+            Provider::LinkedinProfile | Provider::LinkedinPage => {
+                self.linkedin.prepare(commit).await
+            }
         }
     }
 
@@ -21,6 +26,9 @@ impl Adapter for Providers {
         match commit.provider {
             Provider::Mastodon => self.mastodon.commit(commit).await,
             Provider::Threads => self.threads.commit(commit).await,
+            Provider::LinkedinProfile | Provider::LinkedinPage => {
+                self.linkedin.commit(commit).await
+            }
         }
     }
 }

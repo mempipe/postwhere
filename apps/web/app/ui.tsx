@@ -92,7 +92,7 @@ export function Dateline() {
 }
 
 export function Network({ name }: { name: string }) {
-  const network = name.toLowerCase();
+  const network = /^linkedin\b/i.test(name) ? "linkedin" : name.toLowerCase();
   return (
     <span aria-hidden="true" className="network" data-network={network}>
       {network === "mastodon" ? (

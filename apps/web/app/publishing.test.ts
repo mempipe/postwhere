@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  accessEnds,
   approvalTooLate,
   describeDraft,
   describeState,
@@ -40,6 +41,17 @@ import {
 // Node reads TZ again whenever it changes, so the zone tests see a fixed zone
 // whatever the machine's.
 process.env.TZ = "America/New_York";
+
+test("access that ends warns only about what comes after it", () => {
+  const ends = "2026-11-18T10:00:00Z";
+  const channel = { status: "active", access_expires_at: ends };
+  assert.equal(accessEnds(channel, "2026-11-18T09:59:00Z"), null);
+  assert.equal(accessEnds(channel, ends), ends);
+  assert.equal(accessEnds(channel, new Date("2026-11-19T00:00:00Z")), ends);
+  // Access that does not end, or that the provider already ended, says so itself.
+  assert.equal(accessEnds({ ...channel, access_expires_at: null }, "2099-01-01T00:00:00Z"), null);
+  assert.equal(accessEnds({ ...channel, status: "access_revoked" }, "2099-01-01T00:00:00Z"), null);
+});
 
 function publication(fields: Partial<Publication> = {}): Publication {
   return {

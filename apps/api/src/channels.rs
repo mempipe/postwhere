@@ -1,5 +1,6 @@
 use axum::Json;
 use axum::extract::{Path, State};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgExecutor;
 use utoipa::ToSchema;
@@ -15,6 +16,10 @@ use crate::profiles::{Profile, read_profiles};
 pub enum Provider {
     Mastodon,
     Threads,
+    /// A person's own LinkedIn profile.
+    LinkedinProfile,
+    /// A LinkedIn page, posted to as its company.
+    LinkedinPage,
 }
 
 /// Whether a channel can publish, and if not, why, per 00004 D2.
@@ -41,6 +46,9 @@ pub struct Channel {
     /// Null for a channel that was never connected.
     handle: Option<String>,
     status: ChannelStatus,
+    /// When Postwhere's access ends unless a person connects the account again.
+    /// Null when it does not end, or Postwhere renews it by itself.
+    access_expires_at: Option<DateTime<Utc>>,
 }
 
 pub(crate) async fn read_channel(
@@ -49,8 +57,11 @@ pub(crate) async fn read_channel(
     channel_id: &str,
 ) -> Result<Option<Channel>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, organization_id, provider, handle, status FROM pipewhere.channel
-         WHERE id = $1 AND organization_id = $2",
+        "SELECT c.id, c.organization_id, c.provider, c.handle, c.status,
+                l.token_expires_at AS access_expires_at
+         FROM pipewhere.channel c
+         LEFT JOIN pipewhere.linkedin_channel l ON l.channel_id = c.id
+         WHERE c.id = $1 AND c.organization_id = $2",
     )
     .bind(channel_id)
     .bind(organization_id)
@@ -66,6 +77,10 @@ pub struct Channels {
     /// Whether a Threads account can be connected by approving Postwhere at
     /// Threads. A pasted token works either way.
     threads_redirect: bool,
+    /// Whether a LinkedIn profile can be connected.
+    linkedin_profiles: bool,
+    /// Whether a LinkedIn page can be connected.
+    linkedin_pages: bool,
 }
 
 #[utoipa::path(
@@ -86,8 +101,11 @@ pub async fn list_channels(
     caller: OrgCaller,
 ) -> Result<Json<Channels>, ApiError> {
     let channels = sqlx::query_as(
-        "SELECT id, organization_id, provider, handle, status FROM pipewhere.channel
-         WHERE organization_id = $1 ORDER BY id",
+        "SELECT c.id, c.organization_id, c.provider, c.handle, c.status,
+                l.token_expires_at AS access_expires_at
+         FROM pipewhere.channel c
+         LEFT JOIN pipewhere.linkedin_channel l ON l.channel_id = c.id
+         WHERE c.organization_id = $1 ORDER BY c.id",
     )
     .bind(&caller.organization_id)
     .fetch_all(&state.db)
@@ -96,6 +114,8 @@ pub async fn list_channels(
         channels,
         profiles: read_profiles(&state.db, &caller.organization_id).await?,
         threads_redirect: state.threads.can_redirect(&state.web_url),
+        linkedin_profiles: state.linkedin.connects_profiles(),
+        linkedin_pages: state.linkedin.connects_pages(),
     }))
 }
 

@@ -111,6 +111,10 @@ services:
       WEB_URL: ${WEB_URL:-http://localhost:3000}
       THREADS_APP_ID: ${THREADS_APP_ID:-}
       THREADS_APP_SECRET: ${THREADS_APP_SECRET:-}
+      LINKEDIN_APP_ID: ${LINKEDIN_APP_ID:-}
+      LINKEDIN_APP_SECRET: ${LINKEDIN_APP_SECRET:-}
+      LINKEDIN_PAGES_APP_ID: ${LINKEDIN_PAGES_APP_ID:-}
+      LINKEDIN_PAGES_APP_SECRET: ${LINKEDIN_PAGES_APP_SECRET:-}
     volumes:
       - data:/data
       - postgres-secrets:/secrets:ro

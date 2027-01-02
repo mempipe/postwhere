@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use postwhere_api::credentials::Credentials;
+use postwhere_api::linkedin::{LinkedIn, LinkedInApp};
 use postwhere_api::mastodon::Mastodon;
 use postwhere_api::threads::{Threads, ThreadsApp};
 use postwhere_api::tokens::TokenVerifier;
@@ -49,7 +50,16 @@ async fn serve() -> Result<(), Error> {
     let credentials = Credentials::from_hex(&required("CREDENTIALS_KEY")?)?;
     let web_url = Url::parse(&required("WEB_URL")?)
         .map_err(|error| format!("WEB_URL is not a URL: {error}"))?;
-    let threads = Threads::meta(threads_app()?);
+    let threads = Threads::meta(
+        app("THREADS_APP_ID", "THREADS_APP_SECRET")?.map(|(id, secret)| ThreadsApp { id, secret }),
+    );
+    let linkedin_app = |id, secret| {
+        Ok::<_, Error>(app(id, secret)?.map(|(id, secret)| LinkedInApp { id, secret }))
+    };
+    let linkedin = LinkedIn::live(
+        linkedin_app("LINKEDIN_APP_ID", "LINKEDIN_APP_SECRET")?,
+        linkedin_app("LINKEDIN_PAGES_APP_ID", "LINKEDIN_PAGES_APP_SECRET")?,
+    );
     let port = std::env::var("PORT").unwrap_or_else(|_| "3002".into());
     let host = std::env::var("LISTEN_HOST").unwrap_or_else(|_| "0.0.0.0".into());
     let listener = TcpListener::bind((host.as_str(), port.parse::<u16>()?)).await?;
@@ -60,6 +70,7 @@ async fn serve() -> Result<(), Error> {
         credentials: Arc::new(credentials),
         mastodon: Arc::new(Mastodon::https()),
         threads: Arc::new(threads),
+        linkedin: Arc::new(linkedin),
         web_url,
     });
     axum::serve(listener, app)
@@ -88,21 +99,20 @@ async fn shutdown() {
     }
 }
 
-// The Meta app is optional, per 00008 D3: without one, connecting a Threads
-// account through the redirect answers `threads_not_configured`.
-fn threads_app() -> Result<Option<ThreadsApp>, Error> {
+// A provider's app is optional, per 00008 D3 and 00030 D2: without one,
+// connecting an account through it answers that it is not configured.
+fn app(id: &str, secret: &str) -> Result<Option<(String, String)>, Error> {
     let optional = |name| {
         std::env::var(name)
             .ok()
             .filter(|value: &String| !value.is_empty())
     };
-    match (optional("THREADS_APP_ID"), optional("THREADS_APP_SECRET")) {
-        (Some(id), Some(secret)) => Ok(Some(ThreadsApp { id, secret })),
+    match (optional(id), optional(secret)) {
+        (Some(id), Some(secret)) => Ok(Some((id, secret))),
         (None, None) => Ok(None),
-        _ => Err(
-            "Set both THREADS_APP_ID and THREADS_APP_SECRET, or neither. See apps/api/.env.schema."
-                .into(),
-        ),
+        _ => {
+            Err(format!("Set both {id} and {secret}, or neither. See apps/api/.env.schema.").into())
+        }
     }
 }
 

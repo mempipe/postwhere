@@ -11,7 +11,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 - [Organizations and team roles](pipelines/00012-team-members/spec.md) control access to connected accounts.
 - [Publishing profiles](pipelines/00016-publishing-profiles/spec.md) group an organization's channels, so the composer shows only one team's channels.
 - Web can [publish one piece of writing to several channels](pipelines/00023-several-channels/spec.md), each with its own text and time if it needs them.
-- Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. It can also [change a waiting publication, send a failed one again, and settle an unknown outcome](pipelines/00024-fix-publications/spec.md). Mastodon and Threads support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
+- Web can [publish text now or at a fixed time](pipelines/00011-web-publishing-one-account/intent.md), show outcomes and attempt details, and cancel waiting publications. It can also [change a waiting publication, send a failed one again, and settle an unknown outcome](pipelines/00024-fix-publications/spec.md). Mastodon, Threads, and [LinkedIn profiles and pages](pipelines/00030-linkedin/spec.md) support text. Worker [refreshes Threads tokens](pipelines/00008-threads-delivery/spec.md).
 - Web works in [one organization at a time](pipelines/00028-one-organization/spec.md). Today and Schedule show its work, with one entry for a post that went to several channels. A switcher shows when another organization needs the person.
 - Web [keeps unsent writing in the browser](pipelines/00029-write-and-follow/spec.md) through a reload, shows each channel's result after sending, and can use an earlier text again.
 - Agents can submit publications through the API or MCP. A person approves or rejects them.
@@ -31,7 +31,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 **Webhooks.** Postwhere will tell other tools when a post changes.
 
-**Platforms.** Cover YouTube, Instagram, Facebook Pages, Threads, Mastodon, X, TikTok and Reddit.
+**Platforms.** Cover LinkedIn profiles and pages, YouTube, Instagram, Facebook Pages, Threads, Mastodon, X, TikTok and Reddit.
 
 **Rules.** An uncertain publish is never repeated automatically ([00002 D4](pipelines/00002-publication-contract/spec.md)). PostgreSQL holds the truth for business records. Events describe changes and are not the source of state ([00001 D4](pipelines/00001-infrastructure/spec.md), [00010 D2](pipelines/00010-agent-access/spec.md)).
 
@@ -81,8 +81,10 @@ Linking to the same public announcement from two organizations leaves each draft
 
 ### Platform routes
 
-Researched on 2026-12-26. Links are official. Recheck before building.
+Researched on 2026-12-26, and LinkedIn on 2027-01-02. Links are official. Recheck before building.
 
+- **LinkedIn profile:** posts through [Share on LinkedIn](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin), which a developer adds to their own app. Access [lasts 60 days](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens), and only approved partners can renew it without the person, so others connect again.
+- **LinkedIn page:** needs [an approved application](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review), open only to registered legal organizations for commercial use.
 - **YouTube:** direct upload. Google says public uploads [need no audit](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits) within the default quota.
 - **Instagram:** [direct upload](https://developers.facebook.com/docs/instagram-platform/content-publishing) through Facebook Login for Business. Meta says [no app review](https://developers.facebook.com/docs/instagram-platform/app-review) is needed for accounts we manage.
 - **Facebook Page:** same Meta app. Test posts made in development mode are [visible only to people with a role on the app](https://developers.facebook.com/docs/development/build-and-test/app-modes). Test whether posts are public without app review.

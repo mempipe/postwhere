@@ -34,7 +34,7 @@ async fn a_member_lists_and_reads_the_organizations_channels() {
     let body = ok_json(instance.get(&channels, Some(&token)).await).await;
     assert_eq!(
         body,
-        json!({ "channels": [], "profiles": [], "threads_redirect": false })
+        json!({ "channels": [], "profiles": [], "threads_redirect": false, "linkedin_profiles": false, "linkedin_pages": false })
     );
 
     let mastodon = insert_channel(&instance.api_db, &organization_id, "mastodon").await;
@@ -43,9 +43,9 @@ async fn a_member_lists_and_reads_the_organizations_channels() {
     assert_eq!(
         body,
         json!({ "channels": [
-            { "id": mastodon, "organization_id": organization_id, "provider": "mastodon", "handle": null, "status": "disconnected" },
-            { "id": threads, "organization_id": organization_id, "provider": "threads", "handle": null, "status": "disconnected" },
-        ], "profiles": [], "threads_redirect": false })
+            { "id": mastodon, "organization_id": organization_id, "provider": "mastodon", "handle": null, "status": "disconnected", "access_expires_at": null },
+            { "id": threads, "organization_id": organization_id, "provider": "threads", "handle": null, "status": "disconnected", "access_expires_at": null },
+        ], "profiles": [], "threads_redirect": false, "linkedin_profiles": false, "linkedin_pages": false })
     );
 
     let body = ok_json(
@@ -56,7 +56,7 @@ async fn a_member_lists_and_reads_the_organizations_channels() {
     .await;
     assert_eq!(
         body,
-        json!({ "id": threads, "organization_id": organization_id, "provider": "threads", "handle": null, "status": "disconnected" })
+        json!({ "id": threads, "organization_id": organization_id, "provider": "threads", "handle": null, "status": "disconnected", "access_expires_at": null })
     );
     instance.close().await;
 }

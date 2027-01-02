@@ -107,6 +107,7 @@ async fn connecting_an_account_makes_an_active_channel_with_its_handle() {
             "provider": "mastodon",
             "handle": format!("@stan@{}", fake.host),
             "status": "active",
+            "access_expires_at": null,
         })
     );
     let list = ok_json(

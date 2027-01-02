@@ -14,5 +14,5 @@ const REFUSED: Record<string, string> = {
 
 /** Where Threads sends the browser after the operator approves Postwhere. */
 export default function ConnectThreads() {
-  return <FinishConnection provider="threads" where="Threads" refused={REFUSED} />;
+  return <FinishConnection connection="threads" where="Threads" refused={REFUSED} />;
 }
