@@ -2,28 +2,24 @@
 
 LinkedIn's guides and terms were read on 2027-01-02. The operator has connected their own profile from a copy at `localhost`, and published one post to it. Pages have not run against LinkedIn, which has yet to approve the app for them.
 
-## For the operator to decide
+## LinkedIn's rule on automated posting
 
 LinkedIn's [API Terms of Use](https://www.linkedin.com/legal/l/api-terms-of-use), section 3.1, item 26, forbid an app to "automate posting on the LinkedIn Services". The terms do not define it. No LinkedIn page that was read says whether a post that a person wrote and planned for a time counts.
 
 - **Profiles** fall under these terms.
 - **Pages** go through LinkedIn's review. There, the terms of that program come first where the two conflict. LinkedIn also holds an app to the use its application names, so the application has to say that Postwhere plans posts for a time.
 
-The risk is that LinkedIn limits the operator's app or account. Every post is written, and sent or planned, by a person or approved by one. Postwhere does not hide how it posts. D8 records what is built meanwhile.
+The risk is that LinkedIn limits the operator's app or account. Every post is written, and sent or planned, by a person or approved by one. Postwhere does not hide how it posts. The operator accepted this risk on 2027-01-02, and D8 records what follows from it.
 
 ## Decisions
 
 ### D1 — A profile and a page are separate kinds of channel
-
-Proposed: awaiting operator approval.
 
 The providers are `linkedin_profile` and `linkedin_page`. Web names them "LinkedIn (profile)" and "LinkedIn (page)", so every place that names a channel says whether a post goes out as the person or as the company. Where a list shows only icons, LinkedIn's has its name beside it.
 
 Both share one adapter. Only the author of the post differs: `urn:li:person:{id}` or `urn:li:organization:{id}`. The person's id is the `sub` that LinkedIn answers at sign-in. Its guides do not say that the two are equal, but it accepted the operator's post with it.
 
 ### D2 — Each kind has its own optional LinkedIn app
-
-Proposed: awaiting operator approval.
 
 LinkedIn gives page access only to an app that holds no other product, and only after a review. Profiles need other products and no review. So each has its own pair of settings, and profiles work while pages wait:
 
@@ -42,8 +38,6 @@ Yes. LinkedIn's guide asks for HTTPS, but it accepted an `http://localhost` addr
 
 ### D3 — A person approves at LinkedIn, and then chooses pages
 
-Proposed: awaiting operator approval.
-
 Connecting follows [Threads delivery D3](../00008-threads-delivery/spec.md): API makes an authorization, the person approves at LinkedIn, and Web hands the code back. An authorization works once, within an hour, in the organization and for the kind that started it.
 
 - **Profile.** `POST …/channels/linkedin-profile/authorizations`, then `POST …/channels/linkedin-profile`.
@@ -59,8 +53,6 @@ Pages that the organization already has start out chosen. The new access then co
 
 ### D4 — Connecting again keeps the channel, and Postwhere keeps little else
 
-Proposed: awaiting operator approval.
-
 A channel is one author in one organization. Connecting that author again replaces the access and the name, and makes the channel active. Its id, history and planned posts stay.
 
 This answers the open question "How long may Postwhere keep the name of a connected person, which it shows on their channel and posts?"
@@ -73,8 +65,6 @@ One gap remains. LinkedIn requires an app to delete a person's data when they as
 
 ### D5 — The text is sent so that it reads as it was written
 
-Proposed: awaiting operator approval.
-
 This answers the open question "Can access given without a review use LinkedIn's current [Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api), or only the older one it replaces?"
 
 Yes. The Posts API lists `w_member_social`, the permission that Share on LinkedIn gives without a review, for posting as a member. The guide for Share on LinkedIn still shows the older API. No page states the two together, but the operator's post went out this way, through an app that had no review.
@@ -86,8 +76,6 @@ A link stays in the text. LinkedIn does not build a preview for a link sent this
 Every request names LinkedIn's monthly version, 202611, in one constant. LinkedIn supports a version for at least a year.
 
 ### D6 — What each answer means
-
-Proposed: awaiting operator approval.
 
 One request posts, so there is nothing to prepare. It is sent once, per [publication contract D4](../00002-publication-contract/spec.md).
 
@@ -105,8 +93,6 @@ Postwhere still sends to a profile when its own record says that access has ende
 
 ### D7 — People learn two weeks before access ends
 
-Proposed: awaiting operator approval.
-
 This answers the open question "How long before access ends should Postwhere tell people, and where?"
 
 Fourteen days, which leaves time when the person who connected the account is away.
@@ -121,11 +107,9 @@ LinkedIn gives some approved apps a token that renews access. Postwhere does not
 
 ### D8 — LinkedIn posts can be planned like any other
 
-Proposed: awaiting operator approval.
-
 The intent asks for planned posts, so they are built, and nothing in Web warns about LinkedIn's terms. The README states the term, so an operator can read it before connecting.
 
-If the operator decides that planned posts are too great a risk, LinkedIn channels would accept only posts sent now. Planned ones would stay with the existing reminder to publish by hand.
+Rejected: accepting only posts sent now, and leaving planned ones to the reminder to publish by hand. Return to this if LinkedIn objects to planned posts.
 
 ### D9 — A page's access and its name end together, after eight weeks
 
@@ -140,8 +124,6 @@ The name can outlast its limit only if Worker does not run, or cannot reach the 
 Rejected: reading the name again while access lasts. It needs more requests to LinkedIn, and the name would still have to go once access ends.
 
 ### D10 — Nothing is sent to a page after the date its access ends
-
-Proposed: awaiting operator approval.
 
 Overturns: 00003 D4, for LinkedIn pages only: its rule that only a channel's status, read at the claim, says that it cannot publish.
 
