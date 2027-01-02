@@ -12,7 +12,7 @@
 | --- | --- |
 | Connecting, choosing pages, reconnecting, who may connect, and each app on its own | `cargo test -p postwhere-api --test linkedin_channels` |
 | Posting as the person and as the page, and every row of spec D6 | `cargo test -p postwhere-api --test linkedin_publishing` |
-| A page's name goes when its access ends | `cargo test -p postwhere-api --test linkedin_publishing` |
+| A page's name goes before its access ends, and nothing is sent after | `cargo test -p postwhere-api --test linkedin_publishing` |
 | Reserved characters and hashtags | `cargo test -p postwhere-api --lib linkedin` |
 | When the warnings about access start | `pnpm --filter @postwhere/web test` |
 | Everything else in API and Worker still works | `cargo test -p postwhere-api -p postwhere-worker`, and Clippy |

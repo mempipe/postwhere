@@ -258,7 +258,26 @@ async fn a_post_that_never_reached_linkedin_fails() {
 }
 
 #[tokio::test]
-async fn a_pages_name_goes_when_its_access_ends() {
+async fn a_page_gets_nothing_once_its_access_has_ended() {
+    let linked = Linked::start().await;
+    sqlx::query("UPDATE pipewhere.linkedin_channel SET token_expires_at = now()")
+        .execute(&linked.instance.api_db)
+        .await
+        .unwrap();
+
+    let (state, reason) = linked.publish(&linked.adapter(), &linked.page).await;
+    assert_eq!(state, Failed);
+    assert!(reason.contains("Connect the page again"), "{reason}");
+    assert!(linked.fake.posts().is_empty());
+
+    // LinkedIn decides when a profile's access ends.
+    let (state, _) = linked.publish(&linked.adapter(), &linked.profile).await;
+    assert_eq!(state, Published);
+    linked.instance.close().await;
+}
+
+#[tokio::test]
+async fn a_pages_name_goes_before_its_access_ends() {
     let linked = Linked::start().await;
     let db = &linked.instance.api_db;
     let working = link(
@@ -270,7 +289,7 @@ async fn a_pages_name_goes_when_its_access_ends() {
     )
     .await;
     sqlx::query(
-        "UPDATE pipewhere.linkedin_channel SET token_expires_at = now() + interval '59 minutes'
+        "UPDATE pipewhere.linkedin_channel SET token_expires_at = now() + interval '23 hours'
          WHERE channel_id <> $1",
     )
     .bind(&working)

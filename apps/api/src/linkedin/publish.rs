@@ -27,6 +27,7 @@ pub struct LinkedInAdapter {
 struct Access {
     author: String,
     access_token: Vec<u8>,
+    ended: bool,
 }
 
 #[derive(Deserialize)]
@@ -43,7 +44,8 @@ impl Adapter for LinkedInAdapter {
             return NoAdapter.commit(commit).await;
         }
         let access = sqlx::query_as::<_, Access>(
-            "SELECT author, access_token FROM pipewhere.linkedin_channel WHERE channel_id = $1",
+            "SELECT author, access_token, token_expires_at <= now() AS ended
+             FROM pipewhere.linkedin_channel WHERE channel_id = $1",
         )
         .bind(&commit.channel_id)
         .fetch_optional(&self.db)
@@ -61,6 +63,13 @@ impl Adapter for LinkedInAdapter {
                 ));
             }
         };
+        // A page's access ends before LinkedIn's token does, per 00030 D9, so
+        // LinkedIn would still accept a post that people were told will fail.
+        if access.ended && commit.provider == Provider::LinkedinPage {
+            return refused(
+                "Postwhere's access to this page has ended, so nothing was posted. Connect the page again, then retry.",
+            );
+        }
         let Ok(token) = self
             .credentials
             .open(&commit.channel_id, &access.access_token)
@@ -167,13 +176,14 @@ impl Adapter for LinkedInAdapter {
 
 impl LinkedInAdapter {
     /// Replaces the name of each page whose access is ending with its number,
-    /// per 00030 D9. It runs hourly, so the hour ahead keeps it in time.
+    /// per 00030 D9. It runs hourly, and starts a day ahead so that a run that
+    /// fails has others after it.
     pub async fn forget_page_names(&self) -> Result<(), sqlx::Error> {
         sqlx::query(
             "UPDATE pipewhere.channel c SET handle = replace(l.author, $1, 'Page ')
              FROM pipewhere.linkedin_channel l
              WHERE l.channel_id = c.id AND c.provider = 'linkedin_page'
-               AND l.token_expires_at < now() + interval '1 hour'
+               AND l.token_expires_at < now() + interval '1 day'
                AND c.handle <> replace(l.author, $1, 'Page ')",
         )
         .bind(PAGE_URN)

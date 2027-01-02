@@ -101,7 +101,7 @@ One request posts, so there is nothing to prepare. It is sent once, per [publica
 | 426 | Failed. The reason says to update Postwhere |
 | Other 4xx | Failed, with LinkedIn's message |
 
-Postwhere still sends when its own record says that access has ended. LinkedIn's answer decides, per [scheduling and recovery D4](../00003-scheduling-recovery/spec.md).
+Postwhere still sends to a profile when its own record says that access has ended. LinkedIn's answer decides, per [scheduling and recovery D4](../00003-scheduling-recovery/spec.md).
 
 ### D7 — People learn two weeks before access ends
 
@@ -131,10 +131,10 @@ If the operator decides that planned posts are too great a risk, LinkedIn channe
 
 [LinkedIn's storage rules](https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements) let an app keep a page's name for eight weeks after reading it. The page's id has no limit.
 
-LinkedIn's access lasts 60 days. Postwhere treats a page's access as ending after eight weeks, so the warnings in D7 ask for a renewal in time. Connecting the page again renews the access and the name together.
+LinkedIn's access lasts 60 days. Postwhere treats a page's access as ending after eight weeks, so the warnings in D7 ask for a renewal in time. A post due after that fails without being sent, although LinkedIn would take it for four more days. Otherwise a post that people were told would fail, and published by hand, could go out twice. Connecting the page again renews the access and the name together.
 
-If nobody does, Worker replaces the name with "Page" and the page's id, in the hour before the access ends. The channel, its posts and its history stay, and the name returns when somebody connects the page again. Reasons stored with a failed or unknown post do not name the page, because they are kept for longer.
+If nobody does, Worker replaces the name with "Page" and the page's id, in the day before the access ends. The channel, its posts and its history stay, and the name returns when somebody connects the page again. Reasons stored with a failed or unknown post do not name the page, because they are kept for longer.
 
-The name can outlast its limit only while Worker is not running.
+The name can outlast its limit only if Worker does not run, or cannot reach the database, for that whole day.
 
 Rejected: reading the name again while access lasts. It needs more requests to LinkedIn, and the name would still have to go once access ends.
