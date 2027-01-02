@@ -132,6 +132,11 @@ describe("forProfile", () => {
     assert.deepEqual(forProfile(ticked("Hello"), "prof_2", ["chn_3"]).draft.picked, []);
   });
 
+  test("drops a refusal, because what was refused has changed", () => {
+    const answer = afterAnswer(submitting(ticked("Hello"), request, "now"), refused, false);
+    assert.equal(forProfile(answer, "prof_2", []).refusal, null);
+  });
+
   test("offers its only channel again where nothing is written, and that is nothing to keep", () => {
     const moved = forProfile(ticked(""), "prof_2", ["chn_3"]);
     assert.equal(moved.draft.picked, null);

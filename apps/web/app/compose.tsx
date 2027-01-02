@@ -110,7 +110,7 @@ function Compose({
   const { unsent, update, kept, endedElsewhere } = useWriting();
   const { id: organizationId, name } = organization;
   const files = useContext(OrganizationArt);
-  const { draft, profileId, opened, sent } = unsent;
+  const { draft, profileId, opened, sent, stopped } = unsent;
   const profile = list.profiles.find(({ id }) => id === profileId);
   const text = useRef<HTMLTextAreaElement>(null);
   const unsaved = isUnsaved(unsent);
@@ -119,10 +119,9 @@ function Compose({
   const [sending, setSending] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = sent !== null || saving;
-  // API refused the open draft, because somebody saved, published or planned it since.
-  const [stopped, setStopped] = useState(false);
   // Not among the drafts, it was published or planned.
   const newest = drafts.loaded?.find(({ content_id }) => content_id === opened?.content_id);
+  const conflict = stopped && drafts.loaded !== null;
   const [clearing, setClearing] = useState(false);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -155,7 +154,6 @@ function Compose({
   /** Puts a saved draft, an earlier text or nothing in the form. */
   function start(next: Unsent) {
     update(() => next);
-    setStopped(false);
     setClearing(false);
     setWaiting(null);
     setProblem(null);
@@ -203,7 +201,7 @@ function Compose({
   async function checkDraft(code: string) {
     const loaded = await drafts.refresh();
     if (!loaded || !opened || code !== "state_conflict") return;
-    setStopped(true);
+    update((unsent) => ({ ...unsent, stopped: true }));
     reloadAll();
   }
 
@@ -228,7 +226,7 @@ function Compose({
     if (sent.kind === "answered") {
       // API settles two tags that differ only in case. What was typed since stays.
       const saved = { ...draft, tags: { names: sent.value.tags, typed: "" } };
-      update((unsent) => ({
+      const now = update((unsent) => ({
         ...unsent,
         opened: sent.value,
         refusal: null,
@@ -246,17 +244,19 @@ function Compose({
           ({ id, network, account }) =>
             network || account || id in draft.bodies || id in draft.timings,
         );
-      setDone(
-        `Draft saved${left ? ", without the places under “By hand”, because it is not ticked" : ""}. Nothing goes out until you publish it.`,
-      );
+      if (now.key === unsent.key) {
+        setDone(
+          `Draft saved${left ? ", without the places under “By hand”, because it is not ticked" : ""}. Nothing goes out until you publish it.`,
+        );
+      }
       drafts.refresh();
       reveal([sent.value]);
     } else {
-      setProblem(
+      const refusal =
         sent.kind === "unconfirmed" && !opened
           ? `Postwhere did not confirm that the draft was saved. Look for it under Drafts before you save or publish this text again. (${sent.reason})`
-          : problemOf(sent),
-      );
+          : problemOf(sent);
+      update((unsent) => ({ ...unsent, refusal }));
       await checkDraft(sent.kind === "refused" ? sent.code : "");
     }
     setSaving(false);
@@ -277,7 +277,6 @@ function Compose({
     const showing = document.querySelector(`.composer[open] [data-writing="${pending.key}"]`);
     update((unsent) => afterAnswer(unsent, answered, repeated));
     if (answered.kind === "created") {
-      setStopped(false);
       if (opened) drafts.refresh();
       for (const publication of answered.publications) showPublication(publication);
       // A repeated request can answer reminders that are listed already, or have ended.
@@ -392,7 +391,12 @@ function Compose({
                 className="ghost"
                 onClick={() =>
                   // Its key may have made a post, so what is sent next needs its own.
-                  update((unsent) => ({ ...unsent, sent: null, key: startWriting().key }))
+                  update((unsent) => ({
+                    ...unsent,
+                    sent: null,
+                    refusal: null,
+                    key: startWriting().key,
+                  }))
                 }
               >
                 Change it instead
@@ -403,7 +407,7 @@ function Compose({
             </p>
           </div>
         )}
-        {stopped && (
+        {conflict && (
           <div className="notice" role="alert">
             <p>
               {newest
@@ -425,7 +429,6 @@ function Compose({
                     draft,
                     source,
                   }));
-                  setStopped(false);
                   setProblem(null);
                 }}
               >
@@ -546,7 +549,7 @@ function Compose({
         {stuck && (
           <ErrorLine problem="A ticked channel cannot be used now. Untick it to go on without it." />
         )}
-        <ErrorLine problem={stopped ? null : (problem ?? unsent.refusal)} />
+        <ErrorLine problem={conflict ? null : (problem ?? unsent.refusal)} />
         {done && (
           <p className="muted" role="status">
             {unsaved ? "Draft saved, without what you have typed since." : done}
@@ -599,7 +602,9 @@ function Compose({
   );
 }
 
-/** Everything made from an earlier text, as API has it now. Null until it answers. */
+const CHECK_MS = 5000;
+
+/** Everything made from an earlier text, as API has it now. Null while it may still answer. */
 function useMadeFrom(contentId: string | null, writing: boolean) {
   const api = useApi();
   const { id } = useWork().organization;
@@ -608,11 +613,17 @@ function useMadeFrom(contentId: string | null, writing: boolean) {
     if (!contentId || !writing) return;
     let current = true;
     setMade(null);
+    // Sending waits for this, so a slow answer counts as none until it comes.
+    const late = setTimeout(
+      () => setMade((made) => made ?? { kind: "unconfirmed", reason: "No answer in time." }),
+      CHECK_MS,
+    );
     answer(() => loadPublications(api, id, { content_id: contentId })).then((made) => {
       if (current) setMade(made);
     });
     return () => {
       current = false;
+      clearTimeout(late);
     };
   }, [api, id, contentId, writing]);
   return made;

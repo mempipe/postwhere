@@ -845,7 +845,7 @@ const REFUSED: Record<string, string> = {
   invalid_body:
     "Postwhere refused the text or the time. Write some text, and choose a time no later than the year 9999.",
   channel_not_found:
-    "A chosen channel is no longer in this organization, so nothing was created. Reload the page.",
+    "A chosen channel is no longer in this organization, so nothing was created. If you still see it, reload the page.",
   idempotency_key_reused:
     "This writing was already sent, perhaps from another window. Check Schedule before you send it again.",
   state_conflict: "It changed before that could be done. The list shows it as it is now.",

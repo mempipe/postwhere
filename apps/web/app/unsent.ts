@@ -38,8 +38,10 @@ export interface Unsent {
   source: string | null;
   /** What was sent, and when, until API says whether it took effect. */
   sent: { request: PublicationRequest; at: string } | null;
-  /** Why API refused it last, until it is changed or sent again. */
+  /** Why it was not saved or sent last, until it is changed or sent again. */
   refusal: string | null;
+  /** API refused the open draft, because somebody saved, published or planned it since. */
+  stopped: boolean;
 }
 
 export function startWriting(draft: Draft = BLANK, profileId = ""): Unsent {
@@ -53,6 +55,7 @@ export function startWriting(draft: Draft = BLANK, profileId = ""): Unsent {
     source: null,
     sent: null,
     refusal: null,
+    stopped: false,
   };
 }
 
@@ -79,7 +82,8 @@ export function forProfile(unsent: Unsent, profileId: string, inside: string[]):
   const { body, picked } = unsent.draft;
   const left = picked?.filter((id) => inside.includes(id)) ?? null;
   const draft = { ...unsent.draft, picked: left?.length || body ? left : null };
-  return { ...unsent, profileId, draft, base: needsKeeping(unsent) ? unsent.base : draft };
+  const base = needsKeeping(unsent) ? unsent.base : draft;
+  return { ...unsent, profileId, draft, base, refusal: null };
 }
 
 /** The writing as it is kept while API has not answered. A repeat keeps the first request. */
