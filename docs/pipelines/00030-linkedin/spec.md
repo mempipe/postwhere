@@ -143,7 +143,11 @@ Rejected: reading the name again while access lasts. It needs more requests to L
 
 Proposed: awaiting operator approval.
 
-Overturns: 00004 D2, its rule that only a channel's status records whether it can publish, for LinkedIn pages.
+Both for LinkedIn pages alone:
+
+Overturns: 00003 D4, its rule that only a channel's status, read at the claim, says that it cannot publish.
+
+Overturns: 00004 D2, its rule that whether a channel can publish is recorded only in its status.
 
 LinkedIn would take a post for four days after D9 ends a page's access. A post that people were told would fail, and published by hand, could then go out twice. So a post due after the date fails without being sent, and its reason says to connect the page again.
 
