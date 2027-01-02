@@ -31,7 +31,7 @@ Postwhere is an open lifecycle and automation pipeline for social posts. People 
 
 **Webhooks.** Postwhere will tell other tools when a post changes.
 
-**Platforms.** Cover YouTube, Instagram, Facebook Pages, Threads, Mastodon, X, TikTok and Reddit.
+**Platforms.** Cover LinkedIn profiles and pages, YouTube, Instagram, Facebook Pages, Threads, Mastodon, X, TikTok and Reddit.
 
 **Rules.** An uncertain publish is never repeated automatically ([00002 D4](pipelines/00002-publication-contract/spec.md)). PostgreSQL holds the truth for business records. Events describe changes and are not the source of state ([00001 D4](pipelines/00001-infrastructure/spec.md), [00010 D2](pipelines/00010-agent-access/spec.md)).
 
@@ -81,8 +81,10 @@ Linking to the same public announcement from two organizations leaves each draft
 
 ### Platform routes
 
-Researched on 2026-12-26. Links are official. Recheck before building.
+Researched on 2026-12-26, and LinkedIn on 2027-01-02. Links are official. Recheck before building.
 
+- **LinkedIn profile:** posts through [Share on LinkedIn](https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin), which a developer adds to their own app. Access [lasts 60 days](https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens), and only approved partners can renew it without the person, so others connect again.
+- **LinkedIn page:** needs [an approved application](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review), open only to registered legal organizations for commercial use.
 - **YouTube:** direct upload. Google says public uploads [need no audit](https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits) within the default quota.
 - **Instagram:** [direct upload](https://developers.facebook.com/docs/instagram-platform/content-publishing) through Facebook Login for Business. Meta says [no app review](https://developers.facebook.com/docs/instagram-platform/app-review) is needed for accounts we manage.
 - **Facebook Page:** same Meta app. Test posts made in development mode are [visible only to people with a role on the app](https://developers.facebook.com/docs/development/build-and-test/app-modes). Test whether posts are public without app review.
