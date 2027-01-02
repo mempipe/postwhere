@@ -97,6 +97,14 @@ export function draftChannels<T extends { id: string; status: string }>(
   return { usable, shown, targets };
 }
 
+/** When a working channel's access ends, if that is by `at`, per 00030 D7. */
+export function accessEnds(
+  { status, access_expires_at: ends }: { status: string; access_expires_at: string | null },
+  at: string | Date,
+): string | null {
+  return status === "active" && ends && Date.parse(ends) <= new Date(at).getTime() ? ends : null;
+}
+
 /** The channels a profile groups, or every channel when none is chosen. */
 export function channelsIn<T extends { id: string }>(
   channels: T[],

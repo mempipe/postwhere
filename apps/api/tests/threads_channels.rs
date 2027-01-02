@@ -111,6 +111,7 @@ async fn connecting_an_account_makes_an_active_channel_with_its_long_lived_token
             "provider": "threads",
             "handle": "@stan",
             "status": "active",
+            "access_expires_at": null,
         })
     );
 
@@ -268,6 +269,7 @@ async fn a_pasted_token_connects_an_account_without_a_meta_app() {
             "provider": "threads",
             "handle": "@stan",
             "status": "active",
+            "access_expires_at": null,
         })
     );
     let (stored, lasts) = stored_token(&instance, &channel_id).await;

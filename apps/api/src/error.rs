@@ -30,6 +30,7 @@ pub enum ErrorCode {
     AuthorizationRefused,
     InstanceUnavailable,
     ThreadsNotConfigured,
+    LinkedinNotConfigured,
     TokenNotUsable,
     AuthUnavailable,
     Internal,
@@ -66,6 +67,8 @@ pub enum ApiError {
     InstanceUnavailable(String),
     /// API holds no Meta app for the Threads redirect, per 00008 D3.
     ThreadsNotConfigured,
+    /// API holds no LinkedIn app for this kind of account, per 00030 D2.
+    LinkedinNotConfigured,
     /// A pasted token cannot publish, or not for long, per 00008 D8.
     TokenNotUsable,
     AuthUnavailable(String),
@@ -118,6 +121,10 @@ impl IntoResponse for ApiError {
             Self::ThreadsNotConfigured => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 ErrorCode::ThreadsNotConfigured,
+            ),
+            Self::LinkedinNotConfigured => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                ErrorCode::LinkedinNotConfigured,
             ),
             Self::TokenNotUsable => (StatusCode::UNPROCESSABLE_ENTITY, ErrorCode::TokenNotUsable),
             Self::AuthUnavailable(reason) => {

@@ -1,16 +1,23 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { ApiError, useApi } from "./api-client";
+import { accessEnds, formatTime } from "./publishing";
+import { daysBefore } from "./schedules";
 import { ErrorText, useAction } from "./ui";
 
 export interface Channel {
   id: string;
-  provider: "mastodon" | "threads";
+  provider: "mastodon" | "threads" | "linkedin_profile" | "linkedin_page";
   handle: string | null;
   status: "active" | "disconnected" | "access_revoked";
+  /** When a person has to have connected it again. Null when Postwhere renews its access. */
+  access_expires_at: string | null;
 }
+
+/** What an operator connects, as its paths in API and Web name it. */
+export type Connection = "mastodon" | "threads" | "linkedin-profile" | "linkedin-page";
 
 /** A named group of channels, per 00016 D2. A channel can be in several. */
 export interface Profile {
@@ -24,16 +31,51 @@ export interface ChannelList {
   profiles: Profile[];
   /** Whether Threads can send the browser back, so Connect Threads works. */
   threads_redirect: boolean;
+  /** Whether API has the LinkedIn app that connects each. */
+  linkedin_profiles: boolean;
+  linkedin_pages: boolean;
 }
 
 export const PROVIDER: Record<Channel["provider"], string> = {
   mastodon: "Mastodon",
   threads: "Threads",
+  linkedin_profile: "LinkedIn (profile)",
+  linkedin_page: "LinkedIn (page)",
 };
 
 /** The account a channel posts to, as a reason names it. */
 export function accountOf(channel: Channel) {
   return `${channel.handle ?? "the account"} on ${PROVIDER[channel.provider]}`;
+}
+
+/** Access that ends within two weeks of `now`, per 00030 D7. */
+export function accessEndsSoon(channel: Channel, now: Date) {
+  return accessEnds(channel, daysBefore(now, -14));
+}
+
+/** Warns that access to the account ends before a post to it goes out. */
+export function AccessEnds({ channel, at }: { channel: Channel | undefined; at: string | Date }) {
+  const ends = channel && accessEnds(channel, at);
+  return ends ? (
+    <p className="error">
+      Postwhere’s access to {accountOf(channel)} {Date.parse(ends) <= Date.now() ? "ended" : "ends"}{" "}
+      {formatTime(ends)}, before this goes out. It fails unless an owner or admin connects the
+      account again first.
+    </p>
+  ) : null;
+}
+
+function Standing({ channel }: { channel: Channel }) {
+  const now = new Date();
+  const ends = channel.access_expires_at;
+  const soon = accessEndsSoon(channel, now);
+  let says = STATUS[channel.status];
+  if (channel.status === "active" && ends) {
+    says = accessEnds(channel, now)
+      ? `Access ended ${formatTime(ends)}. Connect the account again.`
+      : `Can publish until ${formatTime(ends)}.${soon ? " Connect the account again before then." : ""}`;
+  }
+  return <span className={channel.status === "active" && !soon ? "muted" : "error"}>{says}</span>;
 }
 
 export const STATUS: Record<Channel["status"], string> = {
@@ -52,8 +94,8 @@ const TOKEN_REFUSED: Record<string, string> = {
 };
 
 /** Where the organization is kept while the browser is at the provider. */
-export function pendingConnection(provider: Channel["provider"], authorizationId: string) {
-  return `postwhere:${provider}:${authorizationId}`;
+export function pendingConnection(connection: Connection, authorizationId: string) {
+  return `postwhere:${connection}:${authorizationId}`;
 }
 
 export function Channels({
@@ -94,13 +136,13 @@ export function Channels({
     });
   }
 
-  function connectThreads() {
+  function redirect(connection: Connection) {
     run(async () => {
       const authorization = await api<{ id: string; authorize_url: string }>(
-        `/v1/orgs/${organizationId}/channels/threads/authorizations`,
+        `/v1/orgs/${organizationId}/channels/${connection}/authorizations`,
         { method: "POST" },
       );
-      sessionStorage.setItem(pendingConnection("threads", authorization.id), organizationId);
+      sessionStorage.setItem(pendingConnection(connection, authorization.id), organizationId);
       window.location.assign(authorization.authorize_url);
     });
   }
@@ -131,11 +173,9 @@ export function Channels({
             <li key={channel.id}>
               <span>
                 {channel.handle ?? "Never connected"}{" "}
-                <span className="muted">{channel.provider}</span>
+                <span className="muted">{PROVIDER[channel.provider]}</span>
               </span>
-              <span className={channel.status === "active" ? "muted" : "error"}>
-                {STATUS[channel.status]}
-              </span>
+              <Standing channel={channel} />
             </li>
           ))}
         </ul>
@@ -158,13 +198,44 @@ export function Channels({
               Connect Mastodon
             </button>
           </form>
+          {list?.linkedin_profiles && (
+            <Redirect
+              label="Connect LinkedIn profile"
+              pending={pending}
+              onClick={() => redirect("linkedin-profile")}
+            >
+              Your own LinkedIn profile, posting as you
+            </Redirect>
+          )}
+          {list?.linkedin_pages && (
+            <Redirect
+              label="Connect LinkedIn pages"
+              pending={pending}
+              onClick={() => redirect("linkedin-page")}
+            >
+              LinkedIn pages you manage, posting as the company
+            </Redirect>
+          )}
+          {list && !(list.linkedin_profiles && list.linkedin_pages) && (
+            <p className="muted">
+              {list.linkedin_profiles
+                ? "Connecting LinkedIn pages needs a second LinkedIn app."
+                : list.linkedin_pages
+                  ? "Connecting a LinkedIn profile needs a second LinkedIn app."
+                  : "Connecting LinkedIn needs your own LinkedIn app."}{" "}
+              <a
+                href="https://github.com/mempipe/postwhere#connect-a-linkedin-account"
+                target="_blank"
+                rel="noreferrer"
+              >
+                How to set one up
+              </a>
+            </p>
+          )}
           {list?.threads_redirect && (
-            <div className="row">
-              <span className="muted grow">Threads, through Meta</span>
-              <button type="button" onClick={connectThreads} disabled={pending}>
-                Connect Threads
-              </button>
-            </div>
+            <Redirect label="Connect Threads" pending={pending} onClick={() => redirect("threads")}>
+              Threads, through Meta
+            </Redirect>
           )}
           <form onSubmit={connectThreadsWithToken} className="row">
             <label className="grow">
@@ -200,5 +271,26 @@ export function Channels({
       )}
       <ErrorText error={error} />
     </section>
+  );
+}
+
+function Redirect({
+  label,
+  pending,
+  onClick,
+  children,
+}: {
+  label: string;
+  pending: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="row">
+      <span className="muted grow">{children}</span>
+      <button type="button" onClick={onClick} disabled={pending}>
+        {label}
+      </button>
+    </div>
   );
 }

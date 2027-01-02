@@ -4,6 +4,7 @@
 
 #![allow(dead_code)]
 
+pub mod linkedin;
 pub mod mastodon;
 pub mod threads;
 
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use postwhere_api::credentials::Credentials;
+use postwhere_api::linkedin::LinkedIn;
 use postwhere_api::mastodon::Mastodon;
 use postwhere_api::threads::Threads;
 use postwhere_api::tokens::TokenVerifier;
@@ -82,14 +84,21 @@ pub struct Instance {
 }
 
 impl Instance {
-    /// An instance with no Meta app, whose Threads never answers.
+    /// An instance with no Meta or LinkedIn app, whose providers never answer.
     pub async fn start() -> Self {
         install_tls();
-        let nowhere = Url::parse("http://127.0.0.1:9/").unwrap();
-        Self::start_with_threads(Threads::local(&nowhere, None)).await
+        Self::start_with_threads(Threads::local(&nowhere(), None)).await
     }
 
     pub async fn start_with_threads(threads: Threads) -> Self {
+        Self::start_with(threads, LinkedIn::local(&nowhere(), None, None)).await
+    }
+
+    pub async fn start_with_linkedin(linkedin: LinkedIn) -> Self {
+        Self::start_with(Threads::local(&nowhere(), None), linkedin).await
+    }
+
+    async fn start_with(threads: Threads, linkedin: LinkedIn) -> Self {
         let database = format!(
             "postwhere_api_test_{}_{}",
             std::process::id(),
@@ -163,6 +172,7 @@ impl Instance {
             credentials: Arc::new(Credentials::from_hex(CREDENTIALS_KEY).unwrap()),
             mastodon: Arc::new(Mastodon::http()),
             threads: Arc::new(threads),
+            linkedin: Arc::new(linkedin),
             web_url: Url::parse(WEB_URL).unwrap(),
         });
         tokio::spawn(async move { axum::serve(listener, app).await });
@@ -393,6 +403,10 @@ const { token } = await createAuth(pool, env).api.signJWT({ body: { payload } })
 process.stdout.write(token);
 await pool.end();
 "#;
+
+fn nowhere() -> Url {
+    Url::parse("http://127.0.0.1:9/").unwrap()
+}
 
 /// reqwest needs a TLS provider to build any client, as API's `main` installs.
 pub fn install_tls() {

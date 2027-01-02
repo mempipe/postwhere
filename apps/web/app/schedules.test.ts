@@ -59,7 +59,13 @@ function schedule(publications: Publication[] = [], reminders: Reminder[] = []):
   return {
     publications,
     reminders,
-    list: { channels: [], profiles: [], threads_redirect: false },
+    list: {
+      channels: [],
+      profiles: [],
+      threads_redirect: false,
+      linkedin_profiles: false,
+      linkedin_pages: false,
+    },
     from,
   };
 }

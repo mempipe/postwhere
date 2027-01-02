@@ -16,6 +16,7 @@ use utoipa_axum::routes;
 use crate::access::{Actor, OrgCaller};
 use crate::credentials::Credentials;
 use crate::error::{ApiError, ErrorBody};
+use crate::linkedin::LinkedIn;
 use crate::mastodon::Mastodon;
 use crate::threads::Threads;
 use crate::tokens::TokenVerifier;
@@ -28,6 +29,7 @@ pub mod credentials;
 pub mod drafts;
 pub mod error;
 pub mod ids;
+pub mod linkedin;
 pub mod manual_records;
 pub mod mastodon;
 pub mod profiles;
@@ -47,6 +49,7 @@ pub struct AppState {
     pub credentials: Arc<Credentials>,
     pub mastodon: Arc<Mastodon>,
     pub threads: Arc<Threads>,
+    pub linkedin: Arc<LinkedIn>,
     /// Where a browser reaches Web.
     pub web_url: Url,
 }
@@ -95,6 +98,11 @@ fn api() -> OpenApiRouter<AppState> {
         .routes(routes!(threads::authorize))
         .routes(routes!(threads::connect))
         .routes(routes!(threads::connect_with_token))
+        .routes(routes!(linkedin::authorize_profile))
+        .routes(routes!(linkedin::connect_profile))
+        .routes(routes!(linkedin::authorize_page))
+        .routes(routes!(linkedin::list_pages))
+        .routes(routes!(linkedin::connect_pages))
         .routes(routes!(profiles::create_profile))
         .routes(routes!(profiles::update_profile, profiles::delete_profile))
         .routes(routes!(contents::create_content))
@@ -217,6 +225,11 @@ mod tests {
                 "/v1/orgs/{organization_id}",
                 "/v1/orgs/{organization_id}/activity",
                 "/v1/orgs/{organization_id}/channels",
+                "/v1/orgs/{organization_id}/channels/linkedin-page",
+                "/v1/orgs/{organization_id}/channels/linkedin-page/authorizations",
+                "/v1/orgs/{organization_id}/channels/linkedin-page/pages",
+                "/v1/orgs/{organization_id}/channels/linkedin-profile",
+                "/v1/orgs/{organization_id}/channels/linkedin-profile/authorizations",
                 "/v1/orgs/{organization_id}/channels/mastodon",
                 "/v1/orgs/{organization_id}/channels/mastodon/authorizations",
                 "/v1/orgs/{organization_id}/channels/threads",
@@ -306,6 +319,7 @@ mod tests {
                 "authorization_refused",
                 "instance_unavailable",
                 "threads_not_configured",
+                "linkedin_not_configured",
                 "token_not_usable",
                 "auth_unavailable",
                 "internal",

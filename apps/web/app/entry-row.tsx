@@ -68,7 +68,10 @@ export function EntryRow({ entry }: { entry: Entry }) {
           return (
             <li key={item.id}>
               {network && <Network name={network} />}
-              <span className="unseen">{network}</span>
+              {/* Both kinds of LinkedIn channel have one icon. */}
+              <span className={network?.startsWith("LinkedIn (") ? "muted" : "unseen"}>
+                {network}
+              </span>
               {(shared || isRecord(item)) && <span className="muted">{account}</span>}
               <span className={`standing ${tone}`}>{label}</span>
               {link && (

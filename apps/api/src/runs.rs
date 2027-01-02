@@ -75,6 +75,7 @@ impl Adapter for NoAdapter {
         let provider = match commit.provider {
             Provider::Mastodon => "Mastodon",
             Provider::Threads => "Threads",
+            Provider::LinkedinProfile | Provider::LinkedinPage => "LinkedIn",
         };
         CommitResult::Refused {
             reason: format!("Postwhere cannot publish to {provider} yet."),

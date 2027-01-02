@@ -13,5 +13,5 @@ const REFUSED: Record<string, string> = {
 
 /** Where a Mastodon instance sends the browser after the operator approves Postwhere. */
 export default function ConnectMastodon() {
-  return <FinishConnection provider="mastodon" where="the instance" refused={REFUSED} />;
+  return <FinishConnection connection="mastodon" where="the instance" refused={REFUSED} />;
 }

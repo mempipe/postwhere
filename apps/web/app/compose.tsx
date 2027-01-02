@@ -4,7 +4,14 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEven
 import { answer, type Answer } from "./api";
 import { useApi } from "./api-client";
 import { displayProfiles } from "./artwork";
-import { accountOf, PROVIDER, STATUS, type Channel, type ChannelList } from "./channels";
+import {
+  AccessEnds,
+  accountOf,
+  PROVIDER,
+  STATUS,
+  type Channel,
+  type ChannelList,
+} from "./channels";
 import { entryOf } from "./entries";
 import { ErrorLine, TimingFields } from "./forms";
 import { swapNow, useHere } from "./here";
@@ -778,7 +785,7 @@ function OwnDraft({
 }) {
   const { [id]: body, ...otherBodies } = draft.bodies;
   const { [id]: timing, ...otherTimings } = draft.timings;
-  const { when, local, exact } = draft.timing;
+  const { when, local, exact } = timing ?? draft.timing;
   const time = when === "later" ? plannedAt(local, now, exact) : null;
   return (
     <li>
@@ -806,6 +813,9 @@ function OwnDraft({
           byHand={byHand}
           onChange={(timing) => onChange({ timings: { ...otherTimings, [id]: timing } })}
         />
+      )}
+      {(!time || "plannedAt" in time) && (
+        <AccessEnds channel={channel} at={time ? time.plannedAt : now} />
       )}
       <div className="preview-foot">
         <span className="muted grow">

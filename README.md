@@ -28,7 +28,7 @@ docker compose -f infra/standalone/compose.yaml up -d --build
 Then open <http://localhost:3000>, create an account, and create an organization. If another server listens on port 3000 on `::1`, such as a Node dev server, Compose does not report it, and `localhost` may open that server instead. Stop it first.
 
 - **Its address.** Caddy, inside the container, serves Web, Auth, and API at one address, as [One domain behind a reverse proxy](#one-domain-behind-a-reverse-proxy) describes. To host it, point your HTTPS proxy or tunnel at port 3000, and set `WEB_URL` to the public address, such as `https://postwhere.example.com`. There is no `AUTH_URL` or `API_URL` to set. An agent's MCP server takes this one address for both `POSTWHERE_AUTH_URL` and `POSTWHERE_API_URL`. Everyone shares one sign-in limit of 3 attempts in 10 seconds, even behind your proxy ([#67](https://github.com/mempipe/postwhere/issues/67)).
-- **Settings.** Put `WEB_URL`, and `THREADS_APP_ID` and `THREADS_APP_SECRET` if you connect Threads [with the redirect](#with-the-redirect), in `infra/standalone/.env`, then run the command above again.
+- **Settings.** Put `WEB_URL`, and the settings for [Threads with the redirect](#with-the-redirect) or [LinkedIn](#connect-a-linkedin-account) if you use them, in `infra/standalone/.env`, then run the command above again.
 - **Secrets.** Each is generated on the first start and kept in a Docker volume. Three volumes keep the database and channel access usable:
   - `postgres`, the database;
   - `postgres-secrets`, which holds the password that database was created with. Without it the app cannot sign in to a restored `postgres` volume;
@@ -97,8 +97,8 @@ Each member has one of three roles:
 Worker runs each publication when its time comes:
 
 - Every 5 seconds it looks in PostgreSQL for `scheduled` publications whose planned time has passed, and sends up to 100 of them to Restate, oldest first. A failed tick is logged, and the next one tries again.
-- It posts to a connected Mastodon or Threads account.
-- If the instance or Threads no longer accepts Postwhere's access, the publication fails and the channel shows its access as revoked. Connect the account again, then retry.
+- It posts to a connected Mastodon or Threads account, LinkedIn profile or LinkedIn page.
+- If the provider no longer accepts Postwhere's access, the publication fails and the channel shows its access as revoked. Connect the account again, then retry.
 
 `GET /v1/orgs/{organization_id}/scheduler` shows `last_completed_at` (null until the first successful tick) and `stalled`. A tick counts only when its query and every send succeed, including when no work is due. No completion for 60 seconds means stalled. This is the installation's scheduler status, available to any member or key of the named organization. It does not prove that Restate can execute accepted work; use the overdue publication list as well. Web's publications card warns while the scheduler is stalled.
 
@@ -181,7 +181,7 @@ postwhere.example.com {
 
 - Auth's rate limits tell clients apart by the `x-forwarded-for` header the proxy sets. Behind a chain of proxies, or a proxy that passes on a client's own header, clients can share one limit or avoid it ([#67](https://github.com/mempipe/postwhere/issues/67)).
 - An agent's MCP server takes the same addresses: `POSTWHERE_AUTH_URL` is `AUTH_URL`, and `POSTWHERE_API_URL` is `API_URL`.
-- Changing `WEB_URL` changes the Threads callback, so add the new one to your Meta app, as [With the redirect](#with-the-redirect) describes. Postwhere registers the new Mastodon callback by itself on the next connection.
+- Changing `WEB_URL` changes the Threads and LinkedIn callbacks, so add the new ones to your Meta app, as [With the redirect](#with-the-redirect) describes, and to [your LinkedIn apps](#connect-a-linkedin-account). Postwhere registers the new Mastodon callback by itself on the next connection.
 
 ## Connect a Threads account
 
@@ -219,6 +219,41 @@ A private profile is the exception. Meta ends its permission after 90 days whate
 Connect it again through the same Meta app. Meta may give the account another id in another app, and Postwhere would then add a second channel for it.
 
 Threads allows each account 250 posts in 24 hours, counted across every app and organization that posts for it. A publication past that fails, and its reason names the cap.
+
+## Connect a LinkedIn account
+
+Postwhere posts as you on your own profile, or as a company on its page. LinkedIn treats the two differently, and each needs a LinkedIn app of your own. Set up either one alone, or both. Both are made at <https://www.linkedin.com/developers/apps>.
+
+Before you start, read LinkedIn's [API Terms of Use](https://www.linkedin.com/legal/l/api-terms-of-use). They forbid an app to "automate posting", without saying whether that covers a post you wrote and planned for a time. Decide whether you accept that risk for your account.
+
+### Your own profile
+
+This needs no review by LinkedIn.
+
+1. Create an app. LinkedIn asks for a company page to attach it to.
+2. Under Products, add "Share on LinkedIn" and "Sign In with LinkedIn using OpenID Connect".
+3. Under Auth, add `<WEB_URL>/connect/linkedin-profile` as a redirect URL, with your `WEB_URL`.
+4. Set `LINKEDIN_APP_ID` and `LINKEDIN_APP_SECRET` to the app's client id and secret, then start Postwhere again. They go in:
+   - `infra/standalone/.env` for standalone;
+   - `apps/api/.env.local` for development.
+5. In the organization's settings, choose Connect LinkedIn profile and approve Postwhere at LinkedIn.
+
+### A page
+
+LinkedIn [reviews each app](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review) that posts to pages. It accepts only registered legal organizations, for commercial use. It does not say how long that takes, and an app it refuses cannot apply again.
+
+1. Create a second app. LinkedIn gives page access only to an app that has no other product.
+2. Have a super admin of the company's page verify the app.
+3. Under Products, request "Community Management API", and describe your use, including that posts are planned for a time.
+4. Once it is approved, add `<WEB_URL>/connect/linkedin-page` as a redirect URL under Auth.
+5. Set `LINKEDIN_PAGES_APP_ID` and `LINKEDIN_PAGES_APP_SECRET` in the same file, then start Postwhere again.
+6. In the organization's settings, choose Connect LinkedIn pages, approve Postwhere at LinkedIn, and choose the pages. You must be a super admin or content admin of each.
+
+### Once it is connected
+
+Access lasts 60 days, and only a person can renew it. Settings shows the day it ends. Postwhere warns on Today and Schedule from two weeks before, and on any post planned for after that day. Connect the account again to renew it. The channel, its history and its planned posts stay.
+
+If you lose your role on a page, posts to it fail and say so. Somebody else who manages the page can connect it again.
 
 ## Connect an agent
 

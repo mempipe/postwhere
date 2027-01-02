@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use postwhere_api::credentials::Credentials;
+use postwhere_api::linkedin::{LinkedIn, LinkedInAdapter};
 use postwhere_api::mastodon::{Mastodon, MastodonAdapter};
 use postwhere_api::runs::PUBLISH_LIMIT;
 use postwhere_api::threads::{Threads, ThreadsAdapter};
@@ -62,8 +63,14 @@ async fn serve() -> Result<(), Error> {
         },
         threads: ThreadsAdapter {
             db: db.clone(),
-            credentials,
+            credentials: credentials.clone(),
             threads: Threads::meta(None),
+            limit: PUBLISH_LIMIT,
+        },
+        linkedin: LinkedInAdapter {
+            db: db.clone(),
+            credentials,
+            linkedin: LinkedIn::live(None, None),
             limit: PUBLISH_LIMIT,
         },
     });
