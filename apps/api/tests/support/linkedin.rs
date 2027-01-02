@@ -42,8 +42,12 @@ struct Fake {
     issued: usize,
     tokens: Vec<String>,
     name: String,
-    /// Each page's id, name, and the person's role on it.
+    /// Each page's id, name, and the person's role on it. LinkedIn finds no page
+    /// without a name.
     pages: Vec<(&'static str, &'static str, &'static str)>,
+    /// Pages whose names were asked for.
+    named: Vec<String>,
+    limited: bool,
     posts: Vec<Value>,
     answer: Answer,
 }
@@ -143,6 +147,16 @@ impl FakeLinkedIn {
 
     pub fn set_pages(&self, pages: &[(&'static str, &'static str, &'static str)]) {
         self.state.lock().unwrap().pages = pages.to_vec();
+    }
+
+    /// The pages whose names were asked for since the last call.
+    pub fn named(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.lock().unwrap().named)
+    }
+
+    /// Refuses the person's pages, as LinkedIn does past its daily limit.
+    pub fn limit(&self) {
+        self.state.lock().unwrap().limited = true;
     }
 
     pub fn posts(&self) -> Vec<Value> {
@@ -267,6 +281,12 @@ async fn roles(
     if let Err(refused) = allowed(&fake, &headers) {
         return *refused;
     }
+    if fake.limited {
+        return error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Resource level throttle DAY limit for calls to this resource is reached.",
+        );
+    }
     let elements: Vec<_> = fake
         .pages
         .iter()
@@ -288,11 +308,13 @@ async fn organization(
     headers: HeaderMap,
 ) -> Response {
     versioned(&headers);
-    let fake = state.lock().unwrap();
+    let mut fake = state.lock().unwrap();
     if let Err(refused) = allowed(&fake, &headers) {
         return *refused;
     }
+    fake.named.push(id.clone());
     match fake.pages.iter().find(|page| page.0 == id) {
+        Some((_, "", _)) => error(StatusCode::NOT_FOUND, "Could not find entity"),
         Some((_, name, "ADMINISTRATOR")) => {
             Json(json!({ "id": id.parse::<u64>().unwrap(), "localizedName": name })).into_response()
         }

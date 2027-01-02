@@ -83,7 +83,7 @@ async fn serve() -> Result<(), Error> {
     tokio::select! {
         () = HttpServer::new(endpoint).serve_with_cancel(listener, shutdown()) => {}
         () = poller.run() => {}
-        () = refresher::run(&providers.threads) => {}
+        () = refresher::run(&providers.threads, &providers.linkedin) => {}
     }
     Ok(())
 }

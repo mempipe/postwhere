@@ -224,7 +224,9 @@ async fn an_answer_that_does_not_settle_the_post_leaves_the_outcome_unknown() {
         let (state, reason) = linked.publish(&adapter, &linked.page).await;
         assert_eq!(state, OutcomeUnknown);
         assert!(reason.contains(says), "{reason}");
-        assert!(reason.contains("check Acme"), "{reason}");
+        assert!(reason.contains("check LinkedIn"), "{reason}");
+        // 00030 D9: a page's name is not kept with its attempts.
+        assert!(!reason.contains("Acme"), "{reason}");
     }
 
     linked.fake.post_then_hold();
@@ -252,5 +254,44 @@ async fn a_post_that_never_reached_linkedin_fails() {
     assert_eq!(state, Failed);
     assert!(reason.contains("CREDENTIALS_KEY"), "{reason}");
     assert_eq!(linked.status(&linked.profile).await, "active");
+    linked.instance.close().await;
+}
+
+#[tokio::test]
+async fn a_pages_name_goes_when_its_access_ends() {
+    let linked = Linked::start().await;
+    let db = &linked.instance.api_db;
+    let working = link(
+        db,
+        &linked.organization_id,
+        &linked.fake,
+        "urn:li:organization:1002",
+        "Beta",
+    )
+    .await;
+    sqlx::query(
+        "UPDATE pipewhere.linkedin_channel SET token_expires_at = now() + interval '59 minutes'
+         WHERE channel_id <> $1",
+    )
+    .bind(&working)
+    .execute(db)
+    .await
+    .unwrap();
+
+    linked.adapter().forget_page_names().await.unwrap();
+
+    for (channel_id, name) in [
+        (&linked.page, "Page 1001"),
+        (&working, "Beta"),
+        (&linked.profile, "Stan Example"),
+    ] {
+        let handle: String =
+            sqlx::query_scalar("SELECT handle FROM pipewhere.channel WHERE id = $1")
+                .bind(channel_id)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        assert_eq!(handle, name);
+    }
     linked.instance.close().await;
 }

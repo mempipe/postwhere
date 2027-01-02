@@ -1,5 +1,5 @@
 //! Connecting and reconnecting LinkedIn profiles and pages, per 00030 D1 to
-//! D4, against a fake LinkedIn. The tests act as the person's browser: they
+//! D4 and D9, against a fake LinkedIn. The tests act as the person's browser: they
 //! send the authorization to LinkedIn, approve it there, and hand back the code
 //! as Web's redirect page does.
 
@@ -105,14 +105,17 @@ async fn revoke(instance: &Instance, channel_id: &str) {
         .unwrap();
 }
 
-fn lasts_sixty_days(channel: &Value) {
+/// A page's access ends within the eight weeks its name may be kept.
+const PAGE_LASTS: i64 = 56 * 24 * 60 * 60;
+
+fn lasts(channel: &Value, seconds: i64) {
     let ends: DateTime<Utc> = channel["access_expires_at"]
         .as_str()
         .unwrap()
         .parse()
         .unwrap();
     let lasts = (ends - Utc::now()).num_seconds();
-    assert!((lasts - LASTS).abs() < 60, "{lasts}");
+    assert!((lasts - seconds).abs() < 60, "{lasts}");
 }
 
 const NOT_FOUND: &str = "authorization_not_found";
@@ -145,7 +148,7 @@ async fn connecting_a_profile_makes_a_channel_that_says_when_access_ends() {
     assert_eq!(channel["provider"], "linkedin_profile");
     assert_eq!(channel["handle"], "Stan Example");
     assert_eq!(channel["status"], "active");
-    lasts_sixty_days(&channel);
+    lasts(&channel, LASTS);
     assert_eq!(
         stored(&instance, channel["id"].as_str().unwrap()).await,
         (PERSON.to_owned(), "token-1".to_owned())
@@ -211,14 +214,16 @@ async fn a_person_connects_the_pages_they_choose_from_those_they_may_post_to() {
             .unwrap();
     assert!(!String::from_utf8_lossy(&sealed).contains("token-1"));
 
+    fake.named();
     let response = choose(&instance, &org, &authorization_id, &["1001"]).await;
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(fake.named(), ["1001"]);
     let connected = ok_json(response).await;
     let channel = &connected["channels"][0];
     assert_eq!(connected["channels"].as_array().unwrap().len(), 1);
     assert_eq!(channel["provider"], "linkedin_page");
     assert_eq!(channel["handle"], "Acme");
-    lasts_sixty_days(channel);
+    lasts(channel, PAGE_LASTS);
     let channel_id = channel["id"].as_str().unwrap();
     assert_eq!(
         stored(&instance, channel_id).await,
@@ -269,6 +274,31 @@ async fn a_page_the_person_may_not_post_to_connects_nothing() {
 
     fake.set_pages(&[]);
     assert_eq!(list_pages(&instance, &org, &fake).await.1, json!([]));
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_page_linkedin_does_not_name_leaves_the_others_to_choose() {
+    let (instance, fake, org) = start().await;
+    fake.set_pages(&[
+        ("1001", "Acme", "ADMINISTRATOR"),
+        ("1004", "", "ADMINISTRATOR"),
+    ]);
+    let (_, pages) = list_pages(&instance, &org, &fake).await;
+    assert_eq!(pages[0]["name"], "Acme");
+    assert_eq!(pages[1]["name"], "Page 1004");
+    instance.close().await;
+}
+
+#[tokio::test]
+async fn a_daily_limit_is_not_a_refused_approval() {
+    let (instance, fake, org) = start().await;
+    let handed = approved(&instance, &org, &fake, "linkedin-page").await;
+    fake.limit();
+    assert_eq!(
+        refusal(send(&instance, &org, "linkedin-page/pages", handed).await).await,
+        (StatusCode::BAD_GATEWAY, "instance_unavailable".to_owned())
+    );
     instance.close().await;
 }
 

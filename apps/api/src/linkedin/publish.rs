@@ -8,8 +8,9 @@ use reqwest::{StatusCode, Url};
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::PgPool;
+use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 
-use super::{LinkedIn, readable_text, versioned};
+use super::{LinkedIn, PAGE_URN, readable_text, versioned};
 use crate::channels::Provider;
 use crate::credentials::Credentials;
 use crate::runs::{Adapter, Commit, CommitResult, NoAdapter, described, shortened};
@@ -25,7 +26,6 @@ pub struct LinkedInAdapter {
 #[derive(sqlx::FromRow)]
 struct Access {
     author: String,
-    handle: String,
     access_token: Vec<u8>,
 }
 
@@ -43,10 +43,7 @@ impl Adapter for LinkedInAdapter {
             return NoAdapter.commit(commit).await;
         }
         let access = sqlx::query_as::<_, Access>(
-            "SELECT l.author, COALESCE(c.handle, 'the account') AS handle, l.access_token
-             FROM pipewhere.linkedin_channel l
-             JOIN pipewhere.channel c ON c.id = l.channel_id
-             WHERE l.channel_id = $1",
+            "SELECT author, access_token FROM pipewhere.linkedin_channel WHERE channel_id = $1",
         )
         .bind(&commit.channel_id)
         .fetch_optional(&self.db)
@@ -77,9 +74,9 @@ impl Adapter for LinkedInAdapter {
             );
         };
 
-        let handle = &access.handle;
-        let check =
-            format!("A post may exist, so check {handle} before resolving this publication.");
+        // No reason names the page: attempts outlast the time its name may be
+        // kept, per 00030 D9.
+        let check = "A post may exist, so check LinkedIn before resolving this publication.";
         let response = versioned(
             self.linkedin
                 .http
@@ -147,9 +144,9 @@ impl Adapter for LinkedInAdapter {
         }
         if status == StatusCode::UNAUTHORIZED {
             self.revoke(&commit.channel_id, &access.access_token).await;
-            return refused(format!(
-                "LinkedIn no longer accepts Postwhere's access to {handle}, so nothing was posted. Connect the account again, then retry."
-            ));
+            return refused(
+                "LinkedIn no longer accepts Postwhere's access to this account, so nothing was posted. Connect the account again, then retry.",
+            );
         }
         let message = response
             .json::<Error>()
@@ -158,7 +155,7 @@ impl Adapter for LinkedInAdapter {
             .unwrap_or_default();
         refused(match status {
             StatusCode::FORBIDDEN if commit.provider == Provider::LinkedinPage => format!(
-                "LinkedIn does not let the person who connected {handle} post to it, so nothing was posted. Check their role on the page, or have someone who manages it connect it again.{message}"
+                "LinkedIn does not let the person who connected this page post to it, so nothing was posted. Check their role on the page, or have someone who manages it connect it again.{message}"
             ),
             StatusCode::UPGRADE_REQUIRED => format!(
                 "LinkedIn has retired the version of its API that this copy of Postwhere uses, so nothing was posted. Update Postwhere, then retry.{message}"
@@ -169,6 +166,22 @@ impl Adapter for LinkedInAdapter {
 }
 
 impl LinkedInAdapter {
+    /// Replaces the name of each page whose access is ending with its number,
+    /// per 00030 D9. It runs hourly, so the hour ahead keeps it in time.
+    pub async fn forget_page_names(&self) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "UPDATE pipewhere.channel c SET handle = replace(l.author, $1, 'Page ')
+             FROM pipewhere.linkedin_channel l
+             WHERE l.channel_id = c.id AND c.provider = 'linkedin_page'
+               AND l.token_expires_at < now() + interval '1 hour'
+               AND c.handle <> replace(l.author, $1, 'Page ')",
+        )
+        .bind(PAGE_URN)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
     /// Shows that the channel cannot publish, per 00004 D9, unless it no longer
     /// holds `sealed`, the token LinkedIn refused. The lock comes first, in a
     /// statement of its own, so the check reads a token stored while it waited.
@@ -215,7 +228,7 @@ fn little(text: &str) -> String {
         if next == '#' && (before.is_whitespace() || before == '(') {
             let word: String = rest
                 .clone()
-                .take_while(|&c| c.is_alphanumeric() || c == '_')
+                .take_while(|&c| c.is_alphanumeric() || c == '_' || is_mark(c))
                 .collect();
             if let Some(last) = word
                 .chars()
@@ -234,6 +247,11 @@ fn little(text: &str) -> String {
         before = next;
     }
     little
+}
+
+/// An accent or vowel sign that belongs to the letter before it, as in Hindi.
+fn is_mark(c: char) -> bool {
+    c.general_category_group() == GeneralCategoryGroup::Mark
 }
 
 fn escape(little: &mut String, c: char) {
@@ -273,6 +291,14 @@ mod tests {
         assert_eq!(
             little("#Rust and (#open_source), #日本"),
             r"{hashtag|\#|Rust} and \({hashtag|\#|open\_source}\), {hashtag|\#|日本}"
+        );
+    }
+
+    #[test]
+    fn a_hashtag_keeps_its_combining_marks() {
+        assert_eq!(
+            little("#हिन्दी दिवस #cafe\u{301}"),
+            "{hashtag|\\#|हिन्दी} दिवस {hashtag|\\#|cafe\u{301}}"
         );
     }
 

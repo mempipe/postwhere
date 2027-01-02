@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use postwhere_api::credentials::Credentials;
+use postwhere_api::linkedin::{LinkedIn, LinkedInAdapter};
 use postwhere_api::runs::PUBLISH_LIMIT;
 use postwhere_api::threads::ThreadsAdapter;
 use postwhere_worker::refresher;
@@ -24,14 +25,21 @@ async fn worker_refreshes_a_due_token_as_soon_as_it_starts() {
         .execute(&instance.api_db)
         .await
         .unwrap();
-    let adapter = ThreadsAdapter {
+    let credentials = Arc::new(Credentials::from_hex(CREDENTIALS_KEY).unwrap());
+    let threads = ThreadsAdapter {
         db: instance.api_db.clone(),
-        credentials: Arc::new(Credentials::from_hex(CREDENTIALS_KEY).unwrap()),
+        credentials: credentials.clone(),
         threads: fake.client(),
         limit: PUBLISH_LIMIT,
     };
+    let linkedin = LinkedInAdapter {
+        db: instance.api_db.clone(),
+        credentials,
+        linkedin: LinkedIn::live(None, None),
+        limit: PUBLISH_LIMIT,
+    };
 
-    let worker = tokio::spawn(async move { refresher::run(&adapter).await });
+    let worker = tokio::spawn(async move { refresher::run(&threads, &linkedin).await });
 
     let refreshed = async {
         loop {

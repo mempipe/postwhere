@@ -34,6 +34,10 @@ const PAGE_SCOPES: &str = "rw_organization_admin w_organization_social";
 /// both ways.
 const POSTING_ROLES: [&str; 3] = ["ADMINISTRATOR", "CONTENT_ADMINISTRATOR", "CONTENT_ADMIN"];
 
+/// LinkedIn lets a page's name be kept for eight weeks, so its access ends with
+/// it and both are renewed together, per 00030 D9.
+const PAGE_SECONDS: f64 = 8.0 * 7.0 * 24.0 * 60.0 * 60.0;
+
 /// A LinkedIn app that operators approve when they connect an account.
 pub struct LinkedInApp {
     pub id: String,
@@ -142,8 +146,8 @@ impl LinkedIn {
         })
     }
 
-    /// The pages the token's owner may post to, by name.
-    async fn manageable_pages(&self, token: &str) -> Result<Vec<ManageablePage>, ApiError> {
+    /// The ids of the pages the token's owner may post to.
+    async fn postable_pages(&self, token: &str) -> Result<BTreeSet<String>, ApiError> {
         let request = versioned(self.http.get(self.api("rest/organizationAcls")))
             .query(&[
                 ("q", "roleAssignee"),
@@ -152,7 +156,7 @@ impl LinkedIn {
             ])
             .bearer_auth(token);
         let held: Elements<Role> = read("reading the person's pages", request).await?;
-        let ids: BTreeSet<String> = held
+        Ok(held
             .elements
             .into_iter()
             .filter(|held| POSTING_ROLES.contains(&held.role.as_str()))
@@ -161,7 +165,15 @@ impl LinkedIn {
                 (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
                     .then(|| id.to_owned())
             })
-            .collect();
+            .collect())
+    }
+
+    /// The pages by name, or by number when LinkedIn does not tell it.
+    async fn named(
+        &self,
+        token: &str,
+        ids: BTreeSet<String>,
+    ) -> Result<Vec<ManageablePage>, ApiError> {
         let mut pages = Vec::with_capacity(ids.len());
         for id in ids {
             let name = self.page_name(token, &id).await?;
@@ -181,7 +193,10 @@ impl LinkedIn {
         let request = versioned(self.http.get(url)).bearer_auth(token);
         let doing = "reading a page's name";
         let response = send(doing, request).await?;
-        if response.status() == StatusCode::FORBIDDEN {
+        if matches!(
+            response.status(),
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+        ) {
             return Ok(None);
         }
         let page: Organization = decode(doing, response).await?;
@@ -216,7 +231,8 @@ async fn decode<T: serde::de::DeserializeOwned>(
     response: Response,
 ) -> Result<T, ApiError> {
     let status = response.status();
-    if status.is_client_error() {
+    // Past LinkedIn's daily limit the approval still stands.
+    if status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS {
         return Err(ApiError::AuthorizationRefused);
     }
     if !status.is_success() {
@@ -424,7 +440,7 @@ pub struct LinkedInConnection {
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "`invalid_body`: the request is not valid. `authorization_not_found`: no authorization in the organization has this id, or it was used or is over an hour old. `authorization_refused`: LinkedIn refused the code or the access it gave"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
-        (status = 502, body = ErrorBody, description = "`instance_unavailable`: LinkedIn could not be reached, or did not answer as it does"),
+        (status = 502, body = ErrorBody, description = "`instance_unavailable`: LinkedIn could not be reached, did not answer as it does, or allows no more requests today"),
         (status = 503, body = ErrorBody, description = "`linkedin_not_configured`: API has no LinkedIn app for profiles. Otherwise Auth's signing keys could not be fetched"),
     )
 )]
@@ -517,7 +533,7 @@ pub struct LinkedInPages {
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "`invalid_body`: the request is not valid. `authorization_not_found`: no authorization in the organization has this id, or it was used or is over an hour old. `authorization_refused`: LinkedIn refused the code or the access it gave"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
-        (status = 502, body = ErrorBody, description = "`instance_unavailable`: LinkedIn could not be reached, or did not answer as it does"),
+        (status = 502, body = ErrorBody, description = "`instance_unavailable`: LinkedIn could not be reached, did not answer as it does, or allows no more requests today"),
         (status = 503, body = ErrorBody, description = "`linkedin_not_configured`: API has no LinkedIn app for pages. Otherwise Auth's signing keys could not be fetched"),
     )
 )]
@@ -543,7 +559,8 @@ pub async fn list_pages(
     }
     let redirect_uri = redirect_uri(&state.web_url, Provider::LinkedinPage);
     let token = state.linkedin.exchange(app, &redirect_uri, code).await?;
-    let pages = state.linkedin.manageable_pages(&token.access_token).await?;
+    let ids = state.linkedin.postable_pages(&token.access_token).await?;
+    let pages = state.linkedin.named(&token.access_token, ids).await?;
 
     sqlx::query(
         "UPDATE pipewhere.linkedin_authorization
@@ -556,7 +573,7 @@ pub async fn list_pages(
             .credentials
             .seal(&input.authorization_id, &token.access_token),
     )
-    .bind(f64::from(token.expires_in.get()))
+    .bind(f64::from(token.expires_in.get()).min(PAGE_SECONDS))
     .execute(&state.db)
     .await?;
     let linked: HashMap<String, String> = sqlx::query_as(
@@ -613,7 +630,7 @@ pub struct LinkedInChannels {
         (status = 415, body = ErrorBody, description = "The request body is not sent as application/json"),
         (status = 422, body = ErrorBody, description = "`invalid_body`: no page is named, or the operator may not post to one of them. `authorization_not_found`: no authorization in the organization with this id has listed pages, or it was used or is over an hour old. `authorization_refused`: LinkedIn no longer accepts the access"),
         (status = 500, body = ErrorBody, description = "A database query failed"),
-        (status = 502, body = ErrorBody, description = "`instance_unavailable`: LinkedIn could not be reached, or did not answer as it does"),
+        (status = 502, body = ErrorBody, description = "`instance_unavailable`: LinkedIn could not be reached, did not answer as it does, or allows no more requests today"),
         (status = 503, body = ErrorBody, description = "Auth's signing keys could not be fetched"),
     )
 )]
@@ -648,15 +665,12 @@ pub async fn connect_pages(
     };
 
     // The request names the pages, so LinkedIn says again which may be posted to.
-    let pages = state.linkedin.manageable_pages(&token).await?;
-    let chosen: BTreeSet<&str> = input.page_ids.iter().map(String::as_str).collect();
-    let pages: Vec<_> = pages
-        .into_iter()
-        .filter(|page| chosen.contains(page.id.as_str()))
-        .collect();
-    if pages.is_empty() || pages.len() != chosen.len() {
+    let postable = state.linkedin.postable_pages(&token).await?;
+    let chosen = BTreeSet::from_iter(input.page_ids);
+    if chosen.is_empty() || !chosen.is_subset(&postable) {
         return Err(ApiError::InvalidBody(StatusCode::UNPROCESSABLE_ENTITY));
     }
+    let pages = state.linkedin.named(&token, chosen).await?;
 
     let provider = Provider::LinkedinPage;
     let mut tx = state.db.begin().await?;

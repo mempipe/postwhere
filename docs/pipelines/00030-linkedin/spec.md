@@ -32,7 +32,7 @@ LinkedIn gives page access only to an app that holds no other product, and only 
 | Profiles | `LINKEDIN_APP_ID`, `LINKEDIN_APP_SECRET` | Share on LinkedIn, and Sign In with LinkedIn using OpenID Connect |
 | Pages | `LINKEDIN_PAGES_APP_ID`, `LINKEDIN_PAGES_APP_SECRET` | Community Management API |
 
-Each pair is set together or not at all. Without one, its authorization answers 503 `linkedin_not_configured`, and Web offers a link to the setup steps instead of its button. Worker holds neither.
+Each pair is set together or not at all. Without one, its authorization answers 503 `linkedin_not_configured`, and Web offers a link to the setup steps instead of its button. Worker needs neither.
 
 One app might serve both once LinkedIn approves it for pages, because that product also [lists the permission to post as a member](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access). It does not include the sign-in that Postwhere reads a person's id and name from, so this would need another way to read them. Revisit it if two apps prove a burden.
 
@@ -51,9 +51,9 @@ Connecting follows [Threads delivery D3](../00008-threads-delivery/spec.md): API
 
 Between the two page requests, the authorization's row holds the token, sealed under `CREDENTIALS_KEY`. Connecting deletes it. One that is abandoned goes when somebody next starts a LinkedIn connection after the hour. The last request asks LinkedIn for the pages again, so it cannot connect a page that the person may not post to.
 
-Postwhere reads each page's name with a request of its own. A newly approved app is in LinkedIn's [Development tier](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access), which refuses a request for several at once. That tier also allows 100 requests a day for each person. Listing and connecting each take one request, and one more for every page the person may post to.
+Postwhere reads each page's name with a request of its own. A newly approved app is in LinkedIn's [Development tier](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access), which refuses a request for several at once. That tier also allows 100 requests a day for each person. Listing takes one request, and one more for every page the person may post to. Connecting takes one, and one more for every page they chose.
 
-LinkedIn promises a page's name only to its administrators, and a content admin may post too. When LinkedIn refuses the name, the page is called "Page" and its id, so that person can still connect it.
+LinkedIn promises a page's name only to its administrators, and a content admin may post too. When LinkedIn does not tell the name, the page is called "Page" and its id, so that person can still connect it.
 
 Pages that the organization already has start out chosen. The new access then covers them too, and they end together.
 
@@ -65,12 +65,11 @@ A channel is one author in one organization. Connecting that author again replac
 
 This answers the open question "How long may Postwhere keep the name of a connected person, which it shows on their channel and posts?"
 
-For as long as the channel exists. [LinkedIn's storage rules](https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements) set no limit on the id and basic profile of the person who connected. They do limit a page's profile to eight weeks, but not its id.
+For as long as the channel exists. [LinkedIn's storage rules](https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements) set no limit on the id and basic profile of the person who connected. They do limit a page's name to eight weeks, which D9 covers.
 
-Postwhere keeps the id, the name, the access and when it ends. It asks for nothing else. Two gaps remain:
+Postwhere keeps the id, the name, the access and when it ends. It asks for nothing else.
 
-- A page's name is renewed only when the page is connected again. Access lasts 60 days, so the name can be four days past the eight weeks, or longer if nobody connects it again. A channel without its name would leave its history unreadable.
-- LinkedIn requires an app to delete a person's data when they ask. Postwhere cannot delete a channel yet, of any kind. Until it can, the operator deletes it in the database.
+One gap remains. LinkedIn requires an app to delete a person's data when they ask. Postwhere cannot delete a channel yet, of any kind, which is [#139](https://github.com/mempipe/postwhere/issues/139). Until it can, the operator deletes it in the database.
 
 ### D5 — The text is sent so that it reads as it was written
 
@@ -112,7 +111,7 @@ This answers the open question "How long before access ends should Postwhere tel
 
 Fourteen days, which leaves time when the person who connected the account is away.
 
-- **Today and Schedule** show a notice for each such channel, to everyone in the organization.
+- **Today and Schedule** show a notice for each such channel, to everyone in the organization. For a profile it names whose LinkedIn account has to approve, because another person's approval connects their own profile.
 - **Channels, in Settings,** always shows the day that access ends.
 - **A post planned for after that day** says so in the composer, on the post, and in the forms that change its time or send it again. It warns and does not block, because the account is likely to be connected again first.
 
@@ -127,3 +126,15 @@ Proposed: awaiting operator approval.
 The intent asks for planned posts, so they are built, and nothing in Web warns about LinkedIn's terms. The README states the term, so an operator can read it before connecting.
 
 If the operator decides that planned posts are too great a risk, LinkedIn channels would accept only posts sent now. Planned ones would stay with the existing reminder to publish by hand.
+
+### D9 — A page's access and its name end together, after eight weeks
+
+[LinkedIn's storage rules](https://learn.microsoft.com/en-us/linkedin/marketing/data-storage-requirements) let an app keep a page's name for eight weeks after reading it. The page's id has no limit.
+
+LinkedIn's access lasts 60 days. Postwhere treats a page's access as ending after eight weeks, so the warnings in D7 ask for a renewal in time. Connecting the page again renews the access and the name together.
+
+If nobody does, Worker replaces the name with "Page" and the page's id, in the hour before the access ends. The channel, its posts and its history stay, and the name returns when somebody connects the page again. Reasons stored with a failed or unknown post do not name the page, because they are kept for longer.
+
+The name can outlast its limit only while Worker is not running.
+
+Rejected: reading the name again while access lasts. It needs more requests to LinkedIn, and the name would still have to go once access ends.

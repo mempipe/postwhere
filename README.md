@@ -251,7 +251,7 @@ LinkedIn [reviews each app](https://learn.microsoft.com/en-us/linkedin/marketing
 
 ### Once it is connected
 
-Access lasts 60 days, and only a person can renew it. Settings shows the day it ends. Postwhere warns on Today and Schedule from two weeks before, and on any post planned for after that day. Connect the account again to renew it. The channel, its history and its planned posts stay.
+Access to a profile lasts 60 days. Access to a page lasts eight weeks, which is as long as LinkedIn lets Postwhere keep the page's name. Only a person can renew either. Settings shows the day it ends. Postwhere warns on Today and Schedule from two weeks before, and on any post planned for after that day. Connect the account again to renew it. A profile has to be connected by the same person, signed in to LinkedIn as themselves. The channel, its history and its planned posts stay. A page whose access has ended shows its number instead of its name until you connect it again.
 
 If you lose your role on a page, posts to it fail and say so. Somebody else who manages the page can connect it again.
 
