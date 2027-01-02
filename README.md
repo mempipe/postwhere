@@ -247,7 +247,7 @@ LinkedIn [reviews each app](https://learn.microsoft.com/en-us/linkedin/marketing
 3. Under Products, request "Community Management API", and describe your use, including that posts are planned for a time.
 4. Once it is approved, add `<WEB_URL>/connect/linkedin-page` as a redirect URL under Auth.
 5. Set `LINKEDIN_PAGES_APP_ID` and `LINKEDIN_PAGES_APP_SECRET` in the same file, then start Postwhere again.
-6. In the organization's settings, choose Connect LinkedIn pages, approve Postwhere at LinkedIn, and choose the pages. You must be a super admin or content admin of each.
+6. In the organization's settings, choose Connect LinkedIn pages, approve Postwhere at LinkedIn, and choose the pages. You must be a super admin or content admin of each. LinkedIn may not tell a content admin the page's name, and then Postwhere shows its number.
 
 ### Once it is connected
 

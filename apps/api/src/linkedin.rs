@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use reqwest::{RequestBuilder, Url};
+use reqwest::{RequestBuilder, Response, Url};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -162,25 +162,30 @@ impl LinkedIn {
                     .then(|| id.to_owned())
             })
             .collect();
-        if ids.is_empty() {
-            return Ok(Vec::new());
+        let mut pages = Vec::with_capacity(ids.len());
+        for id in ids {
+            let name = self.page_name(token, &id).await?;
+            let name = name.unwrap_or_else(|| format!("Page {id}"));
+            pages.push(ManageablePage { id, name });
         }
-        // LinkedIn's list syntax is not read once its brackets are encoded, as
-        // `query` would.
-        let mut url = self.api("rest/organizationsLookup");
-        let list = ids.iter().map(String::as_str).collect::<Vec<_>>().join(",");
-        url.set_query(Some(&format!("ids=List({list})")));
-        let request = versioned(self.http.get(url)).bearer_auth(token);
-        let mut named: Looked = read("reading the pages' names", request).await?;
-        let mut pages: Vec<_> = ids
-            .into_iter()
-            .filter_map(|id| {
-                let name = named.results.remove(&id)?.localized_name;
-                readable_text(&name).then_some(ManageablePage { id, name })
-            })
-            .collect();
         pages.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(pages)
+    }
+
+    /// LinkedIn promises the name only to the page's administrators, and others
+    /// may post too.
+    async fn page_name(&self, token: &str, id: &str) -> Result<Option<String>, ApiError> {
+        // LinkedIn refuses a request for several pages from an app in its
+        // Development tier.
+        let url = self.api(&format!("rest/organizations/{id}"));
+        let request = versioned(self.http.get(url)).bearer_auth(token);
+        let doing = "reading a page's name";
+        let response = send(doing, request).await?;
+        if response.status() == StatusCode::FORBIDDEN {
+            return Ok(None);
+        }
+        let page: Organization = decode(doing, response).await?;
+        Ok(Some(page.localized_name).filter(|name| readable_text(name)))
     }
 }
 
@@ -196,20 +201,31 @@ async fn read<T: serde::de::DeserializeOwned>(
     doing: &str,
     request: RequestBuilder,
 ) -> Result<T, ApiError> {
-    let unavailable = |reason: String| ApiError::InstanceUnavailable(reason);
-    let response = request
+    decode(doing, send(doing, request).await?).await
+}
+
+async fn send(doing: &str, request: RequestBuilder) -> Result<Response, ApiError> {
+    request
         .send()
         .await
-        .map_err(|error| unavailable(format!("LinkedIn, {doing}: {error}")))?;
+        .map_err(|error| ApiError::InstanceUnavailable(format!("LinkedIn, {doing}: {error}")))
+}
+
+async fn decode<T: serde::de::DeserializeOwned>(
+    doing: &str,
+    response: Response,
+) -> Result<T, ApiError> {
     let status = response.status();
     if status.is_client_error() {
         return Err(ApiError::AuthorizationRefused);
     }
     if !status.is_success() {
-        return Err(unavailable(format!("LinkedIn answered {status} {doing}")));
+        return Err(ApiError::InstanceUnavailable(format!(
+            "LinkedIn answered {status} {doing}"
+        )));
     }
     response.json().await.map_err(|error| {
-        unavailable(format!(
+        ApiError::InstanceUnavailable(format!(
             "LinkedIn answered {status} {doing} with a body Postwhere cannot read: {error}"
         ))
     })
@@ -239,11 +255,6 @@ struct Role {
     // LinkedIn's guide shows both names.
     #[serde(alias = "organizationTarget")]
     organization: String,
-}
-
-#[derive(Deserialize)]
-struct Looked {
-    results: HashMap<String, Organization>,
 }
 
 #[derive(Deserialize)]
@@ -478,6 +489,7 @@ async fn end(
 #[derive(Serialize, ToSchema)]
 pub struct LinkedInPage {
     id: String,
+    /// "Page" and its id, when LinkedIn does not tell the operator its name.
     name: String,
     /// The organization's channel for this page, if it has one.
     channel_id: Option<String>,

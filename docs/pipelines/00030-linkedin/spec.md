@@ -1,6 +1,6 @@
 # Spec 00030 — LinkedIn profiles and pages
 
-LinkedIn's guides and terms were read on 2027-01-02. Nothing here has run against LinkedIn itself. "Confirm" marks what only the operator's own account can show.
+LinkedIn's guides and terms were read on 2027-01-02. The operator has connected their own profile from a copy at `localhost`, and published one post to it. Pages have not run against LinkedIn, which has yet to approve the app for them.
 
 ## For the operator to decide
 
@@ -19,13 +19,13 @@ Proposed: awaiting operator approval.
 
 The providers are `linkedin_profile` and `linkedin_page`. Web names them "LinkedIn (profile)" and "LinkedIn (page)", so every place that names a channel says whether a post goes out as the person or as the company. Where a list shows only icons, LinkedIn's has its name beside it.
 
-Both share one adapter. Only the author of the post differs: `urn:li:person:{id}` or `urn:li:organization:{id}`. The person's id is the `sub` that LinkedIn answers at sign-in. Its guides do not say that the two are equal. Confirm.
+Both share one adapter. Only the author of the post differs: `urn:li:person:{id}` or `urn:li:organization:{id}`. The person's id is the `sub` that LinkedIn answers at sign-in. Its guides do not say that the two are equal, but it accepted the operator's post with it.
 
 ### D2 — Each kind has its own optional LinkedIn app
 
 Proposed: awaiting operator approval.
 
-LinkedIn gives page access only to an app that holds no other product. So one app cannot do both, and there are two pairs of settings:
+LinkedIn gives page access only to an app that holds no other product, and only after a review. Profiles need other products and no review. So each has its own pair of settings, and profiles work while pages wait:
 
 | Connects | Settings | Products in the LinkedIn app |
 | --- | --- | --- |
@@ -34,9 +34,11 @@ LinkedIn gives page access only to an app that holds no other product. So one ap
 
 Each pair is set together or not at all. Without one, its authorization answers 503 `linkedin_not_configured`, and Web offers a link to the setup steps instead of its button. Worker holds neither.
 
+One app might serve both once LinkedIn approves it for pages, because that product also [lists the permission to post as a member](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access). It does not include the sign-in that Postwhere reads a person's id and name from, so this would need another way to read them. Revisit it if two apps prove a burden.
+
 This answers the open question "Can a copy of Postwhere at `localhost` connect, or does it need an HTTPS address, as Threads does?"
 
-Probably yes. LinkedIn's guide asks for HTTPS, but [its own sample](https://github.com/linkedin-developers/linkedin-api-java-sample) registers an `http://localhost` address. So Postwhere offers the connection at any address, and LinkedIn refuses one it does not accept. Confirm.
+Yes. LinkedIn's guide asks for HTTPS, but it accepted an `http://localhost` address, and the operator connected through it. Postwhere offers the connection at any address, and LinkedIn refuses one it does not accept.
 
 ### D3 — A person approves at LinkedIn, and then chooses pages
 
@@ -48,6 +50,10 @@ Connecting follows [Threads delivery D3](../00008-threads-delivery/spec.md): API
 - **Page.** `POST …/channels/linkedin-page/authorizations`, then `POST …/channels/linkedin-page/pages`, which trades the code and answers the pages the person may post to. `POST …/channels/linkedin-page` connects the chosen ones.
 
 Between the two page requests, the authorization's row holds the token, sealed under `CREDENTIALS_KEY`. Connecting deletes it. One that is abandoned goes when somebody next starts a LinkedIn connection after the hour. The last request asks LinkedIn for the pages again, so it cannot connect a page that the person may not post to.
+
+Postwhere reads each page's name with a request of its own. A newly approved app is in LinkedIn's [Development tier](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access), which refuses a request for several at once. That tier also allows 100 requests a day for each person. Listing and connecting each take one request, and one more for every page the person may post to.
+
+LinkedIn promises a page's name only to its administrators, and a content admin may post too. When LinkedIn refuses the name, the page is called "Page" and its id, so that person can still connect it.
 
 Pages that the organization already has start out chosen. The new access then covers them too, and they end together.
 
@@ -72,7 +78,7 @@ Proposed: awaiting operator approval.
 
 This answers the open question "Can access given without a review use LinkedIn's current [Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api), or only the older one it replaces?"
 
-It should. The Posts API lists `w_member_social`, the permission that Share on LinkedIn gives without a review, for posting as a member. The guide for Share on LinkedIn still shows the older API. No page states the two together. Confirm. If LinkedIn refuses, the post fails with its message and nothing is posted.
+Yes. The Posts API lists `w_member_social`, the permission that Share on LinkedIn gives without a review, for posting as a member. The guide for Share on LinkedIn still shows the older API. No page states the two together, but the operator's post went out this way, through an app that had no review.
 
 The Posts API reads its text as [LinkedIn's `little` format](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/little-text-format), where characters such as `(`, `#` and `_` have a meaning. Postwhere puts a backslash before each, so they stand for themselves. A `#` that starts a word with a letter in it is sent as a hashtag. `@` is text, because mentions are out of scope.
 

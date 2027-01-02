@@ -200,7 +200,8 @@ async fn a_person_connects_the_pages_they_choose_from_those_they_may_post_to() {
         pages,
         json!([
             { "id": "1001", "name": "Acme", "channel_id": null },
-            { "id": "1002", "name": "Beta", "channel_id": null },
+            // LinkedIn names a page to its administrators alone.
+            { "id": "1002", "name": "Page 1002", "channel_id": null },
         ])
     );
     let sealed: Vec<u8> =
@@ -236,7 +237,7 @@ async fn a_person_connects_the_pages_they_choose_from_those_they_may_post_to() {
     let connected = ok_json(choose(&instance, &org, &authorization_id, &both).await).await;
     assert_eq!(connected["channels"][0]["id"], channel_id);
     assert_eq!(connected["channels"][0]["status"], "active");
-    assert_eq!(connected["channels"][1]["handle"], "Beta");
+    assert_eq!(connected["channels"][1]["handle"], "Page 1002");
     assert_eq!(stored(&instance, channel_id).await.1, "token-2");
     instance.close().await;
 }

@@ -4,13 +4,14 @@
 //!   app and redirect address it was issued to, and answers a 60-day token.
 //! - `GET /v2/userinfo`: the token's person.
 //! - `GET /rest/organizationAcls`: the person's roles on pages.
-//! - `GET /rest/organizationsLookup`: pages' names, by id.
+//! - `GET /rest/organizations/{id}`: one page, for its administrators alone. An
+//!   app that LinkedIn has just approved may not ask for several at once.
 //! - `POST /rest/posts`: posts, and names the post in a header.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Form, RawQuery, State};
+use axum::extract::{Form, Path, RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -79,7 +80,7 @@ impl FakeLinkedIn {
             .route("/oauth/v2/accessToken", post(exchange))
             .route("/v2/userinfo", get(userinfo))
             .route("/rest/organizationAcls", get(roles))
-            .route("/rest/organizationsLookup", get(names))
+            .route("/rest/organizations/{id}", get(organization))
             .route("/rest/posts", post(create_post))
             .with_state(state.clone());
         tokio::spawn(async move { axum::serve(listener, app).await });
@@ -281,29 +282,25 @@ async fn roles(
     Json(json!({ "elements": elements })).into_response()
 }
 
-async fn names(
+async fn organization(
     State(state): State<Arc<Mutex<Fake>>>,
-    RawQuery(query): RawQuery,
+    Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
     versioned(&headers);
-    let query = query.unwrap();
-    let ids = query
-        .strip_prefix("ids=List(")
-        .and_then(|ids| ids.strip_suffix(')'))
-        .expect("LinkedIn's list syntax");
     let fake = state.lock().unwrap();
     if let Err(refused) = allowed(&fake, &headers) {
         return *refused;
     }
-    let results: serde_json::Map<String, Value> = ids
-        .split(',')
-        .filter_map(|id| {
-            let (_, name, _) = fake.pages.iter().find(|page| page.0 == id)?;
-            Some((id.to_owned(), json!({ "localizedName": name })))
-        })
-        .collect();
-    Json(json!({ "results": results })).into_response()
+    match fake.pages.iter().find(|page| page.0 == id) {
+        Some((_, name, "ADMINISTRATOR")) => {
+            Json(json!({ "id": id.parse::<u64>().unwrap(), "localizedName": name })).into_response()
+        }
+        _ => error(
+            StatusCode::FORBIDDEN,
+            "Viewer is not authorized to access organization",
+        ),
+    }
 }
 
 async fn create_post(

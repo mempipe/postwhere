@@ -17,7 +17,9 @@
 | Everything else in API and Worker still works | `cargo test -p postwhere-api -p postwhere-worker`, and Clippy |
 | Standalone's Compose file is valid | `docker compose -f infra/standalone/compose.yaml config -q` |
 
-The API tests run against a stand-in for LinkedIn, which answers as its guides describe.
+The API tests run against a stand-in for LinkedIn, which answers as its guides describe. It names a page only to an administrator, and has no request for several pages at once.
+
+The operator connected their own profile at LinkedIn from `pnpm dev`, published one post now, and checked it there.
 
 Checked in Chrome against `pnpm dev`. The browser was given LinkedIn's approval page, and API's answers that depend on LinkedIn. The channels were invented and held no access.
 
@@ -30,6 +32,5 @@ Checked in Chrome against `pnpm dev`. The browser was given LinkedIn's approval 
 
 ## Not verified
 
-- LinkedIn itself. Spec D1, D2 and D5 name what the operator's own account has to confirm.
-- The four posts that the intent asks the operator to send and check.
-- A LinkedIn app for pages. LinkedIn has to approve one first.
+- Three of the four posts that the intent asks for: one planned for the operator's profile, and both to a page.
+- Anything about pages against LinkedIn itself. It has to approve the app first. That includes whether it names a page to a content admin.
